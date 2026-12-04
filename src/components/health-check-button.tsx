@@ -18,7 +18,11 @@ export function HealthCheckButton() {
   async function check() {
     setResult({ state: "checking" });
     try {
-      const response = await fetch("/api/health", { cache: "no-store" });
+      // The signal also aborts reading the body, so a stalled response fails too.
+      const response = await fetch("/api/health", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const body: { status: string; commit: string } = await response.json();
       setResult(
