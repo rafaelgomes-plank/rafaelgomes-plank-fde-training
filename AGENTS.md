@@ -54,7 +54,7 @@ Keep the layout shallow: the project is expected to move into a monorepo later.
 ## Conventions
 
 - Server Components by default.
-- Only `src/lib/env.ts` reads `process.env`; everything else imports from it. Secrets never reach the client, and only `NEXT_PUBLIC_*` variables are exposed.
+- Only `src/lib/env.ts` reads `process.env`; everything else imports from it. Secrets never reach the client, and only `NEXT_PUBLIC_*` variables are exposed to the client bundle. Server responses may include non-secret deployment metadata derived from server variables, such as the short commit SHA from `/api/health`.
 - Always import with the `@/` alias, never long relative paths like `../../`.
 - Add shadcn/ui components with `pnpm dlx shadcn add <component>` and don't hand-edit files in `components/ui/`. Compose or wrap them in `components/` instead, and reuse them across pages.
 - The shadcn style is built on Base UI: don't use Radix APIs or examples.
