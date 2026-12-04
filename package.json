@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "format": "prettier --write .",
     "check": "pnpm lint && prettier --check . && next typegen && tsc --noEmit && next build"
   },
   "dependencies": {

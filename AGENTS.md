@@ -1,3 +1,73 @@
+# WorkBot
+
+## Overview
+
+This repo is the implementation of WorkBot, an AI assistant and workflow engine for a company's employees and customers. Employees use it to get information and do work based on the company's knowledge base and policies. Customers use it to get information and request assistance.
+
+## Channels and integrations
+
+- **Employees:** web app, Slack, voice
+- **Customers:** WhatsApp, SMS, iMessage
+- **Systems it acts in:** CRM (customer records), ticketing, ERP (finance and operations)
+- **Inputs it consumes:** emails, documents, tickets
+- **Configuration:** each customer configures it through an admin console
+
+## Product behavior
+
+These describe how WorkBot itself must behave as an AI product. Features should be built so that these always hold:
+
+- Every answer cites its sources from the knowledge base or policies.
+- The company's fixed rules are always applied to the information it processes and are never broken.
+- Every change it makes in an external system waits for explicit approval.
+- When it can't resolve something, it requests a person to step in and hands the work off to them with full context.
+
+## Tech stack
+
+Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui (`base-nova` style, built on Base UI, not Radix), lucide icons, pnpm.
+
+## Commands
+
+- `pnpm install`: Installs dependencies
+- `pnpm dev`: Runs the application in development
+- `pnpm build`: Builds the application for production
+- `pnpm start`: Serves the production build
+- `pnpm lint`: Runs ESLint
+- `pnpm format`: Formats all files with Prettier
+- `pnpm check`: Runs lint, Prettier check, typegen, typecheck and build. CI runs the same command.
+
+## Project structure
+
+```
+src/
+├── app/            # App Router; route folders live here
+├── components/
+│   ├── ui/         # shadcn/ui generated components
+│   └── *.tsx       # custom components, built from ui/
+├── hooks/          # custom React hooks
+└── lib/
+    ├── utils.ts    # cn() and shared helpers
+    └── env.ts      # the only module that reads process.env
+```
+
+Keep the layout shallow: the project is expected to move into a monorepo later.
+
+## Conventions
+
+- Server Components by default.
+- Only `src/lib/env.ts` reads `process.env`; everything else imports from it. Secrets never reach the client, and only `NEXT_PUBLIC_*` variables are exposed.
+- Always import with the `@/` alias, never long relative paths like `../../`.
+- Add shadcn/ui components with `pnpm dlx shadcn add <component>` and don't hand-edit files in `components/ui/`. Compose or wrap them in `components/` instead, and reuse them across pages.
+- The shadcn style is built on Base UI: don't use Radix APIs or examples.
+- Tailwind v4 has no `tailwind.config`. Theme tokens live as CSS variables in `src/app/globals.css`; use them instead of hardcoded colors.
+- File names in kebab-case (`ticket-list.tsx`); components in PascalCase.
+- Mutations go through Server Actions or route handlers, with input validated on the server.
+- Each external system (CRM, ticketing, ERP) gets its own client module under `lib/`. Pages and components call those modules, never the external APIs directly, so approvals and rules are enforced in one place.
+
+## Workflow
+
+- Always run `pnpm check` before committing.
+- Keep commits small, with Conventional Commits messages (`feat:`, `fix:`, `chore:`).
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
