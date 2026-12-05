@@ -1,15 +1,8 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { SettingsIcon } from "lucide-react";
 
 import { HealthCheckButton } from "@/components/health-check-button";
 import { buttonVariants } from "@/components/ui/button";
-
-export const metadata: Metadata = {
-  title: "WorkBot",
-  description:
-    "An AI assistant and workflow engine for a company's employees and customers.",
-};
 
 export default function Home() {
   return (
