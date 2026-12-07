@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write .",
-    "check": "pnpm lint && prettier --check . && next typegen && tsc --noEmit && next build"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "pnpm lint && prettier --check . && next typegen && tsc --noEmit && pnpm test && next build"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -30,7 +32,8 @@
     "eslint-config-next": "16.5.0",
     "prettier": "^3.10.2",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@12.26.0"
 }
