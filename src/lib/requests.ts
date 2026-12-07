@@ -20,10 +20,8 @@ export class RequestValidationError extends Error {
   }
 }
 
-// Stand-in for a database until one is added. It lives on globalThis so module
-// reloads in `next dev` keep it, but it is lost on restart and each server
-// instance has its own.
-const STORE_KEY = Symbol.for("workbot.requests");
+// Database stand-in: survives `next dev` reloads, not restarts.
+export const STORE_KEY = Symbol.for("workbot.requests");
 
 type RequestStoreGlobal = typeof globalThis & {
   [STORE_KEY]?: WorkRequest[];
@@ -34,11 +32,6 @@ function getStore(): WorkRequest[] {
   return (store[STORE_KEY] ??= []);
 }
 
-/**
- * Validates and stores a new request. Fields the caller can't set, such as
- * `status` and `id`, are dropped.
- * @throws {RequestValidationError} when the input fails the schema.
- */
 export function createRequest(input: unknown): WorkRequest {
   const result = newWorkRequestSchema.safeParse(input);
   if (!result.success) {
@@ -59,10 +52,9 @@ export function createRequest(input: unknown): WorkRequest {
     updatedAt: now,
   };
   getStore().push(request);
-  return request;
+  return { ...request };
 }
 
-/** Returns all requests, oldest first. */
 export function listRequests(): WorkRequest[] {
-  return [...getStore()];
+  return getStore().map((request) => ({ ...request }));
 }

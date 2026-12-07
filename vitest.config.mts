@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     alias: {
       "@/": fileURLToPath(new URL("./src/", import.meta.url)),
-      // Tests run outside React Server Components, where server-only throws.
+      // server-only throws outside React Server Components.
       "server-only": fileURLToPath(
         new URL("./node_modules/server-only/empty.js", import.meta.url),
       ),

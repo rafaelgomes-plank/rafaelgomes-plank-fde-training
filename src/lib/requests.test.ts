@@ -10,6 +10,7 @@ import {
   createRequest,
   listRequests,
   RequestValidationError,
+  STORE_KEY,
 } from "@/lib/requests";
 
 const validInput = {
@@ -28,9 +29,19 @@ function validationIssues(input: unknown) {
 }
 
 beforeEach(() => {
-  delete (globalThis as Record<symbol, unknown>)[
-    Symbol.for("workbot.requests")
-  ];
+  delete (globalThis as Record<symbol, unknown>)[STORE_KEY];
+});
+
+describe("workRequestSchema", () => {
+  it.each(["team", "priority"])(
+    "rejects a stored request without %s instead of defaulting it",
+    (field) => {
+      const stored: Record<string, unknown> = { ...createRequest(validInput) };
+      delete stored[field];
+
+      expect(workRequestSchema.safeParse(stored).success).toBe(false);
+    },
+  );
 });
 
 describe("createRequest", () => {
@@ -144,5 +155,12 @@ describe("listRequests", () => {
     listRequests().pop();
 
     expect(listRequests()).toHaveLength(1);
+  });
+
+  it("returns requests that callers cannot use to change stored ones", () => {
+    createRequest(validInput).title = "Changed after create";
+    listRequests()[0].title = "Changed after list";
+
+    expect(listRequests()[0].title).toBe(validInput.title);
   });
 });
