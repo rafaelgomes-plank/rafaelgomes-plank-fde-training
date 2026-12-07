@@ -2,10 +2,10 @@ import { cacheLife } from "next/cache";
 
 // Cached so pages stay prerendered. `expire` caps how long the old year can be
 // served: after a day, the next request waits for fresh HTML. `revalidate` must
-// be shorter than `expire`, so pages refresh in the background every 12 hours.
+// be shorter than `expire`, so pages refresh in the background every hour.
 async function getCurrentYear() {
   "use cache";
-  cacheLife({ revalidate: 60 * 60 * 12, expire: 60 * 60 * 24 });
+  cacheLife({ revalidate: 60 * 60, expire: 60 * 60 * 24 });
   return new Date().getFullYear();
 }
 
