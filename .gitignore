@@ -18,3 +18,4 @@ next-env.d.ts
 *.pem
 .pnp
 .pnp.*
+.claude/settings.local.json
