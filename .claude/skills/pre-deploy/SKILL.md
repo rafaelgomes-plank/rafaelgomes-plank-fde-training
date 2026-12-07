@@ -1,17 +1,13 @@
 ---
 name: pre-deploy
-description: Runs the pre-deploy checks (typecheck, tests, stray console.log calls, missing environment variables) and reports a pass or fail table with a verdict. Use when the user asks whether the app is ready to deploy.
+description: Runs the pre-deploy checks (pnpm check with lint, format, typecheck, tests and production build; stray console.log calls; missing environment variables) and reports a pass or fail table with a verdict. Use when the user asks whether the app is ready to deploy.
 disable-model-invocation: true
-allowed-tools: Bash(pnpm typecheck:*) Bash(pnpm test:*) Bash(grep:*) Bash(node:*)
+allowed-tools: Bash(pnpm check:*) Bash(grep:*) Bash(node:*)
 ---
 
-## Typecheck
+## pnpm check (same as CI: lint, format, typegen, typecheck, tests, production build)
 
-!`pnpm typecheck 2>&1 || echo "FAILED (exit $?)"`
-
-## Tests
-
-!`pnpm test 2>&1 || echo "FAILED (exit $?)"`
+!`pnpm check 2>&1 || echo "FAILED (exit $?)"`
 
 ## console.log under src/
 
@@ -23,4 +19,4 @@ allowed-tools: Bash(pnpm typecheck:*) Bash(pnpm test:*) Bash(grep:*) Bash(node:*
 
 ## Instructions
 
-From the output above, reply with only a Markdown table of the four checks (Check, Result as PASS or FAIL, Details in one short line), then one line: `Verdict: ready to deploy` if every check passed, otherwise `Verdict: not ready`. Nothing else.
+From the output above, reply with only a Markdown table of the three checks (Check, Result as PASS or FAIL, Details in one short line, naming the failing step for pnpm check), then one line: `Verdict: ready to deploy` if every check passed, otherwise `Verdict: not ready`. Nothing else.

@@ -2,7 +2,7 @@ import {
   EchoRequestSchema,
   type EchoResponse,
   type ErrorResponse,
-} from "./types";
+} from "@/app/api/echo/types";
 
 export async function POST(request: Request) {
   let body: unknown;

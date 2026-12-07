@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { POST } from "./route";
-import { EchoResponseSchema, ErrorResponseSchema } from "./types";
+import { POST } from "@/app/api/echo/route";
+import { EchoResponseSchema, ErrorResponseSchema } from "@/app/api/echo/types";
 
 function postRequest(body: string) {
   return new Request("http://localhost/api/echo", {
