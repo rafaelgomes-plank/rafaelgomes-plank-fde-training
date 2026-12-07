@@ -5,13 +5,12 @@ import {
   RequestStatus,
   type WorkRequest,
 } from "@/lib/request-schema";
-
-export type RequestValidationIssue = { path: string; message: string };
+import { toValidationIssues, type ValidationIssue } from "@/lib/validation";
 
 export class RequestValidationError extends Error {
-  readonly issues: RequestValidationIssue[];
+  readonly issues: ValidationIssue[];
 
-  constructor(issues: RequestValidationIssue[]) {
+  constructor(issues: ValidationIssue[]) {
     super(
       `Invalid request: ${issues.map((issue) => issue.path || "(root)").join(", ")}`,
     );
@@ -35,12 +34,7 @@ function getStore(): WorkRequest[] {
 export function createRequest(input: unknown): WorkRequest {
   const result = newWorkRequestSchema.safeParse(input);
   if (!result.success) {
-    throw new RequestValidationError(
-      result.error.issues.map((issue) => ({
-        path: issue.path.map(String).join("."),
-        message: issue.message,
-      })),
-    );
+    throw new RequestValidationError(toValidationIssues(result.error));
   }
 
   const now = new Date().toISOString();
