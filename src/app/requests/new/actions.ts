@@ -8,6 +8,7 @@ import {
   type NewRequestFormState,
 } from "@/app/requests/new/form-state";
 import {
+  REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
   RequestValidationError,
 } from "@/lib/request-errors";
@@ -26,9 +27,7 @@ function toFormErrors(error: unknown): NewRequestFormState["errors"] {
     return groupIssuesByField(error.issues);
   }
   if (error instanceof RequestStoreFullError) {
-    return {
-      form: ["We can't take new requests right now. Try again later."],
-    };
+    return { form: [REQUEST_STORE_FULL_MESSAGE] };
   }
   throw error;
 }
