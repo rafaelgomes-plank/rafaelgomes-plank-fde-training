@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   RequestPriority,
@@ -11,11 +11,14 @@ import {
   RequestValidationError,
 } from "@/lib/request-errors";
 import {
+  countRequests,
   countRequestsByStatus,
   createRequest,
+  getRequest,
   listRequests,
   MAX_STORED_REQUESTS,
   STORE_KEY,
+  updateRequest,
 } from "@/lib/requests";
 
 const validInput = {
@@ -193,6 +196,115 @@ describe("listRequests", () => {
   });
 });
 
+describe("getRequest", () => {
+  it("returns the request with the given id", async () => {
+    createRequest({ ...validInput, title: "Other" });
+    const created = createRequest(validInput);
+
+    expect(await getRequest(created.id)).toEqual(created);
+  });
+
+  it.each([crypto.randomUUID(), "not-a-uuid", ""])(
+    "returns nothing for the unknown id %j",
+    async (id) => {
+      createRequest(validInput);
+
+      expect(await getRequest(id)).toBeUndefined();
+    },
+  );
+
+  it("returns a copy that callers cannot use to change the stored request", async () => {
+    const { id } = createRequest(validInput);
+    (await getRequest(id))!.title = "Changed after get";
+
+    expect((await getRequest(id))!.title).toBe(validInput.title);
+  });
+});
+
+describe("updateRequest", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("applies the change, sets updatedAt and returns the updated request", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-08T10:00:00.000Z") });
+    const created = createRequest(validInput);
+    vi.setSystemTime(new Date("2026-12-08T11:30:00.000Z"));
+
+    const updated = updateRequest(created.id, {
+      status: RequestStatus.InProgress,
+    });
+
+    expect(updated).toEqual({
+      ...created,
+      status: RequestStatus.InProgress,
+      updatedAt: "2026-12-08T11:30:00.000Z",
+    });
+    expect(await getRequest(created.id)).toEqual(updated);
+  });
+
+  it("returns a copy that callers cannot use to change the stored request", async () => {
+    const { id } = createRequest(validInput);
+    updateRequest(id, { status: RequestStatus.Done })!.title = "Changed";
+
+    expect((await getRequest(id))!.title).toBe(validInput.title);
+  });
+
+  it.each([crypto.randomUUID(), "not-a-uuid", ""])(
+    "returns nothing and changes nothing for the unknown id %j",
+    async (id) => {
+      const created = createRequest(validInput);
+
+      expect(updateRequest(id, { status: RequestStatus.Done })).toBeUndefined();
+      expect(await listRequests()).toEqual([created]);
+    },
+  );
+
+  it("rejects an invalid status and changes nothing", async () => {
+    const created = createRequest(validInput);
+
+    expect(() =>
+      updateRequest(created.id, { status: "closed" as RequestStatus }),
+    ).toThrow(RequestValidationError);
+    expect(await getRequest(created.id)).toEqual(created);
+  });
+
+  it("leaves fields given as undefined unchanged", async () => {
+    const created = createRequest(validInput);
+
+    const updated = updateRequest(created.id, {
+      title: undefined,
+      status: RequestStatus.Done,
+    });
+
+    expect(updated?.title).toBe(validInput.title);
+    expect(updated?.status).toBe(RequestStatus.Done);
+    expect(await getRequest(created.id)).toEqual(updated);
+  });
+
+  it.each([
+    ["the value it already has", { status: RequestStatus.Open }],
+    ["no changes", {}],
+    ["only undefined values", { status: undefined }],
+  ])("keeps updatedAt when given %s", async (_, changes) => {
+    vi.useFakeTimers({ now: new Date("2026-12-08T10:00:00.000Z") });
+    const created = createRequest(validInput);
+    vi.setSystemTime(new Date("2026-12-08T11:30:00.000Z"));
+
+    expect(updateRequest(created.id, changes)).toEqual(created);
+    expect(await getRequest(created.id)).toEqual(created);
+  });
+
+  it("rejects fields that cannot be changed, such as the id", async () => {
+    const created = createRequest(validInput);
+
+    expect(() =>
+      updateRequest(created.id, { id: crypto.randomUUID() } as never),
+    ).toThrow(RequestValidationError);
+    expect(await getRequest(created.id)).toEqual(created);
+  });
+});
+
 describe("countRequestsByStatus", () => {
   function setStatus(id: string, status: RequestStatus) {
     const store = (globalThis as Record<symbol, { id: string }[]>)[STORE_KEY];
@@ -243,5 +355,87 @@ describe("store cap", () => {
     expect(() => createRequest({ ...validInput, title: "ab" })).toThrow(
       RequestValidationError,
     );
+  });
+});
+
+describe("listRequests with filters", () => {
+  function setStatus(id: string, status: RequestStatus) {
+    const store = (globalThis as Record<symbol, { id: string }[]>)[STORE_KEY];
+    Object.assign(
+      store.find((request) => request.id === id)!,
+      { status },
+    );
+  }
+
+  function create(team: RequestTeam, status: RequestStatus, title: string) {
+    const request = createRequest({ ...validInput, team, title });
+    setStatus(request.id, status);
+    return { ...request, status };
+  }
+
+  it("returns only requests of the chosen team, newest first", async () => {
+    const finance1 = create(
+      RequestTeam.Finance,
+      RequestStatus.Open,
+      "F1 request",
+    );
+    create(RequestTeam.Support, RequestStatus.Open, "S1 request");
+    const finance2 = create(
+      RequestTeam.Finance,
+      RequestStatus.Done,
+      "F2 request",
+    );
+
+    expect(await listRequests({ team: RequestTeam.Finance })).toEqual([
+      finance2,
+      finance1,
+    ]);
+  });
+
+  it("returns only requests of the chosen status", async () => {
+    create(RequestTeam.Finance, RequestStatus.Open, "F1 request");
+    const done = create(RequestTeam.Support, RequestStatus.Done, "S1 request");
+
+    expect(await listRequests({ status: RequestStatus.Done })).toEqual([done]);
+  });
+
+  it("combines team and status", async () => {
+    create(RequestTeam.Finance, RequestStatus.Open, "F open");
+    create(RequestTeam.Support, RequestStatus.Done, "S done");
+    const match = create(RequestTeam.Finance, RequestStatus.Done, "F done");
+
+    expect(
+      await listRequests({
+        team: RequestTeam.Finance,
+        status: RequestStatus.Done,
+      }),
+    ).toEqual([match]);
+  });
+
+  it("returns an empty list when nothing matches", async () => {
+    create(RequestTeam.Finance, RequestStatus.Open, "F open");
+
+    expect(await listRequests({ team: RequestTeam.Operations })).toEqual([]);
+  });
+
+  it("applies the limit to the matching requests", async () => {
+    const finance = [1, 2, 3].map((i) =>
+      create(RequestTeam.Finance, RequestStatus.Open, `F${i} request`),
+    );
+    create(RequestTeam.Support, RequestStatus.Open, "S newest");
+
+    expect(await listRequests({ team: RequestTeam.Finance, limit: 2 })).toEqual(
+      [finance[2], finance[1]],
+    );
+  });
+});
+
+describe("countRequests", () => {
+  it("counts every request", async () => {
+    expect(await countRequests()).toBe(0);
+    createRequest(validInput);
+    createRequest({ ...validInput, team: "finance" });
+
+    expect(await countRequests()).toBe(2);
   });
 });
