@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import {
   RequestPriorityBadge,
   RequestStatusBadge,
@@ -59,7 +61,12 @@ export function RequestTable({ requests }: { requests: WorkRequest[] }) {
       {requests.map((request) => (
         <TableRow key={request.id}>
           <TableCell className={`${cellClass} font-medium whitespace-normal`}>
-            {request.title}
+            <Link
+              href={`/requests/${request.id}`}
+              className="underline-offset-4 hover:underline focus-visible:underline"
+            >
+              {request.title}
+            </Link>
           </TableCell>
           <TableCell className={cellClass}>
             {REQUEST_TEAM_LABELS[request.team]}

@@ -80,6 +80,17 @@ describe("RequestTable", () => {
     expect(markup).not.toContain("in-progress");
   });
 
+  it("links each title to its detail page", () => {
+    const { id } = request({});
+    const markup = renderToStaticMarkup(
+      <RequestTable requests={[request({ id, title: "Laptop" })]} />,
+    );
+
+    expect(markup).toMatch(
+      new RegExp(`<a[^>]*href="/requests/${id}"[^>]*>Laptop</a>`),
+    );
+  });
+
   it("shows the empty state instead of the table when there are no requests", () => {
     const markup = renderToStaticMarkup(<RequestTable requests={[]} />);
 

@@ -13,6 +13,7 @@ import {
 import {
   countRequestsByStatus,
   createRequest,
+  getRequest,
   listRequests,
   MAX_STORED_REQUESTS,
   STORE_KEY,
@@ -190,6 +191,31 @@ describe("listRequests", () => {
     createRequest(validInput);
 
     expect(await listRequests({ limit: 0 })).toEqual([]);
+  });
+});
+
+describe("getRequest", () => {
+  it("returns the request with the given id", async () => {
+    createRequest({ ...validInput, title: "Other" });
+    const created = createRequest(validInput);
+
+    expect(await getRequest(created.id)).toEqual(created);
+  });
+
+  it.each([crypto.randomUUID(), "not-a-uuid", ""])(
+    "returns nothing for the unknown id %j",
+    async (id) => {
+      createRequest(validInput);
+
+      expect(await getRequest(id)).toBeUndefined();
+    },
+  );
+
+  it("returns a copy that callers cannot use to change the stored request", async () => {
+    const { id } = createRequest(validInput);
+    (await getRequest(id))!.title = "Changed after get";
+
+    expect((await getRequest(id))!.title).toBe(validInput.title);
   });
 });
 
