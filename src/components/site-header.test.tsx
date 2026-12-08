@@ -2,21 +2,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { SiteHeader } from "@/components/site-header";
-
-function links(markup: string) {
-  return [...markup.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(
-    ([, href, text]) => [text, href],
-  );
-}
+import { renderedLinks } from "@/lib/test-utils";
 
 describe("SiteHeader", () => {
-  it("links the name home and shows the Requests and Admin links", () => {
+  it("links the name home and shows only Requests and Admin, with Admin going to /admin", () => {
     const markup = renderToStaticMarkup(<SiteHeader />);
 
-    expect(links(markup)).toEqual([
-      ["WorkBot", "/"],
-      ["Requests", "/requests"],
-      ["Admin", "/settings"],
-    ]);
+    expect(renderedLinks(markup).map(({ text, href }) => [text, href])).toEqual(
+      [
+        ["WorkBot", "/"],
+        ["Requests", "/requests"],
+        ["Admin", "/admin"],
+      ],
+    );
   });
 });

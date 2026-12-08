@@ -16,10 +16,7 @@ export function SiteHeader() {
           >
             Requests
           </Link>
-          <Link
-            href="/settings"
-            className={buttonVariants({ variant: "ghost" })}
-          >
+          <Link href="/admin" className={buttonVariants({ variant: "ghost" })}>
             Admin
           </Link>
         </nav>

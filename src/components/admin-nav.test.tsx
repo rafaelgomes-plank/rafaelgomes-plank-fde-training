@@ -2,22 +2,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdminNav } from "@/components/admin-nav";
+import { renderedLinks as links } from "@/lib/test-utils";
 
 const navigation = vi.hoisted(() => ({ pathname: "/admin" }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
 }));
-
-function links(markup: string) {
-  return [...markup.matchAll(/<a ([^>]*)>([^<]+)<\/a>/g)].map(
-    ([, attributes, text]) => ({
-      text,
-      href: attributes.match(/href="([^"]+)"/)?.[1],
-      current: attributes.includes('aria-current="page"'),
-    }),
-  );
-}
 
 describe("AdminNav", () => {
   beforeEach(() => {
