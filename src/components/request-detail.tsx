@@ -2,6 +2,7 @@ import {
   RequestPriorityBadge,
   RequestStatusBadge,
 } from "@/components/request-badges";
+import { RequestStatusButtons } from "@/components/request-status-buttons";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,11 +26,13 @@ export function formatRequestDate(iso: string): string {
 function RequestDetailShell({
   title,
   badges,
+  actions,
   details,
   dates,
 }: {
   title: React.ReactNode;
   badges: React.ReactNode;
+  actions: React.ReactNode;
   details: React.ReactNode;
   dates: { createdAt: React.ReactNode; updatedAt: React.ReactNode };
 }) {
@@ -39,6 +42,7 @@ function RequestDetailShell({
         {title}
         <div className="flex flex-wrap items-center gap-2">{badges}</div>
       </div>
+      {actions}
       <Card>
         <CardHeader>
           <CardTitle>Details</CardTitle>
@@ -70,6 +74,7 @@ export function RequestDetail({ request }: { request: WorkRequest }) {
           <RequestStatusBadge status={request.status} />
         </>
       }
+      actions={<RequestStatusButtons request={request} />}
       details={
         <p className="leading-7 break-words whitespace-pre-wrap">
           {request.details}
@@ -98,6 +103,13 @@ export function RequestDetailSkeleton() {
       badges={Array.from({ length: 3 }, (_, i) => (
         <Skeleton key={i} className="h-5 w-16 rounded-4xl" />
       ))}
+      actions={
+        <div className="flex flex-wrap gap-2">
+          {Array.from({ length: 2 }, (_, i) => (
+            <Skeleton key={i} className="h-9 w-36 rounded-lg" />
+          ))}
+        </div>
+      }
       details={
         <div className="flex flex-col gap-2">
           <Skeleton className="h-5 w-full" />
