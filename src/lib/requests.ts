@@ -68,6 +68,13 @@ export async function listRequests({ limit }: { limit?: number } = {}): Promise<
     .reverse();
 }
 
+// A copy of the request, or undefined when no request has the id.
+export async function getRequest(id: string): Promise<WorkRequest | undefined> {
+  await io();
+  const request = getStore().find((stored) => stored.id === id);
+  return request && { ...request };
+}
+
 // Every status is present, with 0 when no request has it.
 export async function countRequestsByStatus(): Promise<
   Record<RequestStatus, number>
