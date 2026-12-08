@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { connection } from "next/server";
 import { PlusIcon } from "lucide-react";
 import { Suspense } from "react";
 
@@ -14,8 +13,7 @@ export const metadata: Metadata = {
 
 async function RequestList() {
   // Read on every visit so a request shows up right after it's submitted.
-  await connection();
-  return <RequestTable requests={listRequests()} />;
+  return <RequestTable requests={await listRequests()} />;
 }
 
 export default function RequestsPage() {

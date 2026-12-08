@@ -1,5 +1,3 @@
-import { connection } from "next/server";
-
 import {
   CreateRequestBodySchema,
   type CreateRequestResponse,
@@ -17,10 +15,10 @@ import { toRequestValidationIssues } from "@/lib/validation";
 // anyone can list and create requests here, as with the new request form.
 
 export async function GET() {
-  // Read on every call instead of serving a list prerendered at build time.
-  await connection();
+  // listRequests reads on every call instead of serving a list prerendered at
+  // build time.
   return Response.json({
-    requests: listRequests(),
+    requests: await listRequests(),
   } satisfies ListRequestsResponse);
 }
 

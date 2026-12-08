@@ -11,6 +11,7 @@ import {
   RequestValidationError,
 } from "@/lib/request-errors";
 import {
+  countRequestsByStatus,
   createRequest,
   listRequests,
   MAX_STORED_REQUESTS,
@@ -135,37 +136,92 @@ describe("createRequest", () => {
     expect(() => createRequest("hello")).toThrow(RequestValidationError);
   });
 
-  it("does not store invalid requests", () => {
+  it("does not store invalid requests", async () => {
     validationIssues({ title: "x" });
 
-    expect(listRequests()).toEqual([]);
+    expect(await listRequests()).toEqual([]);
   });
 });
 
 describe("listRequests", () => {
-  it("returns an empty list when nothing was created", () => {
-    expect(listRequests()).toEqual([]);
+  it("returns an empty list when nothing was created", async () => {
+    expect(await listRequests()).toEqual([]);
   });
 
-  it("returns the newest requests first", () => {
+  it("returns the newest requests first", async () => {
     const first = createRequest({ ...validInput, title: "First" });
     const second = createRequest({ ...validInput, title: "Second" });
 
-    expect(listRequests()).toEqual([second, first]);
+    expect(await listRequests()).toEqual([second, first]);
   });
 
-  it("returns a copy that callers cannot use to change the store", () => {
+  it("returns a copy that callers cannot use to change the store", async () => {
     createRequest(validInput);
-    listRequests().pop();
+    (await listRequests()).pop();
 
-    expect(listRequests()).toHaveLength(1);
+    expect(await listRequests()).toHaveLength(1);
   });
 
-  it("returns requests that callers cannot use to change stored ones", () => {
+  it("returns requests that callers cannot use to change stored ones", async () => {
     createRequest(validInput).title = "Changed after create";
-    listRequests()[0].title = "Changed after list";
+    (await listRequests())[0].title = "Changed after list";
 
-    expect(listRequests()[0].title).toBe(validInput.title);
+    expect((await listRequests())[0].title).toBe(validInput.title);
+  });
+
+  it("returns only the newest requests up to the limit", async () => {
+    const created = Array.from({ length: 7 }, (_, i) =>
+      createRequest({ ...validInput, title: `Request ${i}` }),
+    );
+
+    expect(await listRequests({ limit: 5 })).toEqual(
+      created.slice(2).reverse(),
+    );
+  });
+
+  it("returns every request when there are fewer than the limit", async () => {
+    const first = createRequest(validInput);
+    const second = createRequest(validInput);
+
+    expect(await listRequests({ limit: 5 })).toEqual([second, first]);
+  });
+
+  it("returns nothing for a limit of 0", async () => {
+    createRequest(validInput);
+
+    expect(await listRequests({ limit: 0 })).toEqual([]);
+  });
+});
+
+describe("countRequestsByStatus", () => {
+  function setStatus(id: string, status: RequestStatus) {
+    const store = (globalThis as Record<symbol, { id: string }[]>)[STORE_KEY];
+    Object.assign(
+      store.find((request) => request.id === id)!,
+      { status },
+    );
+  }
+
+  it("counts 0 for every status when there are no requests", async () => {
+    expect(await countRequestsByStatus()).toEqual({
+      [RequestStatus.Open]: 0,
+      [RequestStatus.InProgress]: 0,
+      [RequestStatus.Done]: 0,
+    });
+  });
+
+  it("counts the requests in each status", async () => {
+    createRequest(validInput);
+    createRequest(validInput);
+    setStatus(createRequest(validInput).id, RequestStatus.InProgress);
+    setStatus(createRequest(validInput).id, RequestStatus.Done);
+    setStatus(createRequest(validInput).id, RequestStatus.Done);
+
+    expect(await countRequestsByStatus()).toEqual({
+      [RequestStatus.Open]: 2,
+      [RequestStatus.InProgress]: 1,
+      [RequestStatus.Done]: 2,
+    });
   });
 });
 
@@ -174,11 +230,11 @@ describe("store cap", () => {
     for (let i = 0; i < MAX_STORED_REQUESTS; i++) createRequest(validInput);
   }
 
-  it("refuses new requests once the store is full", () => {
+  it("refuses new requests once the store is full", async () => {
     fillStore();
 
     expect(() => createRequest(validInput)).toThrow(RequestStoreFullError);
-    expect(listRequests()).toHaveLength(MAX_STORED_REQUESTS);
+    expect(await listRequests()).toHaveLength(MAX_STORED_REQUESTS);
   });
 
   it("still reports validation errors when the store is full", () => {
