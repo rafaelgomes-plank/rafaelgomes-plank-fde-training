@@ -1,8 +1,10 @@
 import type { z } from "zod";
 
-export type ValidationIssue = { path: string; message: string };
+export type RequestValidationIssue = { path: string; message: string };
 
-export function toValidationIssues(error: z.ZodError): ValidationIssue[] {
+export function toRequestValidationIssues(
+  error: z.ZodError,
+): RequestValidationIssue[] {
   return error.issues.map((issue) => ({
     path: issue.path.map(String).join("."),
     message: issue.message,

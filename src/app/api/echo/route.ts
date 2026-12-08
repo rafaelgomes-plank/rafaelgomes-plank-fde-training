@@ -3,7 +3,7 @@ import {
   type EchoResponse,
   type ErrorResponse,
 } from "@/app/api/echo/types";
-import { toValidationIssues } from "@/lib/validation";
+import { toRequestValidationIssues } from "@/lib/validation";
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     return Response.json(
       {
         error: "Invalid input",
-        issues: toValidationIssues(result.error),
+        issues: toRequestValidationIssues(result.error),
       } satisfies ErrorResponse,
       { status: 400 },
     );
