@@ -5,11 +5,11 @@ import { buttonVariants } from "@/components/ui/button";
 export function SiteHeader() {
   return (
     <header className="border-b">
-      <div className="mx-auto flex h-14 w-full max-w-2xl items-center justify-between px-6">
+      <div className="mx-auto flex h-14 w-full max-w-264 items-center justify-between px-6 sm:px-12">
         <Link href="/" className="font-semibold tracking-tight">
           WorkBot
         </Link>
-        <nav className="flex items-center gap-1">
+        <nav className="-mr-2.5 flex items-center gap-1">
           <Link href="/" className={buttonVariants({ variant: "ghost" })}>
             Home
           </Link>

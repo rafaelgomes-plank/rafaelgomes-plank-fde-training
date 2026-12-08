@@ -14,7 +14,7 @@ export async function SiteFooter() {
 
   return (
     <footer className="border-t">
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-1 px-6 py-4 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+      <div className="mx-auto flex w-full max-w-264 flex-col gap-1 px-6 py-4 sm:px-12 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
         <p>Company work, uncomplicated.</p>
         <p>&copy; {year} WorkBot</p>
       </div>
