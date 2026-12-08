@@ -65,7 +65,17 @@ export function updateRequest(
   const request = getStore().find((stored) => stored.id === id);
   if (!request) return undefined;
 
-  Object.assign(request, result.data, { updatedAt: new Date().toISOString() });
+  // Only fields given a new value count: undefined means "not changed", so it
+  // never overwrites a stored field, and an unchanged request keeps updatedAt.
+  const changed = Object.fromEntries(
+    Object.entries(result.data).filter(
+      ([field, value]) =>
+        value !== undefined && value !== request[field as keyof WorkRequest],
+    ),
+  );
+  if (Object.keys(changed).length > 0) {
+    Object.assign(request, changed, { updatedAt: new Date().toISOString() });
+  }
   return { ...request };
 }
 
