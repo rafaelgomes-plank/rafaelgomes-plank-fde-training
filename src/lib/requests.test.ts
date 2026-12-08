@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   RequestPriority,
@@ -17,6 +17,7 @@ import {
   listRequests,
   MAX_STORED_REQUESTS,
   STORE_KEY,
+  updateRequest,
 } from "@/lib/requests";
 
 const validInput = {
@@ -216,6 +217,64 @@ describe("getRequest", () => {
     (await getRequest(id))!.title = "Changed after get";
 
     expect((await getRequest(id))!.title).toBe(validInput.title);
+  });
+});
+
+describe("updateRequest", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("applies the change, sets updatedAt and returns the updated request", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-08T10:00:00.000Z") });
+    const created = createRequest(validInput);
+    vi.setSystemTime(new Date("2026-12-08T11:30:00.000Z"));
+
+    const updated = updateRequest(created.id, {
+      status: RequestStatus.InProgress,
+    });
+
+    expect(updated).toEqual({
+      ...created,
+      status: RequestStatus.InProgress,
+      updatedAt: "2026-12-08T11:30:00.000Z",
+    });
+    expect(await getRequest(created.id)).toEqual(updated);
+  });
+
+  it("returns a copy that callers cannot use to change the stored request", async () => {
+    const { id } = createRequest(validInput);
+    updateRequest(id, { status: RequestStatus.Done })!.title = "Changed";
+
+    expect((await getRequest(id))!.title).toBe(validInput.title);
+  });
+
+  it.each([crypto.randomUUID(), "not-a-uuid", ""])(
+    "returns nothing and changes nothing for the unknown id %j",
+    async (id) => {
+      const created = createRequest(validInput);
+
+      expect(updateRequest(id, { status: RequestStatus.Done })).toBeUndefined();
+      expect(await listRequests()).toEqual([created]);
+    },
+  );
+
+  it("rejects an invalid status and changes nothing", async () => {
+    const created = createRequest(validInput);
+
+    expect(() =>
+      updateRequest(created.id, { status: "closed" as RequestStatus }),
+    ).toThrow(RequestValidationError);
+    expect(await getRequest(created.id)).toEqual(created);
+  });
+
+  it("rejects fields that cannot be changed, such as the id", async () => {
+    const created = createRequest(validInput);
+
+    expect(() =>
+      updateRequest(created.id, { id: crypto.randomUUID() } as never),
+    ).toThrow(RequestValidationError);
+    expect(await getRequest(created.id)).toEqual(created);
   });
 });
 

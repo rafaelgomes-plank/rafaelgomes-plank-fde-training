@@ -9,7 +9,9 @@ import {
 import {
   newWorkRequestSchema,
   RequestStatus,
+  workRequestChangesSchema,
   type WorkRequest,
+  type WorkRequestChanges,
 } from "@/lib/request-schema";
 import { toRequestValidationIssues } from "@/lib/validation";
 
@@ -47,6 +49,23 @@ export function createRequest(input: unknown): WorkRequest {
     updatedAt: now,
   };
   getStore().push(request);
+  return { ...request };
+}
+
+// Applies the changed fields and returns a copy of the updated request, or
+// undefined when no request has the id. Invalid changes throw and change nothing.
+export function updateRequest(
+  id: string,
+  changes: WorkRequestChanges,
+): WorkRequest | undefined {
+  const result = workRequestChangesSchema.safeParse(changes);
+  if (!result.success) {
+    throw new RequestValidationError(toRequestValidationIssues(result.error));
+  }
+  const request = getStore().find((stored) => stored.id === id);
+  if (!request) return undefined;
+
+  Object.assign(request, result.data, { updatedAt: new Date().toISOString() });
   return { ...request };
 }
 
