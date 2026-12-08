@@ -1,5 +1,7 @@
 import "server-only";
 
+import { io } from "next/cache";
+
 import {
   RequestStoreFullError,
   RequestValidationError,
@@ -48,9 +50,32 @@ export function createRequest(input: unknown): WorkRequest {
   return { ...request };
 }
 
-// Newest first.
-export function listRequests(): WorkRequest[] {
-  return getStore()
+// The store is read synchronously, so Next.js can't tell it's I/O: `io()` keeps
+// every caller's reads out of the prerendered static shell. Not needed once the
+// store is an async database.
+
+// Newest first; with a limit, only that many of the newest.
+export async function listRequests({ limit }: { limit?: number } = {}): Promise<
+  WorkRequest[]
+> {
+  await io();
+  const store = getStore();
+  const start =
+    limit === undefined ? 0 : Math.max(store.length - Math.max(limit, 0), 0);
+  return store
+    .slice(start)
     .map((request) => ({ ...request }))
     .reverse();
+}
+
+// Every status is present, with 0 when no request has it.
+export async function countRequestsByStatus(): Promise<
+  Record<RequestStatus, number>
+> {
+  await io();
+  const counts = Object.fromEntries(
+    Object.values(RequestStatus).map((status) => [status, 0]),
+  ) as Record<RequestStatus, number>;
+  for (const request of getStore()) counts[request.status] += 1;
+  return counts;
 }

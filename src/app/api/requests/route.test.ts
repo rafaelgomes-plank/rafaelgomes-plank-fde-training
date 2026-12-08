@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { GET, POST } from "@/app/api/requests/route";
 import {
@@ -18,9 +18,6 @@ import {
   MAX_STORED_REQUESTS,
   STORE_KEY,
 } from "@/lib/requests";
-
-// connection() needs a Next.js request scope, which tests don't have.
-vi.mock("next/server", () => ({ connection: async () => {} }));
 
 const validInput = {
   title: "Access to the reporting dashboard",
@@ -76,7 +73,7 @@ describe("POST /api/requests", () => {
       priority: RequestPriority.High,
       status: RequestStatus.Open,
     });
-    expect(listRequests()).toEqual([data]);
+    expect(await listRequests()).toEqual([data]);
   });
 
   it("applies the default team and priority", async () => {
@@ -93,7 +90,7 @@ describe("POST /api/requests", () => {
 
     expect(response.status).toBe(400);
     ErrorResponseSchema.parse(await response.json());
-    expect(listRequests()).toEqual([]);
+    expect(await listRequests()).toEqual([]);
   });
 
   it.each([
@@ -140,7 +137,7 @@ describe("POST /api/requests", () => {
       "team",
       "title",
     ]);
-    expect(listRequests()).toEqual([]);
+    expect(await listRequests()).toEqual([]);
   });
 
   it("returns 503 when the store is full", async () => {

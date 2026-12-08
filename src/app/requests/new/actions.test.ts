@@ -45,7 +45,7 @@ describe("submitNewRequest", () => {
   it("creates the request and redirects to /requests", async () => {
     await expectRedirect({ ...validFields, team: RequestTeam.Finance });
 
-    expect(listRequests()).toMatchObject([
+    expect(await listRequests()).toMatchObject([
       { title: validFields.title, team: RequestTeam.Finance },
     ]);
   });
@@ -53,13 +53,13 @@ describe("submitNewRequest", () => {
   it("saves no team selected as the support team", async () => {
     await expectRedirect(validFields);
 
-    expect(listRequests()[0].team).toBe(RequestTeam.Support);
+    expect((await listRequests())[0].team).toBe(RequestTeam.Support);
   });
 
   it("lets the schema default an empty priority", async () => {
     await expectRedirect({ ...validFields, priority: "" });
 
-    expect(listRequests()[0].priority).toBe(RequestPriority.Normal);
+    expect((await listRequests())[0].priority).toBe(RequestPriority.Normal);
   });
 
   it("returns errors by field and keeps what the user typed, minus an unknown team", async () => {
@@ -81,7 +81,7 @@ describe("submitNewRequest", () => {
       "Title must be at least 3 characters.",
     ]);
     expect(state.attempt).toBe(1);
-    expect(listRequests()).toEqual([]);
+    expect(await listRequests()).toEqual([]);
   });
 
   it("rejects fields missing from the form data", async () => {
@@ -117,6 +117,6 @@ describe("submitNewRequest", () => {
       form: ["We can't take new requests right now. Try again later."],
     });
     expect(state.values).toEqual(validFields);
-    expect(listRequests()).toHaveLength(MAX_STORED_REQUESTS);
+    expect(await listRequests()).toHaveLength(MAX_STORED_REQUESTS);
   });
 });
