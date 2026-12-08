@@ -7,6 +7,10 @@ import {
   RequestValidationError,
 } from "@/lib/request-errors";
 import {
+  matchesRequestFilters,
+  type RequestFilters,
+} from "@/lib/request-filters";
+import {
   newWorkRequestSchema,
   RequestStatus,
   workRequestChangesSchema,
@@ -83,18 +87,28 @@ export function updateRequest(
 // every caller's reads out of the prerendered static shell. Not needed once the
 // store is an async database.
 
-// Newest first; with a limit, only that many of the newest.
-export async function listRequests({ limit }: { limit?: number } = {}): Promise<
-  WorkRequest[]
-> {
+// Newest first; with filters, only the matching ones; with a limit, only that
+// many of the newest (matching) ones.
+export async function listRequests({
+  limit,
+  ...filters
+}: { limit?: number } & RequestFilters = {}): Promise<WorkRequest[]> {
   await io();
-  const store = getStore();
+  const matching = getStore().filter((request) =>
+    matchesRequestFilters(request, filters),
+  );
   const start =
-    limit === undefined ? 0 : Math.max(store.length - Math.max(limit, 0), 0);
-  return store
+    limit === undefined ? 0 : Math.max(matching.length - Math.max(limit, 0), 0);
+  return matching
     .slice(start)
     .map((request) => ({ ...request }))
     .reverse();
+}
+
+// The number of requests, whatever their team or status.
+export async function countRequests(): Promise<number> {
+  await io();
+  return getStore().length;
 }
 
 // A copy of the request, or undefined when no request has the id.
