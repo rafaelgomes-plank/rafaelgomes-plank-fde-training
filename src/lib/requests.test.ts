@@ -7,9 +7,13 @@ import {
   workRequestSchema,
 } from "@/lib/request-schema";
 import {
+  RequestStoreFullError,
+  RequestValidationError,
+} from "@/lib/request-errors";
+import {
   createRequest,
   listRequests,
-  RequestValidationError,
+  MAX_STORED_REQUESTS,
   STORE_KEY,
 } from "@/lib/requests";
 
@@ -162,5 +166,26 @@ describe("listRequests", () => {
     listRequests()[0].title = "Changed after list";
 
     expect(listRequests()[0].title).toBe(validInput.title);
+  });
+});
+
+describe("store cap", () => {
+  function fillStore() {
+    for (let i = 0; i < MAX_STORED_REQUESTS; i++) createRequest(validInput);
+  }
+
+  it("refuses new requests once the store is full", () => {
+    fillStore();
+
+    expect(() => createRequest(validInput)).toThrow(RequestStoreFullError);
+    expect(listRequests()).toHaveLength(MAX_STORED_REQUESTS);
+  });
+
+  it("still reports validation errors when the store is full", () => {
+    fillStore();
+
+    expect(() => createRequest({ ...validInput, title: "ab" })).toThrow(
+      RequestValidationError,
+    );
   });
 });

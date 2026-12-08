@@ -1,0 +1,111 @@
+import { isRedirectError } from "next/dist/client/components/redirect-error";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { submitNewRequest } from "@/app/requests/new/actions";
+import { initialNewRequestFormState } from "@/app/requests/new/form-state";
+import { RequestPriority, RequestTeam } from "@/lib/request-schema";
+import {
+  createRequest,
+  listRequests,
+  MAX_STORED_REQUESTS,
+  STORE_KEY,
+} from "@/lib/requests";
+
+function formData(fields: Record<string, string>) {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(fields)) data.set(name, value);
+  return data;
+}
+
+const validFields = {
+  title: "Access to the reporting dashboard",
+  details: "I need read access to the Q4 revenue dashboard.",
+  team: "",
+  priority: RequestPriority.Normal,
+};
+
+async function submit(fields: Record<string, string>) {
+  return submitNewRequest(initialNewRequestFormState(), formData(fields));
+}
+
+async function expectRedirect(fields: Record<string, string>) {
+  const error = await submit(fields).then(
+    () => null,
+    (thrown: unknown) => thrown,
+  );
+  expect(isRedirectError(error)).toBe(true);
+  expect((error as { digest: string }).digest).toContain(";/requests;");
+}
+
+beforeEach(() => {
+  delete (globalThis as Record<symbol, unknown>)[STORE_KEY];
+});
+
+describe("submitNewRequest", () => {
+  it("creates the request and redirects to /requests", async () => {
+    await expectRedirect({ ...validFields, team: RequestTeam.Finance });
+
+    expect(listRequests()).toMatchObject([
+      { title: validFields.title, team: RequestTeam.Finance },
+    ]);
+  });
+
+  it("saves no team selected as the support team", async () => {
+    await expectRedirect(validFields);
+
+    expect(listRequests()[0].team).toBe(RequestTeam.Support);
+  });
+
+  it("lets the schema default an empty priority", async () => {
+    await expectRedirect({ ...validFields, priority: "" });
+
+    expect(listRequests()[0].priority).toBe(RequestPriority.Normal);
+  });
+
+  it("returns errors by field and keeps what the user typed", async () => {
+    const fields = {
+      title: "ab",
+      details: "   ",
+      team: "marketing",
+      priority: RequestPriority.High,
+    };
+    const state = await submit(fields);
+
+    expect(state.values).toEqual(fields);
+    expect(Object.keys(state.errors).sort()).toEqual([
+      "details",
+      "team",
+      "title",
+    ]);
+    expect(state.errors.title).toEqual([
+      "Title must be at least 3 characters.",
+    ]);
+    expect(state.attempt).toBe(1);
+    expect(listRequests()).toEqual([]);
+  });
+
+  it("rejects fields missing from the form data", async () => {
+    const state = await submit({});
+
+    expect(state.errors.title).toEqual(["Enter a title."]);
+    expect(state.errors.details).toEqual(["Enter the details."]);
+    expect(state.values).toEqual({
+      title: "",
+      details: "",
+      team: "",
+      priority: "",
+    });
+  });
+
+  it("shows a form error and keeps the values when the store is full", async () => {
+    for (let i = 0; i < MAX_STORED_REQUESTS; i++)
+      createRequest({ ...validFields, team: RequestTeam.Finance });
+    const state = await submit(validFields);
+
+    expect(state.errors).toEqual({
+      form: ["We can't take new requests right now. Try again later."],
+    });
+    expect(state.values).toEqual(validFields);
+    expect(listRequests()).toHaveLength(MAX_STORED_REQUESTS);
+  });
+});
