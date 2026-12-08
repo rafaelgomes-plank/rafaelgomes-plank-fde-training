@@ -68,6 +68,7 @@ Keep the layout shallow: the project is expected to move into a monorepo later.
 - Always run `pnpm check` before committing.
 - Keep commits small, with Conventional Commits messages (`feat:`, `fix:`, `chore:`).
 - Claude Code tooling lives in `.claude/`: skills `component`, `api-route`, `pr-review` and `pre-deploy` (user-invoked only) in `skills/`; reviewer agents `bug-hunter`, `performance-reviewer` and `security-reviewer` in `agents/` (run together by `pr-review`); and a PostToolUse hook in `settings.json` that runs Prettier on every file Claude edits or writes.
+- Some folders have their own instructions: `src/app/api/CLAUDE.md` for API route conventions and `src/content/policies/CLAUDE.md` for writing policies. Read them before working in those folders.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
