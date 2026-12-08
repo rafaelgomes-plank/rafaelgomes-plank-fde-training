@@ -3,20 +3,39 @@ import Link from "next/link";
 import { PlusIcon } from "lucide-react";
 import { Suspense } from "react";
 
+import {
+  NoMatchingRequests,
+  RequestFilters,
+  RequestFiltersSkeleton,
+} from "@/components/request-filters";
 import { RequestTable, RequestTableSkeleton } from "@/components/request-table";
 import { buttonVariants } from "@/components/ui/button";
-import { listRequests } from "@/lib/requests";
+import { parseRequestFilters } from "@/lib/request-filters";
+import { countRequests, listRequests } from "@/lib/requests";
 
 export const metadata: Metadata = {
   title: "Requests",
 };
 
-async function RequestList() {
-  // Read on every visit so a request shows up right after it's submitted.
-  return <RequestTable requests={await listRequests()} />;
+type SearchParams = PageProps<"/requests">["searchParams"];
+
+async function FilterLinks({ searchParams }: { searchParams: SearchParams }) {
+  return <RequestFilters filters={parseRequestFilters(await searchParams)} />;
 }
 
-export default function RequestsPage() {
+async function RequestList({ searchParams }: { searchParams: SearchParams }) {
+  const filters = parseRequestFilters(await searchParams);
+  // Read on every visit so a request shows up right after it's submitted.
+  const requests = await listRequests(filters);
+  // Some requests exist but none match. With no requests at all, the table's
+  // own empty state shows instead.
+  if (requests.length === 0 && (await countRequests()) > 0) {
+    return <NoMatchingRequests />;
+  }
+  return <RequestTable requests={requests} />;
+}
+
+export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
   return (
     <main className="mx-auto flex w-full max-w-264 flex-1 flex-col gap-9 px-6 pt-12 pb-14 sm:px-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -36,9 +55,14 @@ export default function RequestsPage() {
           New request
         </Link>
       </div>
-      <Suspense fallback={<RequestTableSkeleton />}>
-        <RequestList />
-      </Suspense>
+      <div className="flex flex-col gap-6">
+        <Suspense fallback={<RequestFiltersSkeleton />}>
+          <FilterLinks searchParams={searchParams} />
+        </Suspense>
+        <Suspense fallback={<RequestTableSkeleton />}>
+          <RequestList searchParams={searchParams} />
+        </Suspense>
+      </div>
     </main>
   );
 }

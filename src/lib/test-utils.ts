@@ -9,7 +9,8 @@ export type RenderedLink = {
 export function renderedLinks(markup: string): RenderedLink[] {
   return [...markup.matchAll(/<a ([^>]*)>(.*?)<\/a>/g)].map(
     ([, attributes, content]) => ({
-      href: attributes.match(/href="([^"]+)"/)?.[1],
+      // React escapes `&` in attributes; undo it to get the real address.
+      href: attributes.match(/href="([^"]+)"/)?.[1].replaceAll("&amp;", "&"),
       text: content.replace(/<[^>]*>/g, "").trim(),
       current: attributes.includes('aria-current="page"'),
     }),

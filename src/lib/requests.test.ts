@@ -11,6 +11,7 @@ import {
   RequestValidationError,
 } from "@/lib/request-errors";
 import {
+  countRequests,
   countRequestsByStatus,
   createRequest,
   listRequests,
@@ -243,5 +244,87 @@ describe("store cap", () => {
     expect(() => createRequest({ ...validInput, title: "ab" })).toThrow(
       RequestValidationError,
     );
+  });
+});
+
+describe("listRequests with filters", () => {
+  function setStatus(id: string, status: RequestStatus) {
+    const store = (globalThis as Record<symbol, { id: string }[]>)[STORE_KEY];
+    Object.assign(
+      store.find((request) => request.id === id)!,
+      { status },
+    );
+  }
+
+  function create(team: RequestTeam, status: RequestStatus, title: string) {
+    const request = createRequest({ ...validInput, team, title });
+    setStatus(request.id, status);
+    return { ...request, status };
+  }
+
+  it("returns only requests of the chosen team, newest first", async () => {
+    const finance1 = create(
+      RequestTeam.Finance,
+      RequestStatus.Open,
+      "F1 request",
+    );
+    create(RequestTeam.Support, RequestStatus.Open, "S1 request");
+    const finance2 = create(
+      RequestTeam.Finance,
+      RequestStatus.Done,
+      "F2 request",
+    );
+
+    expect(await listRequests({ team: RequestTeam.Finance })).toEqual([
+      finance2,
+      finance1,
+    ]);
+  });
+
+  it("returns only requests of the chosen status", async () => {
+    create(RequestTeam.Finance, RequestStatus.Open, "F1 request");
+    const done = create(RequestTeam.Support, RequestStatus.Done, "S1 request");
+
+    expect(await listRequests({ status: RequestStatus.Done })).toEqual([done]);
+  });
+
+  it("combines team and status", async () => {
+    create(RequestTeam.Finance, RequestStatus.Open, "F open");
+    create(RequestTeam.Support, RequestStatus.Done, "S done");
+    const match = create(RequestTeam.Finance, RequestStatus.Done, "F done");
+
+    expect(
+      await listRequests({
+        team: RequestTeam.Finance,
+        status: RequestStatus.Done,
+      }),
+    ).toEqual([match]);
+  });
+
+  it("returns an empty list when nothing matches", async () => {
+    create(RequestTeam.Finance, RequestStatus.Open, "F open");
+
+    expect(await listRequests({ team: RequestTeam.Operations })).toEqual([]);
+  });
+
+  it("applies the limit to the matching requests", async () => {
+    const finance = [1, 2, 3].map((i) =>
+      create(RequestTeam.Finance, RequestStatus.Open, `F${i} request`),
+    );
+    create(RequestTeam.Support, RequestStatus.Open, "S newest");
+
+    expect(await listRequests({ team: RequestTeam.Finance, limit: 2 })).toEqual(
+      [finance[2], finance[1]],
+    );
+  });
+});
+
+describe("countRequests", () => {
+  it("counts every request", async () => {
+    expect(await countRequests()).toBe(0);
+    createRequest(validInput);
+    createRequest({ ...validInput, team: "finance" });
+
+    expect(await countRequests()).toBe(2);
   });
 });
