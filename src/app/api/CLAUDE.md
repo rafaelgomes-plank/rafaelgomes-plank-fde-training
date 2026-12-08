@@ -1,0 +1,6 @@
+# API routes
+
+- Each route is a folder with `route.ts` (handlers), `types.ts` (Zod schemas and their inferred types) and `route.test.ts` (Vitest: every method, plus invalid input).
+- The schemas in `types.ts` are the route's contract: parse input with them, and check each response body against them with `satisfies`.
+- Status codes: `200` read, `201` created, `400` body isn't valid JSON or isn't an object, `422` body fails its schema (with `issues`), `503` the server can't take it right now. Every error body is `ErrorResponse` from `@/lib/api-errors`.
+- Handlers only parse, call `src/lib`, and map the result or error to a response. They hold no logic of their own.
