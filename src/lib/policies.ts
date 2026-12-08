@@ -73,10 +73,15 @@ export function parsePolicy(fileName: string, source: string): Policy {
 
 export type PolicyFile = { fileName: string; source: string };
 
+// Notes for agents, not policies.
+const IGNORED_FILES = new Set(["CLAUDE.md", "AGENTS.md"]);
+
 // Throws on an invalid file, so a broken policy fails the build.
 export function parsePolicies(files: PolicyFile[]): Policy[] {
   return files
-    .filter(({ fileName }) => /\.md$/i.test(fileName))
+    .filter(
+      ({ fileName }) => /\.md$/i.test(fileName) && !IGNORED_FILES.has(fileName),
+    )
     .map(({ fileName, source }) => parsePolicy(fileName, source))
     .sort((a, b) => a.title.localeCompare(b.title, "en"));
 }

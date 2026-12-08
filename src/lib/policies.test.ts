@@ -76,6 +76,8 @@ describe("parsePolicies", () => {
       { fileName: "b.md", source: validSource.replace("Travel", "Zebra") },
       { fileName: "a.md", source: validSource.replace("Travel", "Apple") },
       { fileName: ".DS_Store", source: "" },
+      { fileName: "CLAUDE.md", source: "# Policies\n" },
+      { fileName: "AGENTS.md", source: "# Policies\n" },
     ]);
 
     expect(policies.map(({ slug, title }) => [slug, title])).toEqual([
