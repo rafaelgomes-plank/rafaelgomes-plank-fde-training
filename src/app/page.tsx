@@ -21,7 +21,7 @@ export default function Home() {
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <Link
-          href="/settings"
+          href="/admin/settings"
           className={buttonVariants({ size: "lg", className: "self-start" })}
         >
           <SettingsIcon data-icon="inline-start" />

@@ -10,13 +10,16 @@ export const metadata: Metadata = {
   title: "Settings",
 };
 
-export default function SettingsPage() {
+// The admin layout provides the <main> landmark and the side navigation.
+export default function AdminSettingsPage() {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-6 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+    <>
+      <h1 className="text-center text-3xl font-semibold tracking-tight md:text-left">
+        Settings
+      </h1>
       <Suspense fallback={<DeploymentInfoCardSkeleton />}>
         <DeploymentInfoCard />
       </Suspense>
-    </main>
+    </>
   );
 }
