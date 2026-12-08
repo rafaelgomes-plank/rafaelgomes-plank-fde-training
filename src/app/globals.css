@@ -2,6 +2,9 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* The site is its own app with its own styles. */
+@source not "../../site";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
