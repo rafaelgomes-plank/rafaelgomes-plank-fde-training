@@ -11,6 +11,11 @@ import {
   RequestStoreFullError,
   RequestValidationError,
 } from "@/lib/request-errors";
+import {
+  REQUEST_PRIORITIES,
+  REQUEST_TEAMS,
+  RequestPriority,
+} from "@/lib/request-schema";
 import { createRequest } from "@/lib/requests";
 
 type RawFormValues = Record<string, FormDataEntryValue | null>;
@@ -28,13 +33,30 @@ function toFormErrors(error: unknown): NewRequestFormState["errors"] {
   throw error;
 }
 
+function isOneOf<T extends string>(
+  options: readonly T[],
+  value: string,
+): value is T {
+  return (options as readonly string[]).includes(value);
+}
+
+// The selects can only show their own options, so values they can't show are
+// replaced: an unknown team with "no team", any other priority with the default.
 function toFormValues(raw: RawFormValues): NewRequestFormState["values"] {
-  return Object.fromEntries(
+  const values = Object.fromEntries(
     NEW_REQUEST_FIELDS.map((field) => [
       field,
       typeof raw[field] === "string" ? raw[field] : "",
     ]),
   ) as NewRequestFormState["values"];
+
+  return {
+    ...values,
+    team: isOneOf(REQUEST_TEAMS, values.team) ? values.team : "",
+    priority: isOneOf(REQUEST_PRIORITIES, values.priority)
+      ? values.priority
+      : RequestPriority.Normal,
+  };
 }
 
 export async function submitNewRequest(
