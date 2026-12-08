@@ -62,7 +62,7 @@ describe("submitNewRequest", () => {
     expect(listRequests()[0].priority).toBe(RequestPriority.Normal);
   });
 
-  it("returns errors by field and keeps what the user typed", async () => {
+  it("returns errors by field and keeps what the user typed, minus an unknown team", async () => {
     const fields = {
       title: "ab",
       details: "   ",
@@ -71,7 +71,7 @@ describe("submitNewRequest", () => {
     };
     const state = await submit(fields);
 
-    expect(state.values).toEqual(fields);
+    expect(state.values).toEqual({ ...fields, team: "" });
     expect(Object.keys(state.errors).sort()).toEqual([
       "details",
       "team",
@@ -93,8 +93,19 @@ describe("submitNewRequest", () => {
       title: "",
       details: "",
       team: "",
-      priority: "",
+      priority: RequestPriority.Normal,
     });
+  });
+
+  it("shows an invalid priority as the default so the select can display it", async () => {
+    const state = await submit({
+      ...validFields,
+      title: "ab",
+      priority: "urgent",
+    });
+
+    expect(state.errors.priority).toEqual(["Choose a priority from the list."]);
+    expect(state.values.priority).toBe(RequestPriority.Normal);
   });
 
   it("shows a form error and keeps the values when the store is full", async () => {
