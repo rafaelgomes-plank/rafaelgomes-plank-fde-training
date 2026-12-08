@@ -3,7 +3,6 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-// `updated` is a YYYY-MM-DD date, shown the same in every time zone.
 export function PolicyUpdated({ updated }: { updated: string }) {
   return (
     <p className="text-sm text-muted-foreground">

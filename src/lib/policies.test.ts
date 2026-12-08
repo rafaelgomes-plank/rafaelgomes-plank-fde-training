@@ -50,6 +50,18 @@ describe("parsePolicy", () => {
     expect(() => parsePolicy("travel.md", source)).toThrow("travel.md");
   });
 
+  it.each(["js", "javascript"])(
+    "refuses %s front matter instead of running it",
+    (language) => {
+      const source = `---${language}\n{ title: (globalThis.ran = "yes") }\n---\nBody\n`;
+
+      expect(() => parsePolicy("travel.md", source)).toThrow(
+        "JavaScript front matter is not allowed",
+      );
+      expect((globalThis as { ran?: string }).ran).toBeUndefined();
+    },
+  );
+
   it.each(["Travel.md", "travel policy.md", "travel.txt"])(
     "rejects the file name %s",
     (fileName) => {
@@ -70,6 +82,12 @@ describe("parsePolicies", () => {
       ["a", "Apple"],
       ["b", "Zebra"],
     ]);
+  });
+
+  it("fails on a Markdown file with an upper-case extension instead of skipping it", () => {
+    expect(() =>
+      parsePolicies([{ fileName: "Travel.MD", source: validSource }]),
+    ).toThrow("Travel.MD");
   });
 
   it("fails when any file has invalid front matter", () => {

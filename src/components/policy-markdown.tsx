@@ -2,9 +2,10 @@ import Link from "next/link";
 import { createElement, type ComponentProps } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 
-type StyledTag = "h2" | "h3" | "ul" | "ol" | "strong" | "blockquote" | "code";
+type StyledTag =
+  "h2" | "h3" | "ul" | "ol" | "strong" | "blockquote" | "pre" | "code";
 
-// Renders `tag` with theme classes, without react-markdown's `node` prop.
+// Drops react-markdown's `node` prop, which isn't a DOM attribute.
 function styled<T extends StyledTag>(tag: T, className: string) {
   return function Styled(props: ComponentProps<T> & ExtraProps) {
     const rest: Record<string, unknown> = { ...props };
@@ -18,7 +19,7 @@ const linkClass =
 
 const heading = "mt-4 text-xl font-semibold tracking-tight";
 
-// The page has its own h1, so a heading in the body starts at h2.
+// The page has its own h1.
 const components: Components = {
   h1: styled("h2", heading),
   h2: styled("h2", heading),
@@ -27,18 +28,25 @@ const components: Components = {
   ol: styled("ol", "flex list-decimal flex-col gap-1 pl-6"),
   strong: styled("strong", "font-semibold"),
   blockquote: styled("blockquote", "border-l-2 pl-4 text-muted-foreground"),
+  pre: styled(
+    "pre",
+    "overflow-x-auto rounded-lg bg-muted p-4 font-mono text-sm [&_code]:bg-transparent [&_code]:p-0",
+  ),
   code: styled("code", "rounded bg-muted px-1 py-0.5 font-mono text-sm"),
-  a: ({ href = "", title, children }) =>
-    // Links to other WorkBot pages navigate without a full reload.
-    href.startsWith("/") ? (
-      <Link href={href} title={title} className={linkClass}>
+  a: ({ href = "", children, ...rest }) => {
+    const props: Omit<typeof rest, "node"> & { node?: unknown } = { ...rest };
+    delete props.node;
+    // "//host" is another site, not a path.
+    return href.startsWith("/") && !href.startsWith("//") ? (
+      <Link href={href} {...props} className={linkClass}>
         {children}
       </Link>
     ) : (
-      <a href={href} title={title} className={linkClass}>
+      <a href={href} {...props} rel="noopener noreferrer" className={linkClass}>
         {children}
       </a>
-    ),
+    );
+  },
 };
 
 export function PolicyMarkdown({ children }: { children: string }) {

@@ -9,8 +9,7 @@ import { z } from "zod";
 
 const POLICY_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/;
 
-// YAML reads an unquoted 2026-11-03 as a Date and a quoted one as a string;
-// either way the policy keeps it as YYYY-MM-DD.
+// YAML parses an unquoted date as a Date, a quoted one as a string.
 const updatedSchema = z
   .union([z.date(), z.iso.date()])
   .transform((value) =>
@@ -35,6 +34,16 @@ export class PolicyFileError extends Error {
   }
 }
 
+// gray-matter evals `---js` front matter.
+function refuseJavaScript(): never {
+  throw new Error("JavaScript front matter is not allowed");
+}
+
+const FRONT_MATTER_ENGINES = {
+  js: refuseJavaScript,
+  javascript: refuseJavaScript,
+};
+
 export function parsePolicy(fileName: string, source: string): Policy {
   const slug = POLICY_FILE.exec(fileName)?.[1];
   if (!slug) {
@@ -44,7 +53,16 @@ export function parsePolicy(fileName: string, source: string): Policy {
     );
   }
 
-  const { data, content } = matter(source);
+  let parsed: matter.GrayMatterFile<string>;
+  try {
+    parsed = matter(source, { engines: FRONT_MATTER_ENGINES });
+  } catch (error) {
+    throw new PolicyFileError(
+      fileName,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  const { data, content } = parsed;
   const result = policyFrontMatterSchema.safeParse(data);
   if (!result.success) {
     throw new PolicyFileError(fileName, z.prettifyError(result.error));
@@ -55,16 +73,15 @@ export function parsePolicy(fileName: string, source: string): Policy {
 
 export type PolicyFile = { fileName: string; source: string };
 
-// Throws on the first invalid file, so a broken policy fails the build.
+// Throws on an invalid file, so a broken policy fails the build.
 export function parsePolicies(files: PolicyFile[]): Policy[] {
   return files
-    .filter(({ fileName }) => fileName.endsWith(".md"))
+    .filter(({ fileName }) => /\.md$/i.test(fileName))
     .map(({ fileName, source }) => parsePolicy(fileName, source))
     .sort((a, b) => a.title.localeCompare(b.title, "en"));
 }
 
-// The files only change with a deploy, so pages that read them are
-// prerendered. The paths stay literal so the build traces only this folder.
+// Literal paths, so the build traces only this folder.
 function readPolicyFiles(): PolicyFile[] {
   return readdirSync(join(process.cwd(), "src", "content", "policies")).map(
     (fileName) => ({
@@ -77,12 +94,11 @@ function readPolicyFiles(): PolicyFile[] {
   );
 }
 
-// Sorted by title. Read once per render, so edits show up in `next dev`.
 export const listPolicies = cache((): Policy[] =>
   parsePolicies(readPolicyFiles()),
 );
 
-// Looked up among the files read, so a slug never becomes a file path.
+// Matched in memory, so a slug never becomes a file path.
 export function getPolicy(slug: string): Policy | undefined {
   return listPolicies().find((policy) => policy.slug === slug);
 }
