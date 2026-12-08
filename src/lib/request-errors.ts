@@ -12,6 +12,10 @@ export class RequestValidationError extends Error {
   }
 }
 
+// Shown to whoever submitted the request, in the form and in the API.
+export const REQUEST_STORE_FULL_MESSAGE =
+  "We can't take new requests right now. Try again later.";
+
 export class RequestStoreFullError extends Error {
   constructor() {
     super("The request store is full");
