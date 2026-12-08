@@ -52,5 +52,16 @@ export const workRequestSchema = z.object({
   updatedAt: z.iso.datetime(),
 });
 
+// The fields a request can change after it's created. Unknown keys, such as
+// id or the timestamps, are rejected rather than ignored.
+export const workRequestChangesSchema = z
+  .object({
+    ...requestFields,
+    status: z.enum(RequestStatus, { error: "Choose a status from the list." }),
+  })
+  .partial()
+  .strict();
+
 export type NewWorkRequest = z.infer<typeof newWorkRequestSchema>;
 export type WorkRequest = z.infer<typeof workRequestSchema>;
+export type WorkRequestChanges = z.input<typeof workRequestChangesSchema>;
