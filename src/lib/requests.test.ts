@@ -147,11 +147,11 @@ describe("listRequests", () => {
     expect(listRequests()).toEqual([]);
   });
 
-  it("returns requests in the order they were created", () => {
+  it("returns the newest requests first", () => {
     const first = createRequest({ ...validInput, title: "First" });
     const second = createRequest({ ...validInput, title: "Second" });
 
-    expect(listRequests()).toEqual([first, second]);
+    expect(listRequests()).toEqual([second, first]);
   });
 
   it("returns a copy that callers cannot use to change the store", () => {

@@ -48,6 +48,9 @@ export function createRequest(input: unknown): WorkRequest {
   return { ...request };
 }
 
+// Newest first.
 export function listRequests(): WorkRequest[] {
-  return getStore().map((request) => ({ ...request }));
+  return getStore()
+    .map((request) => ({ ...request }))
+    .reverse();
 }
