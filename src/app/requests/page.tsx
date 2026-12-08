@@ -10,21 +10,24 @@ import {
 } from "@/components/request-filters";
 import { RequestTable, RequestTableSkeleton } from "@/components/request-table";
 import { buttonVariants } from "@/components/ui/button";
-import { parseRequestFilters } from "@/lib/request-filters";
+import {
+  parseRequestFilters,
+  type RequestFilters as Filters,
+} from "@/lib/request-filters";
 import { countRequests, listRequests } from "@/lib/requests";
 
 export const metadata: Metadata = {
   title: "Requests",
 };
 
-type SearchParams = PageProps<"/requests">["searchParams"];
+type FiltersPromise = { filters: Promise<Filters> };
 
-async function FilterLinks({ searchParams }: { searchParams: SearchParams }) {
-  return <RequestFilters filters={parseRequestFilters(await searchParams)} />;
+async function FilterLinks({ filters }: FiltersPromise) {
+  return <RequestFilters filters={await filters} />;
 }
 
-async function RequestList({ searchParams }: { searchParams: SearchParams }) {
-  const filters = parseRequestFilters(await searchParams);
+async function RequestList({ filters: filtersPromise }: FiltersPromise) {
+  const filters = await filtersPromise;
   // Read on every visit so a request shows up right after it's submitted.
   const requests = await listRequests(filters);
   // Some requests exist but none match. With no requests at all, the table's
@@ -36,6 +39,10 @@ async function RequestList({ searchParams }: { searchParams: SearchParams }) {
 }
 
 export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
+  // Parsed once for both sections. Not awaited here, so the heading stays in
+  // the prerendered shell and only the sections below wait for the address.
+  const filters = searchParams.then(parseRequestFilters);
+
   return (
     <main className="mx-auto flex w-full max-w-264 flex-1 flex-col gap-9 px-6 pt-12 pb-14 sm:px-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -57,10 +64,10 @@ export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
       </div>
       <div className="flex flex-col gap-6">
         <Suspense fallback={<RequestFiltersSkeleton />}>
-          <FilterLinks searchParams={searchParams} />
+          <FilterLinks filters={filters} />
         </Suspense>
         <Suspense fallback={<RequestTableSkeleton />}>
-          <RequestList searchParams={searchParams} />
+          <RequestList filters={filters} />
         </Suspense>
       </div>
     </main>
