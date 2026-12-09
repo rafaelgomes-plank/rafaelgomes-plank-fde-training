@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -29,8 +29,8 @@ afterEach(async () => {
 async function insertRequest(title: string) {
   await query(
     `INSERT INTO requests
-       (id, title, details, team, priority, status, created_at, updated_at)
-     VALUES (gen_random_uuid(), $1, 'Details', 'support', 'normal', 'open', now(), now())`,
+       (title, details, team, priority, status, created_at, updated_at)
+     VALUES ($1, 'Details', 'support', 'normal', 'open', now(), now())`,
     [title],
   );
 }
@@ -94,6 +94,29 @@ describe("query", () => {
     await closeDatabase();
 
     expect(await titles()).toEqual(["Before the restart"]);
+  });
+
+  it("brings a database created by an earlier schema up to date", async () => {
+    vi.stubEnv("DATABASE_URL", "");
+    await mkdir(join(workDir, DATA_DIR), { recursive: true });
+    const earlier = await PGlite.create(join(workDir, DATA_DIR));
+    await earlier.query(`CREATE TABLE requests (
+      id uuid PRIMARY KEY,
+      seq bigint GENERATED ALWAYS AS IDENTITY,
+      title text NOT NULL,
+      details text NOT NULL,
+      team text NOT NULL,
+      priority text NOT NULL,
+      status text NOT NULL,
+      created_at timestamptz NOT NULL,
+      updated_at timestamptz NOT NULL
+    )`);
+    await earlier.close();
+
+    await insertRequest("Without an id");
+
+    const [row] = await query<{ id: string }>("SELECT id FROM requests");
+    expect(row.id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("falls back to memory when the disk can't be written, as on Vercel", async () => {

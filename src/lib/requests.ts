@@ -22,8 +22,10 @@ import { toRequestValidationIssues } from "@/lib/validation";
 // Caps the in-memory database until auth and rate limiting exist.
 export const MAX_STORED_REQUESTS = 1000;
 
-const COLUMNS =
-  "id, title, details, team, priority, status, created_at, updated_at";
+// Selected in the shape of `workRequestSchema`, timestamps as ISO strings.
+const COLUMNS = `id, title, details, team, priority, status,
+  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt",
+  to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "updatedAt"`;
 
 const NEWEST_FIRST = "ORDER BY created_at DESC, seq DESC";
 
@@ -31,24 +33,9 @@ const NEWEST_FIRST = "ORDER BY created_at DESC, seq DESC";
 const MATCHES_FILTERS =
   "($1::text IS NULL OR team = $1) AND ($2::text IS NULL OR status = $2)";
 
-type RequestRow = Record<string, unknown>;
-
-function toIsoString(value: unknown) {
-  return value instanceof Date ? value.toISOString() : value;
-}
-
 // A bad row fails here instead of reaching a page.
-function toWorkRequest(row: RequestRow): WorkRequest {
-  return workRequestSchema.parse({
-    id: row.id,
-    title: row.title,
-    details: row.details,
-    team: row.team,
-    priority: row.priority,
-    status: row.status,
-    createdAt: toIsoString(row.created_at),
-    updatedAt: toIsoString(row.updated_at),
-  });
+function toWorkRequest(row: unknown): WorkRequest {
+  return workRequestSchema.parse(row);
 }
 
 // Postgres rejects a non-uuid id instead of matching nothing.
@@ -71,12 +58,12 @@ export async function createRequest(input: unknown): Promise<WorkRequest> {
   const { title, details, team, priority } = result.data;
   // Checked in the insert itself, so two requests can't take the last place.
   const [row] = await query(
-    `INSERT INTO requests (${COLUMNS})
-     SELECT $1::uuid, $2, $3, $4, $5, $6, $7::timestamptz, $7::timestamptz
-     WHERE $8::int IS NULL OR (SELECT count(*) FROM requests) < $8::int
+    `INSERT INTO requests
+       (title, details, team, priority, status, created_at, updated_at)
+     SELECT $1, $2, $3, $4, $5, $6::timestamptz, $6::timestamptz
+     WHERE $7::int IS NULL OR (SELECT count(*) FROM requests) < $7::int
      RETURNING ${COLUMNS}`,
     [
-      crypto.randomUUID(),
       title,
       details,
       team,
