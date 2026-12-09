@@ -154,15 +154,16 @@ export async function listRequestsWithTotal(
   filters: RequestFilters = {},
 ): Promise<{ requests: WorkRequest[]; total: number }> {
   await io();
-  // A single row of nulls when nothing matches.
+  // A single row of nulls when nothing matches. Sorted inside the join, where
+  // the index serves the order; the one-row outer side keeps it.
   const rows = await query(
     `SELECT matching.*, totals.total
      FROM (SELECT count(*)::int AS total FROM requests) AS totals
      LEFT JOIN LATERAL (
-       SELECT ${COLUMNS}, seq FROM requests
+       SELECT ${COLUMNS} FROM requests
        WHERE ${MATCHES_FILTERS}
-     ) AS matching ON true
-     ORDER BY matching.created_at DESC, matching.seq DESC`,
+       ${NEWEST_FIRST}
+     ) AS matching ON true`,
     filterParams(filters),
   );
   return {
