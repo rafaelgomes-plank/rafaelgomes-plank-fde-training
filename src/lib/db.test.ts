@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,7 +8,13 @@ import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { closeDatabase, DATA_DIR, getDatabaseKind, query } from "@/lib/db";
+import {
+  closeDatabase,
+  CONNECT_TIMEOUT_SECONDS,
+  DATA_DIR,
+  getDatabaseKind,
+  query,
+} from "@/lib/db";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -67,6 +74,33 @@ describe("query", () => {
       await closeDatabase();
       await socket.stop();
       await server.close();
+    }
+  });
+
+  it("gives up on a Postgres server that never answers after the connect timeout", async () => {
+    // Accepts connections and never replies.
+    const silent = createServer(() => {});
+    await new Promise<void>((resolve) =>
+      silent.listen(0, "127.0.0.1", resolve),
+    );
+    const address = silent.address();
+    if (address === null || typeof address === "string") throw new Error();
+    try {
+      vi.stubEnv(
+        "DATABASE_URL",
+        `postgres://postgres@127.0.0.1:${address.port}/workbot`,
+      );
+      const started = Date.now();
+
+      await expect(query("SELECT 1")).rejects.toMatchObject({
+        code: "CONNECT_TIMEOUT",
+      });
+      expect(Date.now() - started).toBeLessThan(
+        (CONNECT_TIMEOUT_SECONDS + 2) * 1000,
+      );
+    } finally {
+      await closeDatabase();
+      silent.close();
     }
   });
 
