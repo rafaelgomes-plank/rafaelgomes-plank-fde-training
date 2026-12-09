@@ -16,12 +16,11 @@ import {
   REQUEST_PRIORITIES,
   REQUEST_TEAMS,
   RequestPriority,
-} from "@/lib/request-schema";
+} from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
 
 type RawFormValues = Record<string, FormDataEntryValue | null>;
 
-// Turns a failed request creation into messages for the form; rethrows anything else.
 function toFormErrors(error: unknown): NewRequestFormState["errors"] {
   if (error instanceof RequestValidationError) {
     return groupIssuesByField(error.issues);
@@ -39,8 +38,7 @@ function isOneOf<T extends string>(
   return (options as readonly string[]).includes(value);
 }
 
-// The selects can only show their own options, so values they can't show are
-// replaced: an unknown team with "no team", any other priority with the default.
+// The selects can't show unknown values: they fall back to no team and the default priority.
 function toFormValues(raw: RawFormValues): NewRequestFormState["values"] {
   const values = Object.fromEntries(
     NEW_REQUEST_FIELDS.map((field) => [
@@ -62,17 +60,16 @@ export async function submitNewRequest(
   previous: NewRequestFormState,
   formData: FormData,
 ): Promise<NewRequestFormState> {
-  // TODO(auth): require a signed-in user here and record them on the request.
-  // Server Actions are public endpoints: anyone can call this one until then.
+  // TODO(auth): require a signed-in user and record them on the request.
   const raw: RawFormValues = Object.fromEntries(
     NEW_REQUEST_FIELDS.map((field) => [field, formData.get(field)]),
   );
 
   try {
-    createRequest({
+    await createRequest({
       title: raw.title ?? undefined,
       details: raw.details ?? undefined,
-      // An empty select means "not provided", so the schema default applies.
+      // An empty select gets the schema default.
       team: raw.team || undefined,
       priority: raw.priority || undefined,
     });

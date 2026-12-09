@@ -2,8 +2,9 @@ import { Badge } from "@/components/ui/badge";
 import {
   REQUEST_PRIORITY_LABELS,
   REQUEST_STATUS_LABELS,
-} from "@/lib/request-labels";
-import { RequestPriority, RequestStatus } from "@/lib/request-schema";
+  RequestPriority,
+  RequestStatus,
+} from "@/lib/request-model";
 
 type BadgeProps = React.ComponentProps<typeof Badge>;
 

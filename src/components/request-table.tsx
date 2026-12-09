@@ -19,8 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { REQUEST_TEAM_LABELS } from "@/lib/request-labels";
-import type { WorkRequest } from "@/lib/request-schema";
+import { REQUEST_TEAM_LABELS, type WorkRequest } from "@/lib/request-model";
 
 const cellClass = "px-4 py-3";
 

@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  matchesRequestFilters,
-  parseRequestFilters,
-  requestFiltersHref,
-} from "@/lib/request-filters";
-import { RequestStatus, RequestTeam } from "@/lib/request-schema";
+import { parseRequestFilters, requestFiltersHref } from "@/lib/request-filters";
+import { RequestStatus, RequestTeam } from "@/lib/request-model";
 
 describe("parseRequestFilters", () => {
   it("reads a known team and status", () => {
@@ -74,31 +70,5 @@ describe("requestFiltersHref", () => {
     const query = new URL(requestFiltersHref(filters), "http://x").searchParams;
 
     expect(parseRequestFilters(Object.fromEntries(query))).toEqual(filters);
-  });
-});
-
-describe("matchesRequestFilters", () => {
-  const request = { team: RequestTeam.Finance, status: RequestStatus.Open };
-
-  it("matches everything with no filters", () => {
-    expect(matchesRequestFilters(request, {})).toBe(true);
-  });
-
-  it("matches only when every chosen filter matches", () => {
-    expect(
-      matchesRequestFilters(request, {
-        team: RequestTeam.Finance,
-        status: RequestStatus.Open,
-      }),
-    ).toBe(true);
-    expect(
-      matchesRequestFilters(request, {
-        team: RequestTeam.Finance,
-        status: RequestStatus.Done,
-      }),
-    ).toBe(false);
-    expect(matchesRequestFilters(request, { team: RequestTeam.Support })).toBe(
-      false,
-    );
   });
 });

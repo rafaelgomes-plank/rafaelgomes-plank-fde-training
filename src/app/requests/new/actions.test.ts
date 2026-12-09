@@ -3,13 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { submitNewRequest } from "@/app/requests/new/actions";
 import { initialNewRequestFormState } from "@/app/requests/new/form-state";
-import { RequestPriority, RequestTeam } from "@/lib/request-schema";
-import {
-  createRequest,
-  listRequests,
-  MAX_STORED_REQUESTS,
-  STORE_KEY,
-} from "@/lib/requests";
+import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
+import { addFillerRequests, clearRequests } from "@/lib/test-db";
 
 function formData(fields: Record<string, string>) {
   const data = new FormData();
@@ -37,9 +33,7 @@ async function expectRedirect(fields: Record<string, string>) {
   expect((error as { digest: string }).digest).toContain(";/requests;");
 }
 
-beforeEach(() => {
-  delete (globalThis as Record<symbol, unknown>)[STORE_KEY];
-});
+beforeEach(clearRequests);
 
 describe("submitNewRequest", () => {
   it("creates the request and redirects to /requests", async () => {
@@ -109,8 +103,7 @@ describe("submitNewRequest", () => {
   });
 
   it("shows a form error and keeps the values when the store is full", async () => {
-    for (let i = 0; i < MAX_STORED_REQUESTS; i++)
-      createRequest({ ...validFields, team: RequestTeam.Finance });
+    await addFillerRequests(MAX_STORED_REQUESTS);
     const state = await submit(validFields);
 
     expect(state.errors).toEqual({

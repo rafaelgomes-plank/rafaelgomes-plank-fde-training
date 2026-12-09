@@ -2,8 +2,9 @@ import { refresh } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { changeRequestStatus } from "@/app/requests/[id]/actions";
-import { RequestStatus } from "@/lib/request-schema";
-import { createRequest, getRequest, STORE_KEY } from "@/lib/requests";
+import { RequestStatus } from "@/lib/request-model";
+import { createRequest, getRequest } from "@/lib/requests";
+import { clearRequests } from "@/lib/test-db";
 
 vi.mock("next/cache", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/cache")>()),
@@ -23,14 +24,14 @@ function createOpenRequest() {
   });
 }
 
-beforeEach(() => {
-  delete (globalThis as Record<symbol, unknown>)[STORE_KEY];
+beforeEach(async () => {
+  await clearRequests();
   vi.mocked(refresh).mockClear();
 });
 
 describe("changeRequestStatus", () => {
   it("updates the status and refreshes the page", async () => {
-    const { id } = createOpenRequest();
+    const { id } = await createOpenRequest();
 
     await changeRequestStatus(
       formData({ id, status: RequestStatus.InProgress }),
@@ -44,7 +45,7 @@ describe("changeRequestStatus", () => {
     ["an unknown status", { status: "closed" }],
     ["a missing status", {}],
   ])("changes nothing for %s", async (_, fields) => {
-    const created = createOpenRequest();
+    const created = await createOpenRequest();
 
     await changeRequestStatus(formData({ id: created.id, ...fields }));
 
@@ -55,7 +56,7 @@ describe("changeRequestStatus", () => {
   it.each([crypto.randomUUID(), "not-a-uuid", ""])(
     "changes nothing for the unknown id %j",
     async (id) => {
-      const created = createOpenRequest();
+      const created = await createOpenRequest();
 
       await changeRequestStatus(formData({ id, status: RequestStatus.Done }));
 

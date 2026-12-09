@@ -7,7 +7,7 @@ import {
   REQUEST_PRIORITIES,
   REQUEST_TEAMS,
   RequestPriority,
-} from "@/lib/request-schema";
+} from "@/lib/request-model";
 
 export const metadata: Metadata = {
   title: "New request",
@@ -25,7 +25,6 @@ export default function NewRequestPage() {
       <NewRequestForm
         action={submitNewRequest}
         initialState={initialNewRequestFormState({
-          // Shown up front so the user sees the default before submitting.
           priority: RequestPriority.Normal,
         })}
         teams={REQUEST_TEAMS}

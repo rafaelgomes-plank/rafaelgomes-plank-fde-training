@@ -1,3 +1,5 @@
+// No database code here, so Client Components may import it.
+
 import { z } from "zod";
 
 export enum RequestTeam {
@@ -52,8 +54,7 @@ export const workRequestSchema = z.object({
   updatedAt: z.iso.datetime(),
 });
 
-// The fields a request can change after it's created. Unknown keys, such as
-// id or the timestamps, are rejected rather than ignored.
+// Unknown keys, such as id or the timestamps, are rejected rather than ignored.
 export const workRequestChangesSchema = z
   .object({
     ...requestFields,
@@ -65,3 +66,21 @@ export const workRequestChangesSchema = z
 export type NewWorkRequest = z.infer<typeof newWorkRequestSchema>;
 export type WorkRequest = z.infer<typeof workRequestSchema>;
 export type WorkRequestChanges = z.input<typeof workRequestChangesSchema>;
+
+export const REQUEST_TEAM_LABELS = {
+  [RequestTeam.Operations]: "Operations",
+  [RequestTeam.Finance]: "Finance",
+  [RequestTeam.Support]: "Support",
+} as const satisfies Record<RequestTeam, string>;
+
+export const REQUEST_PRIORITY_LABELS = {
+  [RequestPriority.Low]: "Low",
+  [RequestPriority.Normal]: "Normal",
+  [RequestPriority.High]: "High",
+} as const satisfies Record<RequestPriority, string>;
+
+export const REQUEST_STATUS_LABELS = {
+  [RequestStatus.Open]: "Open",
+  [RequestStatus.InProgress]: "In progress",
+  [RequestStatus.Done]: "Done",
+} as const satisfies Record<RequestStatus, string>;

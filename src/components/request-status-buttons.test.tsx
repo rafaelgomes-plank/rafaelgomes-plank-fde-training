@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { RequestStatusButtons } from "@/components/request-status-buttons";
-import { RequestStatus } from "@/lib/request-schema";
+import { RequestStatus } from "@/lib/request-model";
 
 vi.mock("@/app/requests/[id]/actions", () => ({
   changeRequestStatus: vi.fn(),
@@ -10,7 +10,6 @@ vi.mock("@/app/requests/[id]/actions", () => ({
 
 const id = crypto.randomUUID();
 
-// Each form's button text with the hidden fields it submits.
 function renderedForms(status: RequestStatus) {
   const markup = renderToStaticMarkup(
     <RequestStatusButtons request={{ id, status }} />,

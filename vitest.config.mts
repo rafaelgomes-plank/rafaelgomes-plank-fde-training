@@ -4,6 +4,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    // One database in memory per test process: no Postgres server needed.
+    env: { DATABASE_URL: "memory://" },
     alias: {
       "@/": fileURLToPath(new URL("./src/", import.meta.url)),
       // server-only throws outside React Server Components.

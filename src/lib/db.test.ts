@@ -1,0 +1,122 @@
+import { existsSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { PGlite } from "@electric-sql/pglite";
+import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { closeDatabase, DATA_DIR, getDatabaseKind, query } from "@/lib/db";
+
+vi.setConfig({ testTimeout: 30_000 });
+
+let workDir: string;
+
+beforeEach(async () => {
+  workDir = await mkdtemp(join(tmpdir(), "workbot-db-"));
+  vi.spyOn(process, "cwd").mockReturnValue(workDir);
+  await closeDatabase();
+});
+
+afterEach(async () => {
+  await closeDatabase();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await rm(workDir, { recursive: true, force: true });
+});
+
+async function insertRequest(title: string) {
+  await query(
+    `INSERT INTO requests
+       (id, title, details, team, priority, status, created_at, updated_at)
+     VALUES (gen_random_uuid(), $1, 'Details', 'support', 'normal', 'open', now(), now())`,
+    [title],
+  );
+}
+
+async function titles() {
+  const rows = await query<{ title: string }>("SELECT title FROM requests");
+  return rows.map((row) => row.title);
+}
+
+describe("query", () => {
+  it("uses the Postgres server at a postgres:// DATABASE_URL", async () => {
+    // PGlite behind the Postgres wire protocol stands in for a Postgres server.
+    const server = await PGlite.create();
+    const socket = new PGLiteSocketServer({
+      db: server,
+      port: 0,
+      maxConnections: 10,
+    });
+    await socket.start();
+    try {
+      vi.stubEnv(
+        "DATABASE_URL",
+        `postgres://postgres@${socket.getServerConn()}/workbot`,
+      );
+
+      await insertRequest("In Postgres");
+
+      expect(await getDatabaseKind()).toBe("postgres");
+      expect((await server.query("SELECT title FROM requests")).rows).toEqual([
+        { title: "In Postgres" },
+      ]);
+      expect(existsSync(join(workDir, DATA_DIR))).toBe(false);
+    } finally {
+      await closeDatabase();
+      await socket.stop();
+      await server.close();
+    }
+  });
+
+  it("stores data in .data/pg without a DATABASE_URL", async () => {
+    vi.stubEnv("DATABASE_URL", "");
+
+    await insertRequest("On disk");
+
+    expect(await getDatabaseKind()).toBe("pglite-disk");
+    await closeDatabase();
+    const onDisk = await PGlite.create(join(workDir, ".data", "pg"));
+    try {
+      expect((await onDisk.query("SELECT title FROM requests")).rows).toEqual([
+        { title: "On disk" },
+      ]);
+    } finally {
+      await onDisk.close();
+    }
+  });
+
+  it("keeps data in .data/pg after the database is reopened", async () => {
+    vi.stubEnv("DATABASE_URL", "");
+    await insertRequest("Before the restart");
+
+    await closeDatabase();
+
+    expect(await titles()).toEqual(["Before the restart"]);
+  });
+
+  it("falls back to memory when the disk can't be written, as on Vercel", async () => {
+    vi.stubEnv("DATABASE_URL", "");
+    const file = join(workDir, "read-only");
+    await writeFile(file, "");
+    vi.mocked(process.cwd).mockReturnValue(join(file, "app"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await insertRequest("In memory");
+
+    expect(await getDatabaseKind()).toBe("pglite-memory");
+    expect(warn).toHaveBeenCalledOnce();
+    expect(await titles()).toEqual(["In memory"]);
+    await closeDatabase();
+    expect(await titles()).toEqual([]);
+  });
+
+  it("rejects a DATABASE_URL that is neither postgres:// nor memory://", async () => {
+    vi.stubEnv("DATABASE_URL", "mysql://user:secret@localhost/workbot");
+
+    await expect(query("SELECT 1")).rejects.toThrow(
+      "DATABASE_URL must be a postgres:// URL or memory://",
+    );
+  });
+});

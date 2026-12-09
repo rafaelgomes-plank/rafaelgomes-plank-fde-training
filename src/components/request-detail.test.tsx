@@ -7,7 +7,7 @@ import {
   RequestStatus,
   RequestTeam,
   type WorkRequest,
-} from "@/lib/request-schema";
+} from "@/lib/request-model";
 
 const request: WorkRequest = {
   id: crypto.randomUUID(),

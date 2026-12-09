@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { RequestStatusCards } from "@/components/request-status-cards";
-import { RequestStatus } from "@/lib/request-schema";
+import { RequestStatus } from "@/lib/request-model";
 
 function cardCount(markup: string, label: string) {
   const match = markup.match(

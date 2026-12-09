@@ -11,13 +11,13 @@ import {
   RequestPriority,
   RequestStatus,
   RequestTeam,
-} from "@/lib/request-schema";
+} from "@/lib/request-model";
 import {
   createRequest,
   listRequests,
   MAX_STORED_REQUESTS,
-  STORE_KEY,
 } from "@/lib/requests";
+import { addFillerRequests, clearRequests } from "@/lib/test-db";
 
 const validInput = {
   title: "Access to the reporting dashboard",
@@ -32,9 +32,7 @@ function postRequest(body: string) {
   });
 }
 
-beforeEach(() => {
-  delete (globalThis as Record<symbol, unknown>)[STORE_KEY];
-});
+beforeEach(clearRequests);
 
 describe("GET /api/requests", () => {
   it("returns 200 with an empty list when there are no requests", async () => {
@@ -46,8 +44,8 @@ describe("GET /api/requests", () => {
   });
 
   it("returns 200 with every request, newest first", async () => {
-    const first = createRequest({ ...validInput, title: "First" });
-    const second = createRequest({ ...validInput, title: "Second" });
+    const first = await createRequest({ ...validInput, title: "First" });
+    const second = await createRequest({ ...validInput, title: "Second" });
 
     const response = await GET();
 
@@ -141,7 +139,7 @@ describe("POST /api/requests", () => {
   });
 
   it("returns 503 when the store is full", async () => {
-    for (let i = 0; i < MAX_STORED_REQUESTS; i++) createRequest(validInput);
+    await addFillerRequests(MAX_STORED_REQUESTS);
 
     const response = await POST(postRequest(JSON.stringify(validInput)));
 

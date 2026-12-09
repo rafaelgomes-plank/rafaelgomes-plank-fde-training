@@ -11,12 +11,9 @@ import {
 import { createRequest, listRequests } from "@/lib/requests";
 import { toRequestValidationIssues } from "@/lib/validation";
 
-// TODO(auth): require an authenticated caller on both methods. Until then
-// anyone can list and create requests here, as with the new request form.
+// TODO(auth): require an authenticated caller on both methods.
 
 export async function GET() {
-  // listRequests reads on every call instead of serving a list prerendered at
-  // build time.
   return Response.json({
     requests: await listRequests(),
   } satisfies ListRequestsResponse);
@@ -53,7 +50,7 @@ export async function POST(request: Request) {
 
   try {
     return Response.json(
-      createRequest(result.data) satisfies CreateRequestResponse,
+      (await createRequest(result.data)) satisfies CreateRequestResponse,
       { status: 201 },
     );
   } catch (error) {

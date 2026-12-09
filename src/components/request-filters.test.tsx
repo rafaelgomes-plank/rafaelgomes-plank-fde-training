@@ -5,7 +5,7 @@ import {
   NoMatchingRequests,
   RequestFilters,
 } from "@/components/request-filters";
-import { RequestStatus, RequestTeam } from "@/lib/request-schema";
+import { RequestStatus, RequestTeam } from "@/lib/request-model";
 import { renderedLinks as links } from "@/lib/test-utils";
 
 function currentLinks(markup: string) {
@@ -63,7 +63,6 @@ describe("RequestFilters", () => {
     const markup = renderToStaticMarkup(
       <RequestFilters filters={{ team: RequestTeam.Support }} />,
     );
-    // The class list of the link labelled `label`, one class per item.
     const classes = (label: string) =>
       markup
         .match(new RegExp(`<a [^>]*class="([^"]*)"[^>]*>${label}</a>`))?.[1]
