@@ -1,5 +1,6 @@
 import "server-only";
 
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
@@ -68,6 +69,9 @@ export async function track<E extends AnalyticsEvent>(
     const visitor = (await cookies()).get(VISITOR_COOKIE)?.value;
     const { POSTHOG_KEY } = getEnv();
     if (!POSTHOG_KEY || !visitor) return;
+
+    // Sending reads the clock: wait for a real request, never a prerender.
+    await io();
 
     const body = {
       api_key: POSTHOG_KEY,
