@@ -199,3 +199,10 @@ The WorkBot tickets from Linear (team WorkBot, project WB). The table lists ever
 - [ ] **GIVEN** the developer just ran the funnel, **WHEN** they ask Claude Code which funnel events fired in the last 10 minutes, **THEN** it lists each event with its app properties and no `$` properties.
 - [ ] **GIVEN** a funnel step sends no event or an event lacks a property, **WHEN** the developer asks which is missing, **THEN** Claude Code names the step or the property.
 - [ ] **GIVEN** Claude Code added what was missing, **WHEN** the developer runs the funnel again and asks again, **THEN** every step has its event with all its properties.
+
+## Follow-ups
+
+Findings from the PR #29 review (WB-19) that aren't fixed yet. Neither has a Linear ticket.
+
+- [ ] **Validate the `visitor` cookie.** `track` in `src/lib/analytics.tsx` sends any `visitor` cookie value as the PostHog `distinct_id`. Anyone can set it to another visitor's id or a very long string and forge or pollute events. Fix: send events only when the value is a UUID (`z.uuid()`).
+- [ ] **Skip `public/` files in the proxy matcher.** The matcher in `src/proxy.ts` still runs the proxy for files such as `robots.txt`, `icon.svg` and `apple-icon.png`. Fix: also exclude paths with a file extension: `/((?!api|_next|.*\\..*).*)`.

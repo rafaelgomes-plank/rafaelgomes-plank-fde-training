@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { submitNewRequest } from "@/app/requests/new/actions";
 import { initialNewRequestFormState } from "@/app/requests/new/form-state";
 import { NewRequestForm } from "@/components/new-request-form";
+import { Track } from "@/lib/analytics";
 import {
   REQUEST_PRIORITIES,
   REQUEST_TEAMS,
@@ -30,6 +32,9 @@ export default function NewRequestPage() {
         teams={REQUEST_TEAMS}
         priorities={REQUEST_PRIORITIES}
       />
+      <Suspense fallback={null}>
+        <Track event="request_form_viewed" properties={{}} />
+      </Suspense>
     </main>
   );
 }

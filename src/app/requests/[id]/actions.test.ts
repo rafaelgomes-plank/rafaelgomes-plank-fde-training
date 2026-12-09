@@ -2,7 +2,8 @@ import { refresh } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { changeRequestStatus } from "@/app/requests/[id]/actions";
-import { RequestStatus } from "@/lib/request-model";
+import { track } from "@/lib/analytics";
+import { RequestStatus, RequestTeam } from "@/lib/request-model";
 import { createRequest, getRequest } from "@/lib/requests";
 import { clearRequests } from "@/lib/test-db";
 
@@ -10,6 +11,7 @@ vi.mock("next/cache", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/cache")>()),
   refresh: vi.fn(),
 }));
+vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 function formData(fields: Record<string, string>) {
   const data = new FormData();
@@ -27,6 +29,7 @@ function createOpenRequest() {
 beforeEach(async () => {
   await clearRequests();
   vi.mocked(refresh).mockClear();
+  vi.mocked(track).mockClear();
 });
 
 describe("changeRequestStatus", () => {
@@ -41,6 +44,30 @@ describe("changeRequestStatus", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
+  it("tracks the new status", async () => {
+    const { id } = await createOpenRequest();
+
+    await changeRequestStatus(formData({ id, status: RequestStatus.Done }));
+
+    expect(track).toHaveBeenCalledExactlyOnceWith("request_status_changed", {
+      requestId: id,
+      team: RequestTeam.Support,
+      toStatus: RequestStatus.Done,
+    });
+  });
+
+  it("tracks a change to the status the request already has", async () => {
+    const { id } = await createOpenRequest();
+
+    await changeRequestStatus(formData({ id, status: RequestStatus.Open }));
+
+    expect(track).toHaveBeenCalledExactlyOnceWith("request_status_changed", {
+      requestId: id,
+      team: RequestTeam.Support,
+      toStatus: RequestStatus.Open,
+    });
+  });
+
   it.each([
     ["an unknown status", { status: "closed" }],
     ["a missing status", {}],
@@ -51,6 +78,7 @@ describe("changeRequestStatus", () => {
 
     expect(await getRequest(created.id)).toEqual(created);
     expect(refresh).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
   });
 
   it.each([crypto.randomUUID(), "not-a-uuid", ""])(

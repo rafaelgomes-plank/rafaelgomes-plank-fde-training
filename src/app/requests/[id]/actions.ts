@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 
+import { track } from "@/lib/analytics";
 import { RequestStatus } from "@/lib/request-model";
 import { updateRequest } from "@/lib/requests";
 
@@ -20,7 +21,13 @@ export async function changeRequestStatus(formData: FormData): Promise<void> {
   if (!result.success) return;
 
   const { id, status } = result.data;
-  if (!(await updateRequest(id, { status }))) return;
+  const updated = await updateRequest(id, { status });
+  if (!updated) return;
 
+  await track("request_status_changed", {
+    requestId: updated.id,
+    team: updated.team,
+    toStatus: updated.status,
+  });
   refresh();
 }
