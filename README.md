@@ -6,40 +6,6 @@ One repository for the whole course. Day 1 scaffolds it, and every day after
 adds to it: WorkBot, an enterprise workflow platform, grows here week by week.
 There are no per-day folders. The project is the deliverable.
 
-## Database
-
-WorkBot keeps requests in Postgres. Without any setup it uses an embedded
-database (PGlite) in `.data/pg`, so `pnpm dev` works with no Postgres server.
-
-To use a local Postgres server instead:
-
-1. On macOS, install and start Postgres 18, then create the database:
-
-   ```sh
-   brew install postgresql@18
-   brew services start postgresql@18
-   createdb workbot
-   ```
-
-   On Linux, install Postgres from your distribution's package, start it and
-   run `createdb workbot`.
-
-2. Add the database URL to `.env.local`:
-
-   ```sh
-   DATABASE_URL=postgres://localhost/workbot
-   ```
-
-The tables are created when the server first reads or writes requests.
-
-Tests use a database held in memory (`DATABASE_URL=memory://`), so
-`pnpm check` and CI need no Postgres server.
-
-On Vercel, set `DATABASE_URL` to a Postgres database shared by every server
-instance. Without it, each instance keeps requests in its own memory: a request
-lasts until that instance restarts, and may not show on pages served by
-another instance.
-
 ## How verification works
 
 When you finish a day, open the day's page in the course and press
