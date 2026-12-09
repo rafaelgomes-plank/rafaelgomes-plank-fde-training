@@ -1,15 +1,13 @@
 import { z } from "zod";
 
-import { newWorkRequestSchema, workRequestSchema } from "@/lib/request-schema";
+import { newWorkRequestSchema, workRequestSchema } from "@/lib/request-model";
 
 export { ErrorResponseSchema, type ErrorResponse } from "@/lib/api-errors";
 
-// GET takes no input.
 export const ListRequestsResponseSchema = z.object({
   requests: z.array(workRequestSchema),
 });
 
-// The same rules the new request form applies.
 export const CreateRequestBodySchema = newWorkRequestSchema;
 
 export const CreateRequestResponseSchema = workRequestSchema;

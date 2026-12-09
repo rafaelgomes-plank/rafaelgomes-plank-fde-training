@@ -1,131 +1,189 @@
 import "server-only";
 
 import { io } from "next/cache";
+import { z } from "zod";
 
+import { getDatabaseKind, query } from "@/lib/db";
 import {
   RequestStoreFullError,
   RequestValidationError,
 } from "@/lib/request-errors";
-import {
-  matchesRequestFilters,
-  type RequestFilters,
-} from "@/lib/request-filters";
+import type { RequestFilters } from "@/lib/request-filters";
 import {
   newWorkRequestSchema,
   RequestStatus,
   workRequestChangesSchema,
+  workRequestSchema,
   type WorkRequest,
   type WorkRequestChanges,
-} from "@/lib/request-schema";
+} from "@/lib/request-model";
 import { toRequestValidationIssues } from "@/lib/validation";
 
-// Database stand-in: survives `next dev` reloads, not restarts.
-export const STORE_KEY = Symbol.for("workbot.requests");
-
-// Bounds the stand-in store's memory, since anyone can submit requests until
-// auth and rate limiting exist. Goes away with the database.
+// Caps the in-memory database until auth and rate limiting exist.
 export const MAX_STORED_REQUESTS = 1000;
 
-type RequestStoreGlobal = typeof globalThis & {
-  [STORE_KEY]?: WorkRequest[];
-};
+// Selected in the shape of `workRequestSchema`, timestamps as ISO strings.
+const COLUMNS = `id, title, details, team, priority, status,
+  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt",
+  to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "updatedAt"`;
 
-function getStore(): WorkRequest[] {
-  const store = globalThis as RequestStoreGlobal;
-  return (store[STORE_KEY] ??= []);
+const NEWEST_FIRST = "ORDER BY created_at DESC, seq DESC";
+
+// $1 is the team and $2 the status; null means All.
+const MATCHES_FILTERS =
+  "($1::text IS NULL OR team = $1) AND ($2::text IS NULL OR status = $2)";
+
+// A bad row fails here instead of reaching a page.
+function toWorkRequest(row: unknown): WorkRequest {
+  return workRequestSchema.parse(row);
 }
 
-export function createRequest(input: unknown): WorkRequest {
+// Postgres rejects a non-uuid id instead of matching nothing.
+function isRequestId(id: string) {
+  return z.uuid().safeParse(id).success;
+}
+
+function filterParams({ team, status }: RequestFilters) {
+  return [team ?? null, status ?? null];
+}
+
+export async function createRequest(input: unknown): Promise<WorkRequest> {
   const result = newWorkRequestSchema.safeParse(input);
   if (!result.success) {
     throw new RequestValidationError(toRequestValidationIssues(result.error));
   }
-  if (getStore().length >= MAX_STORED_REQUESTS) {
-    throw new RequestStoreFullError();
-  }
+  const cap =
+    (await getDatabaseKind()) === "pglite-memory" ? MAX_STORED_REQUESTS : null;
 
-  const now = new Date().toISOString();
-  const request: WorkRequest = {
-    ...result.data,
-    id: crypto.randomUUID(),
-    status: RequestStatus.Open,
-    createdAt: now,
-    updatedAt: now,
-  };
-  getStore().push(request);
-  return { ...request };
+  const { title, details, team, priority } = result.data;
+  // Checked in the insert itself, so two requests can't take the last place.
+  const [row] = await query(
+    `INSERT INTO requests
+       (title, details, team, priority, status, created_at, updated_at)
+     SELECT $1, $2, $3, $4, $5, $6::timestamptz, $6::timestamptz
+     WHERE $7::int IS NULL OR (SELECT count(*) FROM requests) < $7::int
+     RETURNING ${COLUMNS}`,
+    [
+      title,
+      details,
+      team,
+      priority,
+      RequestStatus.Open,
+      new Date().toISOString(),
+      cap,
+    ],
+  );
+  if (!row) throw new RequestStoreFullError();
+  return toWorkRequest(row);
 }
 
-// Applies the changed fields and returns a copy of the updated request, or
-// undefined when no request has the id. Invalid changes throw and change nothing.
-export function updateRequest(
+export async function updateRequest(
   id: string,
   changes: WorkRequestChanges,
-): WorkRequest | undefined {
+): Promise<WorkRequest | undefined> {
   const result = workRequestChangesSchema.safeParse(changes);
   if (!result.success) {
     throw new RequestValidationError(toRequestValidationIssues(result.error));
   }
-  const request = getStore().find((stored) => stored.id === id);
-  if (!request) return undefined;
+  if (!isRequestId(id)) return undefined;
 
-  // Only fields given a new value count: undefined means "not changed", so it
-  // never overwrites a stored field, and an unchanged request keeps updatedAt.
-  const changed = Object.fromEntries(
-    Object.entries(result.data).filter(
-      ([field, value]) =>
-        value !== undefined && value !== request[field as keyof WorkRequest],
-    ),
+  // null means "not changed"; an unchanged request keeps updatedAt.
+  const { title, details, team, priority, status } = result.data;
+  const [updated] = await query(
+    `UPDATE requests SET
+       title = COALESCE($2, title),
+       details = COALESCE($3, details),
+       team = COALESCE($4, team),
+       priority = COALESCE($5, priority),
+       status = COALESCE($6, status),
+       updated_at = $7::timestamptz
+     WHERE id = $1::uuid AND (
+       COALESCE($2, title) IS DISTINCT FROM title OR
+       COALESCE($3, details) IS DISTINCT FROM details OR
+       COALESCE($4, team) IS DISTINCT FROM team OR
+       COALESCE($5, priority) IS DISTINCT FROM priority OR
+       COALESCE($6, status) IS DISTINCT FROM status
+     )
+     RETURNING ${COLUMNS}`,
+    [
+      id,
+      title ?? null,
+      details ?? null,
+      team ?? null,
+      priority ?? null,
+      status ?? null,
+      new Date().toISOString(),
+    ],
   );
-  if (Object.keys(changed).length > 0) {
-    Object.assign(request, changed, { updatedAt: new Date().toISOString() });
-  }
-  return { ...request };
+  if (updated) return toWorkRequest(updated);
+  return getRequest(id);
 }
 
-// The store is read synchronously, so Next.js can't tell it's I/O: `io()` keeps
-// every caller's reads out of the prerendered static shell. Not needed once the
-// store is an async database.
-
-// Newest first; with filters, only the matching ones; with a limit, only that
-// many of the newest (matching) ones.
+// PGlite can answer within the same task, so `io()` keeps reads out of the
+// prerendered static shell.
 export async function listRequests({
   limit,
   ...filters
 }: { limit?: number } & RequestFilters = {}): Promise<WorkRequest[]> {
   await io();
-  const matching = getStore().filter((request) =>
-    matchesRequestFilters(request, filters),
+  const rows = await query(
+    `SELECT ${COLUMNS} FROM requests
+     WHERE ${MATCHES_FILTERS}
+     ${NEWEST_FIRST}
+     LIMIT $3::int`,
+    [...filterParams(filters), limit === undefined ? null : Math.max(limit, 0)],
   );
-  const start =
-    limit === undefined ? 0 : Math.max(matching.length - Math.max(limit, 0), 0);
-  return matching
-    .slice(start)
-    .map((request) => ({ ...request }))
-    .reverse();
+  return rows.map(toWorkRequest);
 }
 
-// The number of requests, whatever their team or status.
-export async function countRequests(): Promise<number> {
+// The total counts every request. One statement, so it can't disagree with the list.
+export async function listRequestsWithTotal(
+  filters: RequestFilters = {},
+): Promise<{ requests: WorkRequest[]; total: number }> {
   await io();
-  return getStore().length;
+  // A single row of nulls when nothing matches. Sorted inside the join, where
+  // the index serves the order; the one-row outer side keeps it.
+  const rows = await query(
+    `SELECT matching.*, totals.total
+     FROM (SELECT count(*)::int AS total FROM requests) AS totals
+     LEFT JOIN LATERAL (
+       SELECT ${COLUMNS} FROM requests
+       WHERE ${MATCHES_FILTERS}
+       ${NEWEST_FIRST}
+     ) AS matching ON true`,
+    filterParams(filters),
+  );
+  return {
+    requests: rows.filter((row) => row.id !== null).map(toWorkRequest),
+    total: z.number().int().parse(rows[0]?.total),
+  };
 }
 
-// A copy of the request, or undefined when no request has the id.
 export async function getRequest(id: string): Promise<WorkRequest | undefined> {
   await io();
-  const request = getStore().find((stored) => stored.id === id);
-  return request && { ...request };
+  if (!isRequestId(id)) return undefined;
+  const [row] = await query(
+    `SELECT ${COLUMNS} FROM requests WHERE id = $1::uuid`,
+    [id],
+  );
+  return row && toWorkRequest(row);
 }
 
-// Every status is present, with 0 when no request has it.
 export async function countRequestsByStatus(): Promise<
   Record<RequestStatus, number>
 > {
   await io();
+  const rows = await query(
+    "SELECT status, count(*)::int AS count FROM requests GROUP BY status",
+  );
   const counts = Object.fromEntries(
     Object.values(RequestStatus).map((status) => [status, 0]),
   ) as Record<RequestStatus, number>;
-  for (const request of getStore()) counts[request.status] += 1;
+  for (const row of rows) {
+    counts[z.enum(RequestStatus).parse(row.status)] = z
+      .number()
+      .int()
+      .parse(row.count);
+  }
   return counts;
 }

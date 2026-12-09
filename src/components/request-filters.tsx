@@ -15,8 +15,9 @@ import {
 import {
   REQUEST_STATUS_LABELS,
   REQUEST_TEAM_LABELS,
-} from "@/lib/request-labels";
-import { RequestStatus, RequestTeam } from "@/lib/request-schema";
+  RequestStatus,
+  RequestTeam,
+} from "@/lib/request-model";
 import { cn } from "@/lib/utils";
 
 type FilterOption<Value> = { value: Value | undefined; label: string };
@@ -48,8 +49,7 @@ type RequestFiltersProps = {
   filters: Filters;
 };
 
-// Links, not a form: every filtered list has its own address and works
-// without JavaScript. Each link keeps the other row's selection.
+// Links, not a form, so every filtered list has its own address.
 export function RequestFilters({ filters }: RequestFiltersProps) {
   return (
     <nav aria-label="Filter requests" className="flex flex-col gap-2">
@@ -105,8 +105,6 @@ export function RequestFiltersSkeleton() {
   );
 }
 
-// For when requests exist but none match; the table's own empty state covers
-// when there are no requests at all.
 export function NoMatchingRequests() {
   return (
     <Empty className="border">

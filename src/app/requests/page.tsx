@@ -14,7 +14,7 @@ import {
   parseRequestFilters,
   type RequestFilters as Filters,
 } from "@/lib/request-filters";
-import { countRequests, listRequests } from "@/lib/requests";
+import { listRequestsWithTotal } from "@/lib/requests";
 
 export const metadata: Metadata = {
   title: "Requests",
@@ -28,19 +28,16 @@ async function FilterLinks({ filters }: FiltersPromise) {
 
 async function RequestList({ filters: filtersPromise }: FiltersPromise) {
   const filters = await filtersPromise;
-  // Read on every visit so a request shows up right after it's submitted.
-  const requests = await listRequests(filters);
-  // Some requests exist but none match. With no requests at all, the table's
-  // own empty state shows instead.
-  if (requests.length === 0 && (await countRequests()) > 0) {
+  const { requests, total } = await listRequestsWithTotal(filters);
+  // With no requests at all, the table's own empty state shows instead.
+  if (requests.length === 0 && total > 0) {
     return <NoMatchingRequests />;
   }
   return <RequestTable requests={requests} />;
 }
 
 export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
-  // Parsed once for both sections. Not awaited here, so the heading stays in
-  // the prerendered shell and only the sections below wait for the address.
+  // Not awaited, so the heading stays in the prerendered shell.
   const filters = searchParams.then(parseRequestFilters);
 
   return (

@@ -7,7 +7,7 @@ import {
   RequestStatus,
   RequestTeam,
   type WorkRequest,
-} from "@/lib/request-schema";
+} from "@/lib/request-model";
 
 function request(overrides: Partial<WorkRequest>): WorkRequest {
   return {

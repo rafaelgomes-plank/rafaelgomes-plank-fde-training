@@ -1,7 +1,10 @@
 import { changeRequestStatus } from "@/app/requests/[id]/actions";
 import { Button } from "@/components/ui/button";
-import { REQUEST_STATUS_LABELS } from "@/lib/request-labels";
-import { RequestStatus, type WorkRequest } from "@/lib/request-schema";
+import {
+  REQUEST_STATUS_LABELS,
+  RequestStatus,
+  type WorkRequest,
+} from "@/lib/request-model";
 
 type RequestStatusButtonsProps = {
   request: Pick<WorkRequest, "id" | "status">;

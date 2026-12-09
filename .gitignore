@@ -19,3 +19,5 @@ next-env.d.ts
 .pnp
 .pnp.*
 .claude/settings.local.json
+# embedded database (PGlite)
+.data/

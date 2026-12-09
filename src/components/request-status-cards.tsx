@@ -1,7 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { REQUEST_STATUS_LABELS } from "@/lib/request-labels";
-import { RequestStatus } from "@/lib/request-schema";
+import { REQUEST_STATUS_LABELS, RequestStatus } from "@/lib/request-model";
 
 const statuses = Object.values(RequestStatus);
 

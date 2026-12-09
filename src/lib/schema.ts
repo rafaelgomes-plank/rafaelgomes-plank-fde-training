@@ -1,0 +1,20 @@
+// Run once per process before the first query, so every statement is idempotent.
+// Never edit a statement: databases that already ran it won't see the edit.
+// Append each change as a new statement instead.
+// `seq` breaks ties between requests created in the same millisecond.
+export const SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS requests (
+    id uuid PRIMARY KEY,
+    seq bigint GENERATED ALWAYS AS IDENTITY,
+    title text NOT NULL,
+    details text NOT NULL,
+    team text NOT NULL,
+    priority text NOT NULL,
+    status text NOT NULL,
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS requests_newest_idx
+    ON requests (created_at DESC, seq DESC)`,
+  `ALTER TABLE requests ALTER COLUMN id SET DEFAULT gen_random_uuid()`,
+] as const;
