@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
 
 import { getEnv } from "@/lib/env";
@@ -31,7 +32,6 @@ type AnalyticsEvents = {
   request_status_changed: {
     requestId: string;
     team: RequestTeam;
-    fromStatus: RequestStatus;
     toStatus: RequestStatus;
   };
 };
@@ -57,25 +57,33 @@ async function send(body: Record<string, unknown>): Promise<void> {
 }
 
 // Sends one event to PostHog after the response, as the current visitor.
-// Does nothing without a POSTHOG_KEY or a visitor cookie.
+// Does nothing without a POSTHOG_KEY or a visitor cookie, and never throws.
 export async function track<E extends AnalyticsEvent>(
   event: E,
   properties: AnalyticsEvents[E],
 ): Promise<void> {
-  // Read the cookie first, so a page that tracks is rendered per request even
-  // when the key is only set at runtime.
-  const visitor = (await cookies()).get(VISITOR_COOKIE)?.value;
-  const { POSTHOG_KEY } = getEnv();
-  if (!POSTHOG_KEY || !visitor) return;
+  try {
+    // Read the cookie first, so a page that tracks is rendered per request
+    // even when the key is only set at runtime.
+    const visitor = (await cookies()).get(VISITOR_COOKIE)?.value;
+    const { POSTHOG_KEY } = getEnv();
+    if (!POSTHOG_KEY || !visitor) return;
 
-  const body = {
-    api_key: POSTHOG_KEY,
-    event,
-    distinct_id: visitor,
-    properties,
-    timestamp: new Date().toISOString(),
-  };
-  after(() => send(body));
+    const body = {
+      api_key: POSTHOG_KEY,
+      event,
+      distinct_id: visitor,
+      properties,
+      timestamp: new Date().toISOString(),
+    };
+    after(() => send(body));
+  } catch (error) {
+    // Next.js's own errors, such as the bail-out from cookies() while
+    // prerendering, must reach Next.js.
+    unstable_rethrow(error);
+    const reason = error instanceof Error ? error.message : "unknown";
+    console.error(`Analytics: couldn't track ${event} (${reason}).`);
+  }
 }
 
 // Sends a page-view event. It reads the visitor cookie, so render it inside

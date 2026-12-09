@@ -80,6 +80,19 @@ describe("track", () => {
     expect(after).not.toHaveBeenCalled();
   });
 
+  it("logs and swallows an error while reading the cookie", async () => {
+    vi.mocked(cookies).mockRejectedValue(new Error("no request scope"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(
+      track("request_submitted", submitted),
+    ).resolves.toBeUndefined();
+
+    expect(after).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledOnce();
+    expect(log.mock.calls[0][0]).toContain("request_submitted");
+  });
+
   it.each([
     ["a network error", () => fetchMock.mockRejectedValue(new Error("down"))],
     [

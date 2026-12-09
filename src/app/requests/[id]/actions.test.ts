@@ -44,7 +44,7 @@ describe("changeRequestStatus", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
-  it("tracks the change from the old status to the new one", async () => {
+  it("tracks the new status", async () => {
     const { id } = await createOpenRequest();
 
     await changeRequestStatus(formData({ id, status: RequestStatus.Done }));
@@ -52,17 +52,20 @@ describe("changeRequestStatus", () => {
     expect(track).toHaveBeenCalledExactlyOnceWith("request_status_changed", {
       requestId: id,
       team: RequestTeam.Support,
-      fromStatus: RequestStatus.Open,
       toStatus: RequestStatus.Done,
     });
   });
 
-  it("tracks nothing when the status is already the chosen one", async () => {
+  it("tracks a change to the status the request already has", async () => {
     const { id } = await createOpenRequest();
 
     await changeRequestStatus(formData({ id, status: RequestStatus.Open }));
 
-    expect(track).not.toHaveBeenCalled();
+    expect(track).toHaveBeenCalledExactlyOnceWith("request_status_changed", {
+      requestId: id,
+      team: RequestTeam.Support,
+      toStatus: RequestStatus.Open,
+    });
   });
 
   it.each([
