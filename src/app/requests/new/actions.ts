@@ -7,6 +7,7 @@ import {
   NEW_REQUEST_FIELDS,
   type NewRequestFormState,
 } from "@/app/requests/new/form-state";
+import { track } from "@/lib/analytics";
 import {
   REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
@@ -17,6 +18,7 @@ import {
   REQUEST_TEAMS,
   RequestPriority,
 } from "@/lib/request-model";
+import type { WorkRequest } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
 
 type RawFormValues = Record<string, FormDataEntryValue | null>;
@@ -65,8 +67,9 @@ export async function submitNewRequest(
     NEW_REQUEST_FIELDS.map((field) => [field, formData.get(field)]),
   );
 
+  let request: WorkRequest;
   try {
-    await createRequest({
+    request = await createRequest({
       title: raw.title ?? undefined,
       details: raw.details ?? undefined,
       // An empty select gets the schema default.
@@ -81,5 +84,10 @@ export async function submitNewRequest(
     };
   }
 
+  await track("request_submitted", {
+    requestId: request.id,
+    team: request.team,
+    priority: request.priority,
+  });
   redirect("/requests");
 }

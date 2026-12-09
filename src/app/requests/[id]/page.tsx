@@ -8,6 +8,7 @@ import {
   RequestDetail,
   RequestDetailSkeleton,
 } from "@/components/request-detail";
+import { track } from "@/lib/analytics";
 import { getRequest } from "@/lib/requests";
 
 export async function generateMetadata({
@@ -21,6 +22,11 @@ async function RequestDetailContent({ id }: { id: string }) {
   // Read on every visit so the page always shows the request's current state.
   const request = await getRequest(id);
   if (!request) notFound();
+  await track("request_viewed", {
+    requestId: request.id,
+    team: request.team,
+    status: request.status,
+  });
   return <RequestDetail request={request} />;
 }
 

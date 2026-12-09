@@ -3,8 +3,9 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 
+import { track } from "@/lib/analytics";
 import { RequestStatus } from "@/lib/request-model";
-import { updateRequest } from "@/lib/requests";
+import { getRequest, updateRequest } from "@/lib/requests";
 
 const statusChangeSchema = z.object({
   id: z.uuid(),
@@ -20,7 +21,18 @@ export async function changeRequestStatus(formData: FormData): Promise<void> {
   if (!result.success) return;
 
   const { id, status } = result.data;
-  if (!(await updateRequest(id, { status }))) return;
+  const before = await getRequest(id);
+  if (!before) return;
+  const updated = await updateRequest(id, { status });
+  if (!updated) return;
 
+  if (before.status !== updated.status) {
+    await track("request_status_changed", {
+      requestId: updated.id,
+      team: updated.team,
+      fromStatus: before.status,
+      toStatus: updated.status,
+    });
+  }
   refresh();
 }

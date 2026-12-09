@@ -1,11 +1,14 @@
 import { isRedirectError } from "next/dist/client/components/redirect-error";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { submitNewRequest } from "@/app/requests/new/actions";
 import { initialNewRequestFormState } from "@/app/requests/new/form-state";
+import { track } from "@/lib/analytics";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
 import { addFillerRequests, clearRequests } from "@/lib/test-db";
+
+vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 function formData(fields: Record<string, string>) {
   const data = new FormData();
@@ -33,7 +36,10 @@ async function expectRedirect(fields: Record<string, string>) {
   expect((error as { digest: string }).digest).toContain(";/requests;");
 }
 
-beforeEach(clearRequests);
+beforeEach(async () => {
+  await clearRequests();
+  vi.mocked(track).mockClear();
+});
 
 describe("submitNewRequest", () => {
   it("creates the request and redirects to /requests", async () => {
@@ -42,6 +48,17 @@ describe("submitNewRequest", () => {
     expect(await listRequests()).toMatchObject([
       { title: validFields.title, team: RequestTeam.Finance },
     ]);
+  });
+
+  it("tracks the submission by id, team and priority only", async () => {
+    await expectRedirect({ ...validFields, team: RequestTeam.Finance });
+
+    const [request] = await listRequests();
+    expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {
+      requestId: request.id,
+      team: RequestTeam.Finance,
+      priority: RequestPriority.Normal,
+    });
   });
 
   it("saves no team selected as the support team", async () => {
@@ -76,6 +93,7 @@ describe("submitNewRequest", () => {
     ]);
     expect(state.attempt).toBe(1);
     expect(await listRequests()).toEqual([]);
+    expect(track).not.toHaveBeenCalled();
   });
 
   it("rejects fields missing from the form data", async () => {
@@ -111,5 +129,6 @@ describe("submitNewRequest", () => {
     });
     expect(state.values).toEqual(validFields);
     expect(await listRequests()).toHaveLength(MAX_STORED_REQUESTS);
+    expect(track).not.toHaveBeenCalled();
   });
 });
