@@ -43,9 +43,8 @@ describe("GET /api/health", () => {
     });
     expect(text).not.toContain("DATABASE_URL");
     expect(text).not.toContain("secret");
-    expect(log).toHaveBeenCalledWith(
-      expect.stringContaining("database"),
-      expect.any(Error),
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "Health check: the database is unreachable (Error: DATABASE_URL must be a postgres:// URL or memory://).",
     );
   });
 });

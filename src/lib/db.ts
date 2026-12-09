@@ -26,9 +26,15 @@ type DatabaseGlobal = typeof globalThis & {
 
 export const DATA_DIR = join(".data", "pg");
 
+// Below the Health check button's 5s wait.
+export const CONNECT_TIMEOUT_SECONDS = 3;
+
 async function openPostgres(url: string): Promise<Database> {
   const { default: postgres } = await import("postgres");
-  const sql = postgres(url, { onnotice: () => {} });
+  const sql = postgres(url, {
+    onnotice: () => {},
+    connect_timeout: CONNECT_TIMEOUT_SECONDS,
+  });
   return {
     kind: "postgres",
     // Values are still bound parameters; `unsafe` only means no tagged template.

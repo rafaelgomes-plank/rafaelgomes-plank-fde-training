@@ -12,7 +12,9 @@ export async function GET() {
   try {
     await pingDatabase();
   } catch (error) {
-    console.error("Health check: the database is unreachable.", error);
+    const reason =
+      error instanceof Error ? `${error.name}: ${error.message}` : "unknown";
+    console.error(`Health check: the database is unreachable (${reason}).`);
     return Response.json({ status: "error", commit } satisfies HealthResponse, {
       status: 503,
     });
