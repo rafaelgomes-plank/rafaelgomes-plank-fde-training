@@ -73,8 +73,8 @@ export async function track<E extends AnalyticsEvent>(
       api_key: POSTHOG_KEY,
       event,
       distinct_id: visitor,
+      // No timestamp: PostHog uses the time it receives the event.
       properties,
-      timestamp: new Date().toISOString(),
     };
     after(() => send(body));
   } catch (error) {
