@@ -106,6 +106,10 @@ export async function query<T = Row>(
   return (await db.query(text, params)) as T[];
 }
 
+export async function pingDatabase(): Promise<void> {
+  await query("SELECT 1");
+}
+
 export async function getDatabaseKind(): Promise<DatabaseKind> {
   return (await getDatabase()).kind;
 }
