@@ -8,6 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 
 import { getClaudeCliEnv, getEnv } from "@/lib/env";
+import type { Tool, ToolResult } from "@/lib/tools";
 
 // USD per million tokens, as published by the vendor.
 export type Price = { input: number; output: number };
@@ -18,7 +19,10 @@ export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 export type Effort = (typeof EFFORTS)[number];
 
-export type Message = { role: "user" | "assistant"; content: string };
+// An assistant message keeps the tools it called, so later turns see their results.
+export type Message =
+  | { role: "user"; content: string }
+  | { role: "assistant"; content: string; calls?: ToolCall[] };
 
 export type Completion = {
   model?: string;
@@ -29,6 +33,14 @@ export type Completion = {
   stopSequences?: string[];
   temperature?: number;
   topP?: number;
+  tools?: Tool[];
+};
+
+export type ToolCall = { name: string; input: unknown; result: ToolResult };
+
+export type StreamEvents = {
+  text(delta: string): void;
+  tool?(call: ToolCall): void;
 };
 
 export type Usage = {
@@ -42,15 +54,13 @@ export type Provider = {
   name: string;
   // The first model is the default.
   models: Model[];
-  stream(
-    completion: Completion,
-    onText: (text: string) => void,
-  ): Promise<Usage>;
+  stream(completion: Completion, events: StreamEvents): Promise<Usage>;
 };
 
 type Field = keyof Omit<Completion, "model" | "messages">;
 
 const MAX_RETRIES = 3;
+const MAX_ROUNDS = 8;
 
 // Resolves the model and warns about the fields this provider can't apply.
 function prepare(
@@ -82,6 +92,66 @@ function requireKey(variable: string, key: string | undefined): string {
   return key;
 }
 
+function addUsage(total: Usage, round: Partial<Usage>) {
+  total.input_tokens += round.input_tokens ?? 0;
+  total.output_tokens += round.output_tokens ?? 0;
+}
+
+function warnRoundLimit(name: string) {
+  console.warn(`${name} stopped after ${MAX_ROUNDS} tool rounds`);
+}
+
+// Failures go back to the model as results, so it sees what went wrong.
+export async function runTool(
+  tools: Tool[],
+  name: string,
+  input: unknown,
+): Promise<ToolResult> {
+  const tool = tools.find((t) => t.name === name);
+  if (!tool) return { ok: false, error: `Unknown tool "${name}"` };
+  const parsed = tool.input.safeParse(dropNulls(input));
+  if (!parsed.success) {
+    return { ok: false, error: `Invalid input: ${parsed.error.message}` };
+  }
+  try {
+    return await tool.run(parsed.data);
+  } catch (error) {
+    return { ok: false, error: `${name} failed: ${(error as Error).message}` };
+  }
+}
+
+// Strict OpenAI schemas send optional fields as null.
+function dropNulls(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return input;
+  }
+  return Object.fromEntries(
+    Object.entries(input).filter(([, value]) => value !== null),
+  );
+}
+
+function resultText(result: ToolResult): string {
+  return result.ok ? result.output : result.error;
+}
+
+// Each round's text starts a new paragraph, so rounds don't run together.
+function paragraphs(events: StreamEvents) {
+  let wrote = false;
+  let pending = false;
+  return {
+    text(delta: string) {
+      if (!delta) return;
+      if (pending) events.text("\n\n");
+      pending = false;
+      wrote = true;
+      events.text(delta);
+    },
+    nextRound() {
+      pending = wrote;
+    },
+  };
+}
+
 export type AnthropicOptions = ConstructorParameters<typeof Anthropic>[0];
 
 export function anthropic(options?: AnthropicOptions): Provider {
@@ -96,7 +166,7 @@ export function anthropic(options?: AnthropicOptions): Provider {
   return {
     name,
     models,
-    async stream(completion, onText) {
+    async stream(completion, events) {
       const model = prepare(name, models, completion, ["temperature", "topP"]);
       const maxTokens = requireMaxTokens(name, completion);
       client ??= new Anthropic({
@@ -106,47 +176,108 @@ export function anthropic(options?: AnthropicOptions): Provider {
           options?.apiKey ??
           requireKey("ANTHROPIC_API_KEY", getEnv().ANTHROPIC_API_KEY),
       });
-
-      const events = await client.messages.create({
-        model,
-        max_tokens: maxTokens,
-        system: completion.system,
-        messages: completion.messages,
-        stop_sequences: completion.stopSequences,
-        output_config: completion.effort
-          ? { effort: completion.effort }
-          : undefined,
-        stream: true,
-      });
-
+      const tools = completion.tools ?? [];
+      const definitions =
+        tools.length > 0 ? tools.map(anthropicTool) : undefined;
+      const messages = anthropicMessages(completion.messages);
       const usage: Usage = { input_tokens: 0, output_tokens: 0 };
-      for await (const event of events) {
-        readAnthropicEvent(event, usage, onText);
+      const text = paragraphs(events);
+
+      for (let round = 1; ; round++) {
+        const stream = client.messages.stream({
+          model,
+          max_tokens: maxTokens,
+          system: completion.system,
+          messages,
+          stop_sequences: completion.stopSequences,
+          output_config: completion.effort
+            ? { effort: completion.effort }
+            : undefined,
+          tools: definitions,
+        });
+        stream.on("text", (delta) => text.text(delta));
+        const message = await stream.finalMessage();
+        addUsage(usage, anthropicUsage(message.usage));
+        // Any other stop, max_tokens inside a tool_use included, ends the turn.
+        if (message.stop_reason !== "tool_use") return usage;
+        const uses = message.content.filter((b) => b.type === "tool_use");
+        if (uses.length === 0) return usage;
+        if (round === MAX_ROUNDS) {
+          warnRoundLimit(name);
+          return usage;
+        }
+
+        const results = await Promise.all(
+          uses.map(async (block): Promise<Anthropic.ToolResultBlockParam> => {
+            const result = await runTool(tools, block.name, block.input);
+            events.tool?.({ name: block.name, input: block.input, result });
+            return {
+              type: "tool_result",
+              tool_use_id: block.id,
+              content: resultText(result),
+              is_error: !result.ok,
+            };
+          }),
+        );
+        messages.push(
+          { role: "assistant", content: message.content },
+          { role: "user", content: results },
+        );
+        text.nextRound();
       }
-      return usage;
     },
   };
 }
 
-function readAnthropicEvent(
-  event: Anthropic.RawMessageStreamEvent,
-  usage: Usage,
-  onText: (text: string) => void,
-) {
-  if (event.type === "message_start") {
-    Object.assign(usage, anthropicUsage(event.message.usage));
-    return;
+// Earlier calls replay as tool_use and tool_result blocks, before the reply text.
+function anthropicMessages(messages: Message[]): Anthropic.MessageParam[] {
+  return messages.flatMap((message, i): Anthropic.MessageParam[] => {
+    if (message.role === "user" || !message.calls?.length) {
+      return [{ role: message.role, content: message.content }];
+    }
+    const id = (j: number) => `history_${i}_${j}`;
+    const replay: Anthropic.MessageParam[] = [
+      {
+        role: "assistant",
+        content: message.calls.map((call, j) => ({
+          type: "tool_use" as const,
+          id: id(j),
+          name: call.name,
+          input: toolInput(call.input),
+        })),
+      },
+      {
+        role: "user",
+        content: message.calls.map((call, j) => ({
+          type: "tool_result" as const,
+          tool_use_id: id(j),
+          content: resultText(call.result),
+          is_error: !call.result.ok,
+        })),
+      },
+    ];
+    if (message.content) {
+      replay.push({ role: "assistant", content: message.content });
+    }
+    return replay;
+  });
+}
+
+// Input that didn't parse as an object replays as an empty one.
+function toolInput(input: unknown): Record<string, unknown> {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return {};
   }
-  if (event.type === "message_delta") {
-    Object.assign(usage, anthropicUsage(event.usage));
-    return;
-  }
-  if (
-    event.type === "content_block_delta" &&
-    event.delta.type === "text_delta"
-  ) {
-    onText(event.delta.text);
-  }
+  return input as Record<string, unknown>;
+}
+
+function anthropicTool(tool: Tool): Anthropic.Tool {
+  return {
+    name: tool.name,
+    description: tool.description,
+    input_schema: tool.inputSchema as Anthropic.Tool.InputSchema,
+    eager_input_streaming: true,
+  };
 }
 
 type AnthropicUsage = {
@@ -184,44 +315,157 @@ export function openai(options?: OpenAIOptions): Provider {
   return {
     name,
     models,
-    async stream(completion, onText) {
+    async stream(completion, events) {
       const model = prepare(name, models, completion, ["stopSequences"]);
       const maxTokens = requireMaxTokens(name, completion);
-      client ??= new OpenAI({
+      const openaiClient = (client ??= new OpenAI({
         maxRetries: MAX_RETRIES,
         ...options,
         apiKey:
           options?.apiKey ??
           requireKey("OPENAI_API_KEY", getEnv().OPENAI_API_KEY),
-      });
+      }));
+      const tools = completion.tools ?? [];
+      const definitions = tools.length > 0 ? tools.map(openaiTool) : undefined;
+      const input = openaiInput(completion.messages);
+      const usage: Usage = { input_tokens: 0, output_tokens: 0 };
+      const text = paragraphs(events);
 
-      const events = await client.responses.create({
-        model,
-        instructions: completion.system,
-        input: completion.messages,
-        max_output_tokens: maxTokens,
-        reasoning: completion.effort
-          ? { effort: completion.effort }
-          : undefined,
-        temperature: completion.temperature,
-        top_p: completion.topP,
-        stream: true,
-      });
+      for (let round = 1; ; round++) {
+        const stream = await openaiClient.responses.create({
+          model,
+          instructions: completion.system,
+          input,
+          max_output_tokens: maxTokens,
+          reasoning: completion.effort
+            ? { effort: completion.effort }
+            : undefined,
+          temperature: completion.temperature,
+          top_p: completion.topP,
+          tools: definitions,
+          stream: true,
+        });
+        const response = await readOpenAIStream(stream, text.text);
+        addUsage(usage, {
+          input_tokens: response.usage?.input_tokens,
+          output_tokens: response.usage?.output_tokens,
+        });
+        // An incomplete response may hold a cut-off call, so it ends the turn.
+        const calls =
+          response.status === "completed"
+            ? response.output.filter((item) => item.type === "function_call")
+            : [];
+        if (calls.length === 0) return usage;
+        if (round === MAX_ROUNDS) {
+          warnRoundLimit(name);
+          return usage;
+        }
 
-      for await (const event of events) {
-        const usage = readOpenAIEvent(event, onText);
-        if (usage) return usage;
+        // Our requests only produce messages, reasoning and function calls, all valid input.
+        input.push(...(response.output as OpenAI.Responses.ResponseInput));
+        const outputs = await Promise.all(
+          calls.map(async (call) => {
+            const args = parseJson(call.arguments);
+            const result = await runTool(tools, call.name, args);
+            events.tool?.({ name: call.name, input: args, result });
+            return {
+              type: "function_call_output" as const,
+              call_id: call.call_id,
+              output: resultText(result),
+            };
+          }),
+        );
+        input.push(...outputs);
+        text.nextRound();
       }
-      throw new Error("openai stream ended without a final event");
     },
   };
 }
 
-// Returns the usage once the response ends.
+// Earlier calls replay as function_call and function_call_output items, before the reply text.
+function openaiInput(messages: Message[]): OpenAI.Responses.ResponseInput {
+  return messages.flatMap((message, i): OpenAI.Responses.ResponseInput => {
+    if (message.role === "user" || !message.calls?.length) {
+      return [{ role: message.role, content: message.content }];
+    }
+    const replay: OpenAI.Responses.ResponseInput = message.calls.flatMap(
+      (call, j) => [
+        {
+          type: "function_call" as const,
+          call_id: `history_${i}_${j}`,
+          name: call.name,
+          arguments: JSON.stringify(toolInput(call.input)),
+        },
+        {
+          type: "function_call_output" as const,
+          call_id: `history_${i}_${j}`,
+          output: resultText(call.result),
+        },
+      ],
+    );
+    if (message.content) {
+      replay.push({ role: "assistant", content: message.content });
+    }
+    return replay;
+  });
+}
+
+function openaiTool(tool: Tool): OpenAI.Responses.FunctionTool {
+  return {
+    type: "function",
+    name: tool.name,
+    description: tool.description,
+    parameters: strictSchema(tool.inputSchema),
+    strict: true,
+  };
+}
+
+// Keywords strict mode rejects; runTool still checks them.
+const UNSTRICT_KEYWORDS = ["default", "minLength", "maxLength"];
+
+// Strict mode needs closed objects with every field required, so optional fields become nullable.
+export function strictSchema(
+  schema: Record<string, unknown>,
+): Record<string, unknown> {
+  const kept = Object.fromEntries(
+    Object.entries(schema).filter(([key]) => !UNSTRICT_KEYWORDS.includes(key)),
+  );
+  if (schema.type !== "object") return kept;
+  const properties = (schema.properties ?? {}) as Record<
+    string,
+    Record<string, unknown>
+  >;
+  const required = new Set((schema.required ?? []) as string[]);
+  return {
+    ...kept,
+    properties: Object.fromEntries(
+      Object.entries(properties).map(([key, property]) => {
+        const strict = strictSchema(property);
+        if (required.has(key)) return [key, strict];
+        return [key, { anyOf: [strict, { type: "null" }] }];
+      }),
+    ),
+    required: Object.keys(properties),
+    additionalProperties: false,
+  };
+}
+
+async function readOpenAIStream(
+  stream: AsyncIterable<OpenAI.Responses.ResponseStreamEvent>,
+  onText: (text: string) => void,
+): Promise<OpenAI.Responses.Response> {
+  for await (const event of stream) {
+    const response = readOpenAIEvent(event, onText);
+    if (response) return response;
+  }
+  throw new Error("openai stream ended without a final event");
+}
+
+// Returns the response once it ends.
 function readOpenAIEvent(
   event: OpenAI.Responses.ResponseStreamEvent,
   onText: (text: string) => void,
-): Usage | undefined {
+): OpenAI.Responses.Response | undefined {
   if (event.type === "response.output_text.delta") {
     onText(event.delta);
     return;
@@ -243,10 +487,7 @@ function readOpenAIEvent(
   ) {
     return;
   }
-  return {
-    input_tokens: event.response.usage?.input_tokens ?? 0,
-    output_tokens: event.response.usage?.output_tokens ?? 0,
-  };
+  return event.response;
 }
 
 export type ClaudeCliOptions = { command?: string };
@@ -260,12 +501,13 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
   return {
     name,
     models,
-    async stream(completion, onText) {
+    async stream(completion, events) {
       const model = prepare(name, models, completion, [
         "maxTokens",
         "stopSequences",
         "temperature",
         "topP",
+        "tools",
       ]);
       const args = [
         "-p",
@@ -306,7 +548,7 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
       let result: CliResult | undefined;
       try {
         for await (const line of createInterface({ input: child.stdout })) {
-          result = readCliLine(line, onText) ?? result;
+          result = readCliLine(line, (text) => events.text(text)) ?? result;
         }
       } finally {
         if (child.exitCode === null) child.kill();
@@ -327,7 +569,7 @@ function readCliLine(
   line: string,
   onText: (text: string) => void,
 ): CliResult | undefined {
-  const event = parseLine(line);
+  const event = parseJson(line);
   if (isCliTextDelta(event)) {
     onText(event.event.delta.text);
     return;
@@ -362,10 +604,10 @@ function isCliTextDelta(event: unknown): event is CliTextDelta {
   );
 }
 
-// Lines that aren't JSON, such as a warning banner, carry no events.
-function parseLine(line: string) {
+// Text that isn't JSON, such as a CLI warning banner, parses to undefined.
+function parseJson(text: string) {
   try {
-    return JSON.parse(line);
+    return JSON.parse(text);
   } catch {
     return undefined;
   }

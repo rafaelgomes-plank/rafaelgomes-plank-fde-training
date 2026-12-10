@@ -1,6 +1,6 @@
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
-import { parseArgs } from "node:util";
+import { parseArgs, styleText } from "node:util";
 
 import { z } from "zod";
 
@@ -13,6 +13,7 @@ import {
 } from "@/lib/providers";
 import { type ModelCost, Session } from "@/lib/session";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
+import { getTools } from "@/lib/tools";
 
 const PROVIDERS: Provider[] = [claudeCli(), anthropic(), openai()];
 const DEFAULT_MAX_TOKENS = 1024;
@@ -104,7 +105,7 @@ const session = new Session(
   flags.provider,
   flags.model ?? flags.provider.models[0].id,
   SYSTEM_PROMPT,
-  { effort: flags.effort, temperature: flags.temperature },
+  { effort: flags.effort, temperature: flags.temperature, tools: getTools() },
 );
 applyMaxTokens();
 
@@ -179,11 +180,30 @@ function system(text: string): string {
 }
 
 async function ask(text: string) {
+  let lineStart = true;
+  let afterTool = false;
+  const write = (text: string) => {
+    if (!text) return;
+    stdout.write(text);
+    lineStart = text.endsWith("\n");
+  };
   try {
-    await session.send(text, (delta) => stdout.write(delta));
-    stdout.write("\n");
+    await session.send(text, {
+      // The tool line already breaks the text, so the round's paragraph break would add blank lines.
+      text: (delta) => {
+        if (afterTool && delta === "\n\n") return;
+        afterTool = false;
+        write(delta);
+      },
+      tool: ({ name, input }) => {
+        if (!lineStart) write("\n");
+        write(styleText("dim", `↳ ${name} ${JSON.stringify(input)}`) + "\n");
+        afterTool = true;
+      },
+    });
+    write("\n");
   } catch (error) {
-    stdout.write("\n");
+    write("\n");
     console.error(`Error: ${(error as Error).message}`);
   }
 }

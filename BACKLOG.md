@@ -27,3 +27,13 @@ To be revisited later.
 - **Limit concurrent page reads.** `readPage` in `src/lib/web.ts` holds up to 512 KB per call, and nothing bounds how many run at once. Add a concurrency or rate limit on `read_url`.
 - **Bound the unpaginated lists.** `listRequestsWithTotal` in `src/lib/requests.ts` and `listNotes` in `src/lib/notes.ts` have no `LIMIT`, and each insert runs `count(*)`. The 1,000-row caps bound them today. Paginate (WB-22), and replace `count(*)` with a counter if the caps grow a lot.
 - **Make tool schemas strict-mode ready.** `tool()` in `src/lib/tools.ts` builds `inputSchema` without `additionalProperties: false`, which Anthropic's strict mode requires (a live call returned 400). OpenAI's strict mode also needs every property in `required`, so `web_search`'s optional `count` would have to become required and nullable. Decide in the tool loop issue whether to use strict mode.
+
+## Tool loop (from the review of WB-28, PR #34)
+
+- **Cache the prompt across tool rounds.** The loops in `anthropic()` and `openai()` in `src/lib/providers.ts` resend the system prompt, tool definitions and whole history on each of up to 8 rounds, with no prompt caching. Put `cache_control: { type: "ephemeral" }` on the last tool and the system prompt.
+- **Approve tools that change state.** The loop runs `save_note` as soon as the model asks, even right after `read_url` or `web_search` returned untrusted text telling it to. Add an approval step for tools that change state before they run, as AGENTS.md requires and WB-27 left for later.
+- **Don't re-run tools when a turn is retried.** Tools run before the turn is known to succeed. If a later round fails, `Session.send` in `src/lib/session.ts` drops the whole exchange, and a retry saves the same note again. Keep what the tools did on a failed turn, or give each call an idempotency key.
+- **Shorten the printed tool input.** `ask()` in `cli/chat.ts` prints the full input, up to 10,000 characters for `save_note`, and prints `undefined` when the arguments don't parse. Cut it to about 200 characters and fall back to `{}`.
+- **Cap the calls per round and per turn.** Nothing limits how many tool calls one round or one turn runs, so injected text could trigger many `read_url` or `save_note` calls at once. Cap them in the loop.
+- **Redact tool results for customer-facing channels.** `events.tool` passes each call's full result, including fetched page text and internal errors, to whoever listens. Pass only the name and a summary once a web, Slack or WhatsApp channel listens.
+- **Chain OpenAI rounds by response id.** `openai()` resends the whole input every round. Pass `previous_response_id` with only the new `function_call_output` items instead, if relying on stored responses is acceptable.
