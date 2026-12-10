@@ -14,7 +14,9 @@ export type Price = { input: number; output: number };
 
 export type Model = { id: string; price?: Price };
 
-export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+
+export type Effort = (typeof EFFORTS)[number];
 
 export type Message = { role: "user" | "assistant"; content: string };
 

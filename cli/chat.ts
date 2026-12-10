@@ -2,10 +2,12 @@ import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
+import { z } from "zod";
+
 import {
   anthropic,
   claudeCli,
-  type Effort,
+  EFFORTS,
   openai,
   type Provider,
 } from "@/lib/providers";
@@ -13,7 +15,6 @@ import { type ModelCost, Session } from "@/lib/session";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 
 const PROVIDERS: Provider[] = [claudeCli(), anthropic(), openai()];
-const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 const DEFAULT_MAX_TOKENS = 1024;
 
 const HELP = `Commands:
@@ -33,9 +34,55 @@ function findProvider(name: string): Provider | undefined {
   return PROVIDERS.find((provider) => provider.name === name);
 }
 
-function readFlags() {
+function modelIds(provider: Provider): string {
+  return provider.models.map((m) => m.id).join(", ");
+}
+
+// Rejects empty values, which Number() would turn into 0.
+function numberFlag(error: string, valid: (n: number) => boolean) {
+  return z
+    .string()
+    .trim()
+    .min(1, error)
+    .transform(Number)
+    .pipe(z.number(error).refine(valid, error));
+}
+
+const Flags = z
+  .object({
+    provider: z.string().transform((name, ctx) => {
+      const provider = findProvider(name);
+      if (provider) return provider;
+      ctx.addIssue({
+        code: "custom",
+        message: `--provider must be one of ${PROVIDERS.map((p) => p.name).join(", ")}`,
+      });
+      return z.NEVER;
+    }),
+    model: z.string().optional(),
+    effort: z
+      .enum(EFFORTS, `--effort must be one of ${EFFORTS.join(", ")}`)
+      .optional(),
+    temperature: numberFlag(
+      "--temperature must be a number from 0 to 2",
+      (n) => n >= 0 && n <= 2,
+    ).optional(),
+    "max-tokens": numberFlag(
+      "--max-tokens must be a whole number above 0",
+      (n) => Number.isInteger(n) && n > 0,
+    ).optional(),
+  })
+  .superRefine(({ provider, model }, ctx) => {
+    if (!model || provider.models.some((m) => m.id === model)) return;
+    ctx.addIssue({
+      code: "custom",
+      message: `--model must be one of ${modelIds(provider)} for ${provider.name}`,
+    });
+  });
+
+function readFlags(): z.infer<typeof Flags> {
   try {
-    return parseArgs({
+    const { values } = parseArgs({
       options: {
         provider: { type: "string", default: "claude-cli" },
         model: { type: "string" },
@@ -43,67 +90,28 @@ function readFlags() {
         temperature: { type: "string" },
         "max-tokens": { type: "string" },
       },
-    }).values;
+    });
+    const flags = Flags.safeParse(values);
+    if (flags.success) return flags.data;
+    return fail(flags.error.issues[0].message);
   } catch (error) {
     return fail((error as Error).message);
   }
 }
 
-function readEffort(value: string | undefined): Effort | undefined {
-  if (value === undefined) return undefined;
-  if (EFFORTS.includes(value as Effort)) return value as Effort;
-  return fail(`--effort must be one of ${EFFORTS.join(", ")}`);
-}
-
-function readNumber(
-  flag: string,
-  value: string | undefined,
-  valid: (n: number) => boolean,
-  rule: string,
-): number | undefined {
-  if (value === undefined) return undefined;
-  const number = Number(value);
-  if (value.trim() !== "" && valid(number)) return number;
-  return fail(`--${flag} must be ${rule}`);
-}
-
-function modelIds(provider: Provider): string {
-  return provider.models.map((m) => m.id).join(", ");
-}
-
 const flags = readFlags();
-const provider =
-  findProvider(flags.provider) ??
-  fail(`--provider must be one of ${PROVIDERS.map((p) => p.name).join(", ")}`);
-if (flags.model && !provider.models.some((m) => m.id === flags.model)) {
-  fail(`--model must be one of ${modelIds(provider)} for ${provider.name}`);
-}
-const maxTokens = readNumber(
-  "max-tokens",
-  flags["max-tokens"],
-  (n) => Number.isInteger(n) && n > 0,
-  "a whole number above 0",
-);
 const session = new Session(
-  provider,
-  flags.model ?? provider.models[0].id,
+  flags.provider,
+  flags.model ?? flags.provider.models[0].id,
   SYSTEM_PROMPT,
-  {
-    effort: readEffort(flags.effort),
-    temperature: readNumber(
-      "temperature",
-      flags.temperature,
-      (n) => n >= 0 && n <= 2,
-      "a number from 0 to 2",
-    ),
-  },
+  { effort: flags.effort, temperature: flags.temperature },
 );
 applyMaxTokens();
 
 // The Claude CLI has no token cap, so the default only goes to providers that need one.
 function applyMaxTokens() {
   session.settings.maxTokens =
-    maxTokens ??
+    flags["max-tokens"] ??
     (session.provider.name === "claude-cli" ? undefined : DEFAULT_MAX_TOKENS);
 }
 
