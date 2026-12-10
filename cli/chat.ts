@@ -11,6 +11,7 @@ import {
   openai,
   type Provider,
 } from "@/lib/providers";
+import { research } from "@/lib/research";
 import { type ModelCost, Session } from "@/lib/session";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { getTools } from "@/lib/tools";
@@ -22,6 +23,7 @@ const HELP = `Commands:
   /model                      list providers and models
   /model <provider> [model]   switch models, keeping the conversation
   /system [text]              show or replace the system prompt
+  /research <question>        answer from policies and the web, with citations
   /cost                       tokens and dollars so far
   /help                       this list
   /exit                       quit`;
@@ -208,6 +210,26 @@ async function ask(text: string) {
   }
 }
 
+// Keeps the exchange only when the whole chain succeeds.
+async function runResearch(question: string) {
+  if (!question) {
+    console.log("Usage: /research <question>");
+    return;
+  }
+  try {
+    const answer = await research(question, session.provider, {
+      step: (message) => console.log(styleText("dim", `↳ ${message}`)),
+      text: (delta) => stdout.write(delta),
+      spend: (model, usage) => session.record(model, usage),
+    });
+    stdout.write("\n");
+    session.remember(question, answer);
+  } catch (error) {
+    stdout.write("\n");
+    console.error(`Error: ${(error as Error).message}`);
+  }
+}
+
 // Runs one line; returns false to quit.
 async function handle(line: string): Promise<boolean> {
   if (!line.startsWith("/")) {
@@ -223,6 +245,9 @@ async function handle(line: string): Promise<boolean> {
       return true;
     case "/system":
       console.log(system(line.slice(command.length).trim()));
+      return true;
+    case "/research":
+      await runResearch(line.slice(command.length).trim());
       return true;
     case "/cost":
       console.log(report());

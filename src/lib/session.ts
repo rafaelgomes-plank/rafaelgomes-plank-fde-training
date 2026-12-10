@@ -86,13 +86,30 @@ export class Session {
     const assistant: Message = { role: "assistant", content: reply };
     if (calls.length > 0) assistant.calls = calls;
     this.messages.push(user, assistant);
+    this.addTurn(provider, model, usage);
+    return reply;
+  }
+
+  // Counts a call made outside send, such as a step of /research, on the current provider.
+  record(model: string, usage: Usage) {
+    this.addTurn(this.provider, model, usage);
+  }
+
+  private addTurn(provider: Provider, model: string, usage: Usage) {
     this.turns.push({
       provider: provider.name,
       model,
       price: provider.models.find((m) => m.id === model)?.price,
       usage,
     });
-    return reply;
+  }
+
+  // Adds an exchange answered outside send, so later turns can follow up on it.
+  remember(question: string, answer: string) {
+    this.messages.push(
+      { role: "user", content: question },
+      { role: "assistant", content: answer },
+    );
   }
 
   cost(): Cost {

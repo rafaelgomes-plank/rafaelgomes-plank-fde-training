@@ -277,3 +277,48 @@ describe("tools", () => {
     ]);
   });
 });
+
+describe("record", () => {
+  it("counts a call made outside send, priced on the current provider", () => {
+    const { provider } = fakeProvider(
+      "api",
+      [],
+      [
+        { id: "small", price: { input: 1, output: 2 } },
+        { id: "large", price: { input: 3, output: 6 } },
+      ],
+    );
+    const session = new Session(provider, "small", "");
+
+    session.record("large", usage(1_000_000, 1_000_000));
+
+    expect(session.messages).toEqual([]);
+    expect(session.cost().models).toEqual([
+      {
+        provider: "api",
+        model: "large",
+        input_tokens: 1_000_000,
+        output_tokens: 1_000_000,
+        usd: 9,
+      },
+    ]);
+  });
+});
+
+describe("remember", () => {
+  it("adds the exchange to the history the next turn sends", async () => {
+    const { provider, calls } = fakeProvider("api", [
+      { text: ["Yes"], usage: usage(1, 1) },
+    ]);
+    const session = new Session(provider, "small", "");
+
+    session.remember("How do refunds work?", "Within 30 days [1].");
+    await session.send("Even for faulty items?", { text: () => {} });
+
+    expect(calls[0].messages).toEqual([
+      { role: "user", content: "How do refunds work?" },
+      { role: "assistant", content: "Within 30 days [1]." },
+      { role: "user", content: "Even for faulty items?" },
+    ]);
+  });
+});
