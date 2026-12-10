@@ -9,6 +9,8 @@ export function getEnv() {
     // Server-only: LLM provider keys. Unset fails only the provider that streams.
     ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+    // Server-only: the Brave Search key. Unset leaves out the web_search tool.
+    BRAVE_SEARCH_KEY: process.env.BRAVE_SEARCH_KEY,
     // PostHog MCP server only.
     POSTHOG_HOST: process.env.POSTHOG_HOST,
     POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,

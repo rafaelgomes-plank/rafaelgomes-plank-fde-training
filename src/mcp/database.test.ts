@@ -129,5 +129,5 @@ it("lists tables in the tables resource", async () => {
   const { contents } = await client.readResource({ uri: "db://tables" });
   const [content] = contents as { text: string }[];
 
-  expect(JSON.parse(content.text)).toEqual(["requests"]);
+  expect(JSON.parse(content.text)).toEqual(["notes", "requests"]);
 });

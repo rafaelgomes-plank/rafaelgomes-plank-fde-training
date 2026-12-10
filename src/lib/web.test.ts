@@ -1,0 +1,294 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  BRAVE_SEARCH_URL,
+  checkUrl,
+  extractText,
+  MAX_BODY_BYTES,
+  MAX_PAGE_CHARS,
+  MAX_REDIRECTS,
+  readPage,
+  searchWeb,
+  WebError,
+} from "@/lib/web";
+
+const fetchMock = vi.fn<typeof fetch>();
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function html(body: string, init: ResponseInit = {}) {
+  return new Response(body, {
+    ...init,
+    headers: { "content-type": "text/html; charset=utf-8", ...init.headers },
+  });
+}
+
+function redirect(location: string) {
+  return new Response(null, { status: 302, headers: { location } });
+}
+
+function requestedUrls() {
+  return fetchMock.mock.calls.map(([url]) => String(url));
+}
+
+describe("checkUrl", () => {
+  it.each([
+    "http://10.0.0.5/",
+    "http://172.16.0.1/",
+    "http://172.31.255.255/",
+    "http://192.168.1.1/",
+    "http://100.64.0.1/",
+    "http://100.127.255.254/",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://127.0.0.1/",
+    "http://0.0.0.0/",
+    "http://0x7f.1/",
+    "http://2130706433/",
+    "http://[::1]/",
+    "http://[::ffff:127.0.0.1]/",
+    "http://[::ffff:169.254.169.254]/",
+    "http://[fd00::1]/",
+    "http://[fe80::1]/",
+    "http://localhost:3000/",
+    "http://LOCALHOST/",
+    "http://localhost./",
+    "http://api.localhost/",
+    "http://metadata.google.internal/",
+    "https://db.corp.internal/",
+  ])("refuses %s", (url) => {
+    expect(() => checkUrl(url)).toThrow(WebError);
+  });
+
+  it.each([
+    "file:///etc/passwd",
+    "ftp://example.com/",
+    "data:text/html,hi",
+    "javascript:alert(1)",
+    "gopher://example.com/",
+  ])("refuses the scheme of %s", (url) => {
+    expect(() => checkUrl(url)).toThrow(/Only http and https/);
+  });
+
+  it("refuses text that isn't a URL", () => {
+    expect(() => checkUrl("not a url")).toThrow(/not a valid URL/);
+  });
+
+  it.each([
+    "https://example.com/",
+    "http://8.8.8.8/",
+    "http://100.128.0.1/",
+    "http://172.32.0.1/",
+    "http://[2606:4700::1111]/",
+    "https://internal.example.com/",
+  ])("allows the public address %s", (url) => {
+    expect(checkUrl(url).href).toBe(new URL(url).href);
+  });
+});
+
+describe("readPage", () => {
+  it("refuses a blocked URL without fetching it", async () => {
+    await expect(readPage("http://localhost/")).rejects.toThrow(WebError);
+    await expect(readPage("file:///etc/passwd")).rejects.toThrow(WebError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("follows redirects by hand and checks every hop", async () => {
+    fetchMock
+      .mockResolvedValueOnce(redirect("/moved"))
+      .mockResolvedValueOnce(redirect("https://other.example.org/final"))
+      .mockResolvedValueOnce(html("<p>Arrived</p>"));
+
+    expect(await readPage("https://example.com/start")).toBe("Arrived");
+    expect(requestedUrls()).toEqual([
+      "https://example.com/start",
+      "https://example.com/moved",
+      "https://other.example.org/final",
+    ]);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init?.redirect).toBe("manual");
+    }
+  });
+
+  it("refuses a redirect to a blocked address and never requests it", async () => {
+    fetchMock.mockResolvedValueOnce(
+      redirect("http://169.254.169.254/latest/meta-data/"),
+    );
+
+    await expect(readPage("https://example.com/")).rejects.toThrow(
+      /169\.254\.169\.254 is a private or internal address/,
+    );
+    expect(requestedUrls()).toEqual(["https://example.com/"]);
+  });
+
+  it(`gives up after ${MAX_REDIRECTS} redirects`, async () => {
+    fetchMock.mockImplementation(async () => redirect("/again"));
+
+    await expect(readPage("https://example.com/")).rejects.toThrow(
+      /More than 5 redirects/,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(MAX_REDIRECTS + 1);
+  });
+
+  it("refuses a redirect without a location", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 301 }));
+
+    await expect(readPage("https://example.com/")).rejects.toThrow(
+      /without a location/,
+    );
+  });
+
+  it("reports an error status", async () => {
+    fetchMock.mockResolvedValueOnce(html("Not here", { status: 404 }));
+
+    await expect(readPage("https://example.com/gone")).rejects.toThrow(
+      "example.com answered HTTP 404",
+    );
+  });
+
+  it("reports a host it can't reach", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+
+    await expect(readPage("https://down.example.com/")).rejects.toThrow(
+      "Couldn't reach down.example.com: fetch failed",
+    );
+  });
+
+  it("refuses content that isn't text", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("%PDF", { headers: { "content-type": "application/pdf" } }),
+    );
+
+    await expect(readPage("https://example.com/a.pdf")).rejects.toThrow(
+      "Can't read application/pdf content",
+    );
+  });
+
+  it("returns plain text as it is", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("  line one\nline two  ", {
+        headers: { "content-type": "text/plain" },
+      }),
+    );
+
+    expect(await readPage("https://example.com/a.txt")).toBe(
+      "line one\nline two",
+    );
+  });
+
+  it("reads at most 512 KB of a body", async () => {
+    const filler = "x".repeat(MAX_BODY_BYTES);
+    fetchMock.mockResolvedValueOnce(
+      html(`<p>start</p><script>${filler}</script><p>end</p>`),
+    );
+
+    const text = await readPage("https://example.com/");
+    expect(text).toContain("start");
+    expect(text).not.toContain("end");
+  });
+
+  it("stops reading a body that never ends", async () => {
+    const chunk = new Uint8Array(64 * 1024).fill(97);
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+    });
+    fetchMock.mockResolvedValueOnce(
+      new Response(endless, { headers: { "content-type": "text/plain" } }),
+    );
+
+    const text = await readPage("https://example.com/stream");
+    expect(text.length).toBeLessThanOrEqual(MAX_PAGE_CHARS + 40);
+    expect(pulled).toBeLessThan(MAX_BODY_BYTES * 2);
+  });
+});
+
+describe("extractText", () => {
+  it("drops scripts, styles and tags and keeps blocks as lines", () => {
+    const page = `<!doctype html><html><head><title>T</title>
+      <style>p { color: red }</style></head>
+      <body><script>alert("x")</script><!-- note -->
+      <h1>Expenses</h1><p>Meals up to <b>$50</b> a day.</p>
+      <ul><li>Taxis</li><li>Trains &amp; buses</li></ul>
+      <div>Line<br>break</div></body></html>`;
+
+    expect(extractText(page)).toBe(
+      "Expenses\nMeals up to $50 a day.\nTaxis\nTrains & buses\nLine\nbreak",
+    );
+  });
+
+  it(`caps the text at ${MAX_PAGE_CHARS} characters`, () => {
+    const text = extractText(`<p>${"a".repeat(MAX_PAGE_CHARS + 500)}</p>`);
+
+    expect(text.startsWith("a".repeat(MAX_PAGE_CHARS))).toBe(true);
+    expect(text).toContain("[cut at 8000 characters]");
+    expect(text.replace(/\n\[cut.*$/, "")).toHaveLength(MAX_PAGE_CHARS);
+  });
+});
+
+describe("searchWeb", () => {
+  it("sends the query, count and key, and maps the results", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        web: {
+          results: [
+            {
+              title: "EUR to USD",
+              url: "https://rates.example.com/eur-usd",
+              description: "Today <strong>1 EUR</strong> is 1.08 USD.",
+            },
+            { title: "No description", url: "https://example.org/" },
+          ],
+        },
+      }),
+    );
+
+    const results = await searchWeb("eur to usd", 2, "brave-key");
+
+    const [url, init] = fetchMock.mock.calls[0];
+    const sent = new URL(String(url));
+    expect(sent.origin + sent.pathname).toBe(BRAVE_SEARCH_URL);
+    expect(sent.searchParams.get("q")).toBe("eur to usd");
+    expect(sent.searchParams.get("count")).toBe("2");
+    expect(init?.headers).toMatchObject({
+      "X-Subscription-Token": "brave-key",
+    });
+    expect(results).toEqual([
+      {
+        title: "EUR to USD",
+        url: "https://rates.example.com/eur-usd",
+        description: "Today 1 EUR is 1.08 USD.",
+      },
+      { title: "No description", url: "https://example.org/", description: "" },
+    ]);
+  });
+
+  it("returns no results when Brave has no web section", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ type: "search" }));
+
+    expect(await searchWeb("nothing", 5, "k")).toEqual([]);
+  });
+
+  it("reports an error status", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 429 }));
+
+    await expect(searchWeb("q", 5, "k")).rejects.toThrow(
+      "Brave Search answered HTTP 429",
+    );
+  });
+
+  it("reports a reply that isn't the expected JSON", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("<html>oops</html>"));
+
+    await expect(searchWeb("q", 5, "k")).rejects.toThrow(/unexpected reply/);
+  });
+});

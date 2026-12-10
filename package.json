@@ -24,6 +24,7 @@
     "gray-matter": "^4.0.3",
     "lucide-react": "^1.87.0",
     "next": "16.5.0",
+    "node-html-parser": "^9.0.17",
     "openai": "^7.71.0",
     "postgres": "^4.2.0",
     "react": "19.3.1",

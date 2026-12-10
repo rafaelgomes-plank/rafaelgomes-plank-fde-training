@@ -1,0 +1,198 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { listNotes, MAX_STORED_NOTES } from "@/lib/notes";
+import { addFillerNotes, clearNotes } from "@/lib/test-db";
+import { getTools, type Tool } from "@/lib/tools";
+
+const fetchMock = vi.fn<typeof fetch>();
+
+beforeEach(async () => {
+  await clearNotes();
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubEnv("BRAVE_SEARCH_KEY", "");
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+function findTool(name: string): Tool {
+  const found = getTools().find((t) => t.name === name);
+  if (!found) throw new Error(`no ${name} tool`);
+  return found;
+}
+
+// As the tool loop will: parse the model's input, then run.
+function call(name: string, input: unknown) {
+  const t = findTool(name);
+  return t.run(t.input.parse(input));
+}
+
+describe("getTools", () => {
+  it("holds calculator, read_url and save_note without a Brave key", () => {
+    expect(getTools().map((t) => t.name)).toEqual([
+      "calculator",
+      "read_url",
+      "save_note",
+    ]);
+  });
+
+  it("adds web_search when BRAVE_SEARCH_KEY is set", () => {
+    vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
+
+    expect(getTools().map((t) => t.name)).toEqual([
+      "calculator",
+      "read_url",
+      "save_note",
+      "web_search",
+    ]);
+  });
+
+  it("gives every tool an object JSON Schema and a description that says when to call it", () => {
+    vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
+
+    for (const t of getTools()) {
+      expect(t.inputSchema).toMatchObject({ type: "object" });
+      expect(t.inputSchema).not.toHaveProperty("$schema");
+      expect(t.description).toMatch(/Call it/);
+      expect(t.description).toMatch(/Examples?:/);
+    }
+    expect(findTool("calculator").description).toMatch(/any calculation/);
+  });
+});
+
+describe("calculator", () => {
+  it("returns the result", async () => {
+    expect(await call("calculator", { expression: "2 + 3 * 4 ^ 2" })).toEqual({
+      ok: true,
+      output: "50",
+    });
+  });
+
+  it.each(["1 / 0", "2 $ 3"])("refuses %s with an error result", async (e) => {
+    const result = await call("calculator", { expression: e });
+
+    expect(result.ok).toBe(false);
+    expect(result).toHaveProperty("error", expect.any(String));
+  });
+});
+
+describe("read_url", () => {
+  it("returns the page text", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("<p>Hello</p>", {
+        headers: { "content-type": "text/html" },
+      }),
+    );
+
+    expect(await call("read_url", { url: "https://example.com/" })).toEqual({
+      ok: true,
+      output: "Hello",
+    });
+  });
+
+  it("refuses a redirect to the metadata address without requesting it", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { location: "http://169.254.169.254/" },
+      }),
+    );
+
+    const result = await call("read_url", { url: "https://example.com/" });
+
+    expect(result.ok).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://example.com/");
+  });
+
+  it.each(["http://localhost/", "file:///etc/passwd"])(
+    "refuses %s without any request",
+    async (url) => {
+      expect((await call("read_url", { url })).ok).toBe(false);
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("web_search", () => {
+  beforeEach(() => {
+    vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
+  });
+
+  it("asks for 5 results unless the model gives a count", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ web: { results: [] } }));
+
+    expect(await call("web_search", { query: "eur usd" })).toEqual({
+      ok: true,
+      output: "No results.",
+    });
+    const sent = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(sent.searchParams.get("count")).toBe("5");
+  });
+
+  it("lists each result's title, URL and description", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        web: {
+          results: [
+            { title: "A", url: "https://a.example/", description: "First" },
+            { title: "B", url: "https://b.example/", description: "Second" },
+          ],
+        },
+      }),
+    );
+
+    const result = await call("web_search", { query: "x", count: 2 });
+
+    expect(result).toEqual({
+      ok: true,
+      output:
+        "1. A\nhttps://a.example/\nFirst\n\n2. B\nhttps://b.example/\nSecond",
+    });
+  });
+
+  it.each([0, 11, 2.5])("rejects a count of %d", (count) => {
+    expect(() =>
+      findTool("web_search").input.parse({ query: "x", count }),
+    ).toThrow();
+  });
+
+  it("returns an error result when Brave fails", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 401 }));
+
+    expect(await call("web_search", { query: "x" })).toEqual({
+      ok: false,
+      error: "Brave Search answered HTTP 401",
+    });
+  });
+});
+
+describe("save_note", () => {
+  it("stores the note", async () => {
+    const result = await call("save_note", {
+      content: "  Offsite on March 3 ",
+    });
+
+    const [note] = await listNotes();
+    expect(result).toEqual({ ok: true, output: `Saved note ${note.id}.` });
+    expect(note.content).toBe("Offsite on March 3");
+  });
+
+  it("returns an error result when the notes store is full", async () => {
+    await addFillerNotes(MAX_STORED_NOTES);
+
+    expect(await call("save_note", { content: "One more" })).toEqual({
+      ok: false,
+      error: "The notes store is full",
+    });
+  });
+
+  it("rejects empty content", () => {
+    expect(() =>
+      findTool("save_note").input.parse({ content: "  " }),
+    ).toThrow();
+  });
+});
