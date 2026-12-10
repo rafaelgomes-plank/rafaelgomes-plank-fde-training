@@ -114,20 +114,32 @@ export function anthropic(options?: AnthropicOptions): Provider {
 
       const usage: Usage = { input_tokens: 0, output_tokens: 0 };
       for await (const event of events) {
-        if (event.type === "message_start") {
-          Object.assign(usage, anthropicUsage(event.message.usage));
-        } else if (
-          event.type === "content_block_delta" &&
-          event.delta.type === "text_delta"
-        ) {
-          onText(event.delta.text);
-        } else if (event.type === "message_delta") {
-          Object.assign(usage, anthropicUsage(event.usage));
-        }
+        readAnthropicEvent(event, usage, onText);
       }
       return usage;
     },
   };
+}
+
+function readAnthropicEvent(
+  event: Anthropic.RawMessageStreamEvent,
+  usage: Usage,
+  onText: (text: string) => void,
+) {
+  if (event.type === "message_start") {
+    Object.assign(usage, anthropicUsage(event.message.usage));
+    return;
+  }
+  if (event.type === "message_delta") {
+    Object.assign(usage, anthropicUsage(event.usage));
+    return;
+  }
+  if (
+    event.type === "content_block_delta" &&
+    event.delta.type === "text_delta"
+  ) {
+    onText(event.delta.text);
+  }
 }
 
 type AnthropicUsage = {
@@ -190,31 +202,43 @@ export function openai(options?: OpenAIOptions): Provider {
       });
 
       for await (const event of events) {
-        if (event.type === "response.output_text.delta") {
-          onText(event.delta);
-        } else if (
-          event.type === "response.completed" ||
-          event.type === "response.incomplete"
-        ) {
-          if (event.type === "response.incomplete") {
-            const reason = event.response.incomplete_details?.reason;
-            console.warn(`openai stopped early: ${reason ?? "unknown reason"}`);
-          }
-          const usage = event.response.usage;
-          return {
-            input_tokens: usage?.input_tokens ?? 0,
-            output_tokens: usage?.output_tokens ?? 0,
-          };
-        } else if (event.type === "response.failed") {
-          throw new Error(
-            `openai failed: ${event.response.error?.message ?? "unknown error"}`,
-          );
-        } else if (event.type === "error") {
-          throw new Error(`openai failed: ${event.message}`);
-        }
+        const usage = readOpenAIEvent(event, onText);
+        if (usage) return usage;
       }
       throw new Error("openai stream ended without a final event");
     },
+  };
+}
+
+// Returns the usage once the response ends.
+function readOpenAIEvent(
+  event: OpenAI.Responses.ResponseStreamEvent,
+  onText: (text: string) => void,
+): Usage | undefined {
+  if (event.type === "response.output_text.delta") {
+    onText(event.delta);
+    return;
+  }
+  if (event.type === "response.failed") {
+    const message = event.response.error?.message ?? "unknown error";
+    throw new Error(`openai failed: ${message}`);
+  }
+  if (event.type === "error") {
+    throw new Error(`openai failed: ${event.message}`);
+  }
+  if (event.type === "response.incomplete") {
+    const reason = event.response.incomplete_details?.reason;
+    console.warn(`openai stopped early: ${reason ?? "unknown reason"}`);
+  }
+  if (
+    event.type !== "response.completed" &&
+    event.type !== "response.incomplete"
+  ) {
+    return;
+  }
+  return {
+    input_tokens: event.response.usage?.input_tokens ?? 0,
+    output_tokens: event.response.usage?.output_tokens ?? 0,
   };
 }
 
@@ -272,42 +296,61 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
       child.stdin.on("error", () => {});
       child.stdin.end(cliPrompt(completion.messages));
 
-      let usage: Usage | undefined;
-      let error: string | undefined;
+      let result: CliResult | undefined;
       try {
         for await (const line of createInterface({ input: child.stdout })) {
-          const event = parseLine(line);
-          if (!event) continue;
-          if (
-            event.type === "stream_event" &&
-            event.event?.type === "content_block_delta" &&
-            event.event.delta?.type === "text_delta"
-          ) {
-            onText(event.event.delta.text);
-          } else if (event.type === "result") {
-            if (event.is_error) error = String(event.result);
-            else {
-              usage = {
-                input_tokens: 0,
-                output_tokens: 0,
-                ...anthropicUsage(event.usage),
-              };
-            }
-          }
+          result = readCliLine(line, onText) ?? result;
         }
       } finally {
         if (child.exitCode === null) child.kill();
       }
 
       const code = await exited;
-      if (error || code !== 0 || !usage) {
-        throw new Error(
-          `claude-cli failed: ${error ?? (stderr.trim() || `exit code ${code}`)}`,
-        );
-      }
-      return usage;
+      if (result?.usage && code === 0) return result.usage;
+      const reason = result?.error ?? (stderr.trim() || `exit code ${code}`);
+      throw new Error(`claude-cli failed: ${reason}`);
     },
   };
+}
+
+type CliResult = { usage?: Usage; error?: string };
+
+// Returns the outcome once the CLI prints its result line.
+function readCliLine(
+  line: string,
+  onText: (text: string) => void,
+): CliResult | undefined {
+  const event = parseLine(line);
+  if (isCliTextDelta(event)) {
+    onText(event.event.delta.text);
+    return;
+  }
+  if (event?.type !== "result") return;
+  if (event.is_error) return { error: String(event.result) };
+  return {
+    usage: {
+      input_tokens: 0,
+      output_tokens: 0,
+      ...anthropicUsage(event.usage),
+    },
+  };
+}
+
+type CliTextDelta = {
+  type: "stream_event";
+  event: {
+    type: "content_block_delta";
+    delta: { type: "text_delta"; text: string };
+  };
+};
+
+function isCliTextDelta(event: unknown): event is CliTextDelta {
+  const line = event as Partial<CliTextDelta> | undefined;
+  return (
+    line?.type === "stream_event" &&
+    line.event?.type === "content_block_delta" &&
+    line.event.delta?.type === "text_delta"
+  );
 }
 
 // Lines that aren't JSON, such as a warning banner, carry no events.
