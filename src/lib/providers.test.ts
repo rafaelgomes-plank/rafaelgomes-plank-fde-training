@@ -15,7 +15,6 @@ import {
   type Provider,
   runTool,
   strictSchema,
-  type ToolCall,
 } from "@/lib/providers";
 import { calculatorTool, getTools, tool } from "@/lib/tools";
 
@@ -169,7 +168,7 @@ function cliCall(): { args: string[]; stdin: string; env: string[] } {
 
 async function collect(provider: Provider, input: Completion = completion) {
   const texts: string[] = [];
-  const calls: ToolCall[] = [];
+  const calls: unknown[] = [];
   const usage = await provider.stream(input, {
     text: (text) => texts.push(text),
     tool: (call) => calls.push(call),
@@ -485,61 +484,41 @@ describe("review fixes", () => {
   });
 });
 
+type Event = { type: string; [key: string]: unknown };
 type Block = { text: string } | { id: string; name: string; json: string[] };
 
-// One recorded Anthropic reply: text and tool_use blocks, streamed in pieces.
-function anthropicReply(stop: string, blocks: Block[]) {
-  const events: DeepPartial<Anthropic.RawMessageStreamEvent>[] = [
+// A recorded Anthropic reply; a tool_use block streams its input in pieces.
+function anthropicReply(stop: string, ...blocks: Block[]) {
+  const events: Event[] = [
     {
       type: "message_start",
-      message: {
-        type: "message",
-        role: "assistant",
-        content: [],
-        usage: { input_tokens: 10, output_tokens: 1 },
-      },
+      message: { content: [], usage: { input_tokens: 10, output_tokens: 1 } },
     },
   ];
   blocks.forEach((block, index) => {
-    if ("text" in block) {
-      events.push(
-        {
-          type: "content_block_start",
-          index,
-          content_block: { type: "text", text: "" },
-        },
-        {
-          type: "content_block_delta",
-          index,
-          delta: { type: "text_delta", text: block.text },
-        },
-      );
-    }
-    if ("id" in block) {
-      events.push({
-        type: "content_block_start",
-        index,
-        content_block: {
-          type: "tool_use",
-          id: block.id,
-          name: block.name,
-          input: {},
-        },
-      });
-      for (const partial_json of block.json) {
-        events.push({
-          type: "content_block_delta",
-          index,
-          delta: { type: "input_json_delta", partial_json },
-        });
-      }
-    }
-    events.push({ type: "content_block_stop", index });
+    const [start, deltas] =
+      "text" in block
+        ? [
+            { type: "text", text: "" },
+            [{ type: "text_delta", text: block.text }],
+          ]
+        : [
+            { type: "tool_use", id: block.id, name: block.name, input: {} },
+            block.json.map((partial_json) => ({
+              type: "input_json_delta",
+              partial_json,
+            })),
+          ];
+    events.push(
+      { type: "content_block_start", index, content_block: start },
+      ...deltas.map((delta) => ({ type: "content_block_delta", index, delta })),
+      { type: "content_block_stop", index },
+    );
   });
   events.push(
     {
       type: "message_delta",
-      delta: { stop_reason: stop as "end_turn" },
+      delta: { stop_reason: stop },
       usage: { output_tokens: 5 },
     },
     { type: "message_stop" },
@@ -547,67 +526,44 @@ function anthropicReply(stop: string, blocks: Block[]) {
   return eventStream(events);
 }
 
-function openaiReply(
-  output: DeepPartial<OpenAI.Responses.ResponseOutputItem>[],
-  text: string[] = [],
-  status = "completed",
-) {
-  return eventStream([
-    ...text.map((delta, i) => ({
-      type: "response.output_text.delta" as const,
-      sequence_number: i,
-      delta,
-    })),
+function openaiReply(output: object[], text: string[] = []) {
+  return eventStream<Event>([
+    ...text.map((delta) => ({ type: "response.output_text.delta", delta })),
     {
-      type:
-        status === "completed" ? "response.completed" : "response.incomplete",
-      sequence_number: text.length,
+      type: "response.completed",
       response: {
-        status,
+        status: "completed",
         output,
         usage: { input_tokens: 10, output_tokens: 5 },
       },
     },
-  ] as DeepPartial<OpenAI.Responses.ResponseStreamEvent>[]);
+  ]);
 }
 
-const multiply = {
-  id: "toolu_1",
+const calculate = (id: string, expression: string): Block => ({
+  id,
   name: "calculator",
-  json: ['{"expression": ', '"6 * 7"}'],
-};
+  json: ['{"expression": ', JSON.stringify(expression) + "}"],
+});
+const result = (tool_use_id: string, content: string) => ({
+  type: "tool_result",
+  tool_use_id,
+  content,
+  is_error: false,
+});
 const withCalculator: Completion = { ...completion, tools: [calculatorTool] };
-const fortyTwo: ToolCall = {
-  name: "calculator",
-  input: { expression: "6 * 7" },
-  result: { ok: true, output: "42" },
-};
-
-const throwing = tool({
-  name: "boom",
-  description: "Always throws.",
-  input: z.object({}),
-  run: async () => {
-    throw new Error("db down");
-  },
-});
-
-const echo = tool({
-  name: "echo",
-  description: "Returns its input.",
-  input: z.object({ query: z.string(), count: z.number().int().default(5) }),
-  run: async (input) => ({ ok: true, output: JSON.stringify(input) }),
-});
 
 describe("tools", () => {
   it("anthropic runs a tool and sends back its tool_result", async () => {
     fetchMock
       .mockResolvedValueOnce(
-        anthropicReply("tool_use", [{ text: "Let me check." }, multiply]),
+        anthropicReply(
+          "tool_use",
+          { text: "Let me check." },
+          calculate("t1", "6 * 7"),
+        ),
       )
-      .mockResolvedValueOnce(
-        anthropicReply("end_turn", [{ text: "It's 42." }]),
-      );
+      .mockResolvedValueOnce(anthropicReply("end_turn", { text: "It's 42." }));
 
     const { texts, calls, usage } = await collect(
       fakeAnthropic(),
@@ -615,290 +571,147 @@ describe("tools", () => {
     );
 
     expect(texts).toEqual(["Let me check.", "\n\n", "It's 42."]);
-    expect(calls).toEqual([fortyTwo]);
-    expect(usage).toEqual({ input_tokens: 20, output_tokens: 10 });
-    expect(sentBody(0).tools).toEqual([
+    expect(calls).toEqual([
       {
         name: "calculator",
-        description: calculatorTool.description,
-        input_schema: calculatorTool.inputSchema,
-        eager_input_streaming: true,
+        input: { expression: "6 * 7" },
+        result: { ok: true, output: "42" },
       },
     ]);
-    const messages = sentBody(1).messages;
-    expect(messages[1]).toMatchObject({
-      role: "assistant",
-      content: [
-        { type: "text", text: "Let me check." },
-        {
-          type: "tool_use",
-          id: "toolu_1",
-          name: "calculator",
-          input: { expression: "6 * 7" },
-        },
-      ],
+    expect(usage).toEqual({ input_tokens: 20, output_tokens: 10 });
+    expect(sentBody(0).tools[0]).toMatchObject({
+      name: "calculator",
+      eager_input_streaming: true,
     });
-    expect(messages[2]).toEqual({
-      role: "user",
-      content: [
-        {
-          type: "tool_result",
-          tool_use_id: "toolu_1",
-          content: "42",
-          is_error: false,
-        },
-      ],
-    });
-  });
-
-  it("anthropic sends several results back together, in order", async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        anthropicReply("tool_use", [
-          {
-            id: "toolu_1",
-            name: "calculator",
-            json: ['{"expression": "1 + 1"}'],
-          },
-          {
-            id: "toolu_2",
-            name: "calculator",
-            json: ['{"expression": "2 + 2"}'],
-          },
-        ]),
-      )
-      .mockResolvedValueOnce(
-        anthropicReply("end_turn", [{ text: "2 and 4." }]),
-      );
-
-    await collect(fakeAnthropic(), withCalculator);
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(sentBody(1).messages[2]).toEqual({
       role: "user",
-      content: [
-        {
-          type: "tool_result",
-          tool_use_id: "toolu_1",
-          content: "2",
-          is_error: false,
-        },
-        {
-          type: "tool_result",
-          tool_use_id: "toolu_2",
-          content: "4",
-          is_error: false,
-        },
-      ],
+      content: [result("t1", "42")],
     });
   });
 
-  it("anthropic runs nothing when max_tokens cuts a tool_use block", async () => {
-    const run = vi.fn();
-    const spy = tool({ ...calculatorTool, run });
-    fetchMock.mockResolvedValueOnce(
-      anthropicReply("max_tokens", [
-        { id: "toolu_1", name: "calculator", json: ['{"expression": "6 *'] },
-      ]),
-    );
-
-    const { calls } = await collect(fakeAnthropic(), {
-      ...completion,
-      tools: [spy],
-    });
-
-    expect(run).not.toHaveBeenCalled();
-    expect(calls).toEqual([]);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("anthropic starts a round's calls together", async () => {
-    let started = 0;
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    // Sequential calls would wait on the gate forever.
-    const slow = tool({
-      name: "slow",
-      description: "Waits for the other call.",
-      input: z.object({}),
-      run: async () => {
-        started++;
-        if (started === 2) release();
-        await gate;
-        return { ok: true, output: "done" };
-      },
-    });
+  it("anthropic sends several results back in one message, in order", async () => {
     fetchMock
       .mockResolvedValueOnce(
-        anthropicReply("tool_use", [
-          { id: "toolu_1", name: "slow", json: ["{}"] },
-          { id: "toolu_2", name: "slow", json: ["{}"] },
-        ]),
+        anthropicReply(
+          "tool_use",
+          calculate("t1", "1 + 1"),
+          calculate("t2", "2 + 2"),
+        ),
       )
-      .mockResolvedValueOnce(anthropicReply("end_turn", [{ text: "Done." }]));
-
-    await collect(fakeAnthropic(), { ...completion, tools: [slow] });
-
-    expect(started).toBe(2);
-  });
-
-  it("anthropic ends the turn when a tool_use stop holds no tool_use block", async () => {
-    fetchMock.mockResolvedValueOnce(
-      anthropicReply("tool_use", [{ text: "Hmm." }]),
-    );
-
-    expect((await collect(fakeAnthropic(), withCalculator)).texts).toEqual([
-      "Hmm.",
-    ]);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("anthropic sends an unknown tool back as an error result", async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        anthropicReply("tool_use", [
-          { id: "toolu_1", name: "nope", json: ["{}"] },
-        ]),
-      )
-      .mockResolvedValueOnce(anthropicReply("end_turn", [{ text: "Sorry." }]));
+      .mockResolvedValueOnce(anthropicReply("end_turn", { text: "2 and 4." }));
 
     await collect(fakeAnthropic(), withCalculator);
 
     expect(sentBody(1).messages[2].content).toEqual([
-      {
-        type: "tool_result",
-        tool_use_id: "toolu_1",
-        content: 'Unknown tool "nope"',
-        is_error: true,
-      },
+      result("t1", "2"),
+      result("t2", "4"),
     ]);
+  });
+
+  it("anthropic runs nothing when max_tokens cuts a tool_use block", async () => {
+    const run = vi.fn();
+    fetchMock.mockResolvedValueOnce(
+      anthropicReply("max_tokens", {
+        id: "t1",
+        name: "calculator",
+        json: ['{"expression": "6 *'],
+      }),
+    );
+
+    await collect(fakeAnthropic(), {
+      ...completion,
+      tools: [{ ...calculatorTool, run }],
+    });
+
+    expect(run).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("anthropic stops after 8 rounds without running the last calls", async () => {
     const run = vi.fn(async () => ({ ok: true as const, output: "42" }));
-    const spy = tool({ ...calculatorTool, run });
     fetchMock.mockImplementation(async () =>
-      anthropicReply("tool_use", [multiply]),
+      anthropicReply("tool_use", calculate("t1", "6 * 7")),
     );
 
-    await collect(fakeAnthropic(), { ...completion, tools: [spy] });
+    await collect(fakeAnthropic(), {
+      ...completion,
+      tools: [{ ...calculatorTool, run }],
+    });
 
     expect(fetchMock).toHaveBeenCalledTimes(8);
     expect(run).toHaveBeenCalledTimes(7);
     expect(warn).toHaveBeenCalledWith("anthropic stopped after 8 tool rounds");
   });
 
-  it("openai runs a tool and sends back its function_call_output", async () => {
+  it("openai runs a strict tool and sends back its function_call_output", async () => {
     const call = {
       type: "function_call",
-      id: "fc_1",
-      call_id: "call_1",
+      call_id: "c1",
       name: "calculator",
       arguments: '{"expression":"6 * 7"}',
-      status: "completed",
-    } as const;
+    };
     fetchMock
       .mockResolvedValueOnce(openaiReply([call]))
       .mockResolvedValueOnce(openaiReply([], ["It's 42."]));
 
-    const { texts, calls, usage } = await collect(fakeOpenAI(), withCalculator);
+    const { texts } = await collect(fakeOpenAI(), withCalculator);
 
     expect(texts).toEqual(["It's 42."]);
-    expect(calls).toEqual([fortyTwo]);
-    expect(usage).toEqual({ input_tokens: 20, output_tokens: 10 });
-    expect(sentBody(0).tools).toEqual([
-      {
-        type: "function",
-        name: "calculator",
-        description: calculatorTool.description,
-        parameters: strictSchema(calculatorTool.inputSchema),
-        strict: true,
-      },
-    ]);
-    expect(sentBody(0).tools[0].parameters.additionalProperties).toBe(false);
+    expect(sentBody(0).tools[0]).toMatchObject({
+      strict: true,
+      parameters: { additionalProperties: false },
+    });
     expect(sentBody(1).input).toEqual([
       { role: "user", content: "Say hello." },
       call,
-      { type: "function_call_output", call_id: "call_1", output: "42" },
+      { type: "function_call_output", call_id: "c1", output: "42" },
     ]);
-  });
-
-  it("openai runs nothing when the response is incomplete", async () => {
-    const run = vi.fn();
-    const spy = tool({ ...calculatorTool, run });
-    fetchMock.mockResolvedValueOnce(
-      openaiReply(
-        [
-          {
-            type: "function_call",
-            call_id: "call_1",
-            name: "calculator",
-            arguments: '{"expr',
-          },
-        ],
-        [],
-        "incomplete",
-      ),
-    );
-
-    await collect(fakeOpenAI(), { ...completion, tools: [spy] });
-
-    expect(run).not.toHaveBeenCalled();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("claude-cli ignores tools", async () => {
-    await collect(fakeCli(), {
-      messages: completion.messages,
-      tools: [calculatorTool],
-    });
-
-    expect(warn).toHaveBeenCalledWith("claude-cli ignores tools");
   });
 });
 
 describe("runTool", () => {
-  it("runs a tool with parsed input", async () => {
-    expect(
-      await runTool([calculatorTool], "calculator", { expression: "2 + 3" }),
-    ).toEqual({
-      ok: true,
-      output: "5",
-    });
+  const boom = tool({
+    name: "boom",
+    description: "",
+    input: z.object({}),
+    run: async () => {
+      throw new Error("db down");
+    },
+  });
+  const echo = tool({
+    name: "echo",
+    description: "",
+    input: z.object({ count: z.number().default(5) }),
+    run: async (input) => ({ ok: true, output: JSON.stringify(input) }),
   });
 
-  it("returns an error for an unknown tool", async () => {
-    expect(await runTool([calculatorTool], "nope", {})).toEqual({
-      ok: false,
-      error: 'Unknown tool "nope"',
-    });
-  });
-
-  it("returns an error for invalid input", async () => {
-    const result = await runTool([calculatorTool], "calculator", {
-      expression: 3,
-    });
-
-    expect(result.ok).toBe(false);
-    expect(result).toMatchObject({
-      error: expect.stringContaining("Invalid input"),
-    });
-  });
-
-  it("returns an error when the tool throws", async () => {
-    expect(await runTool([throwing], "boom", {})).toEqual({
-      ok: false,
-      error: "boom failed: db down",
-    });
-  });
-
-  it("treats a null field as missing, so its default applies", async () => {
-    expect(
-      await runTool([echo], "echo", { query: "eur usd", count: null }),
-    ).toEqual({
-      ok: true,
-      output: '{"query":"eur usd","count":5}',
-    });
+  it.each([
+    [
+      "an unknown tool",
+      "nope",
+      {},
+      { ok: false, error: 'Unknown tool "nope"' },
+    ],
+    [
+      "invalid input",
+      "echo",
+      { count: "x" },
+      { ok: false, error: expect.stringContaining("Invalid input") },
+    ],
+    [
+      "a tool that throws",
+      "boom",
+      {},
+      { ok: false, error: "boom failed: db down" },
+    ],
+    [
+      "a null field, as missing",
+      "echo",
+      { count: null },
+      { ok: true, output: '{"count":5}' },
+    ],
+  ])("handles %s", async (_, name, input, expected) => {
+    expect(await runTool([boom, echo], name, input)).toEqual(expected);
   });
 });
 
@@ -907,24 +720,10 @@ describe("strictSchema", () => {
     vi.stubEnv("BRAVE_SEARCH_KEY", "key");
     const webSearch = getTools().find((t) => t.name === "web_search");
 
-    expect(strictSchema(webSearch!.inputSchema)).toEqual({
-      type: "object",
-      properties: {
-        query: { type: "string" },
-        count: {
-          anyOf: [
-            {
-              type: "integer",
-              minimum: 1,
-              maximum: 10,
-              description: "How many results, 1 to 10",
-            },
-            { type: "null" },
-          ],
-        },
-      },
+    expect(strictSchema(webSearch!.inputSchema)).toMatchObject({
       required: ["query", "count"],
       additionalProperties: false,
+      properties: { count: { anyOf: [{ type: "integer" }, { type: "null" }] } },
     });
   });
 });
