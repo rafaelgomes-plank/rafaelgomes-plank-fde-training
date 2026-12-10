@@ -56,6 +56,14 @@ describe("checkUrl", () => {
     "http://[::ffff:169.254.169.254]/",
     "http://[fd00::1]/",
     "http://[fe80::1]/",
+    "http://[::127.0.0.1]/",
+    "http://[64:ff9b::7f00:1]/",
+    "http://[2002:7f00:1::]/",
+    "http://[ff02::1]/",
+    "http://192.0.0.8/",
+    "http://198.18.0.1/",
+    "http://224.0.0.1/",
+    "http://255.255.255.255/",
     "http://localhost:3000/",
     "http://LOCALHOST/",
     "http://localhost./",
@@ -86,6 +94,8 @@ describe("checkUrl", () => {
     "http://100.128.0.1/",
     "http://172.32.0.1/",
     "http://[2606:4700::1111]/",
+    "http://[::ffff:8.8.8.8]/",
+    "http://198.20.0.1/",
     "https://internal.example.com/",
   ])("allows the public address %s", (url) => {
     expect(checkUrl(url).href).toBe(new URL(url).href);
@@ -191,6 +201,39 @@ describe("readPage", () => {
     const text = await readPage("https://example.com/");
     expect(text).toContain("start");
     expect(text).not.toContain("end");
+  });
+
+  it("drops a character the 512 KB cap cuts in half", async () => {
+    const body = "a".repeat(MAX_BODY_BYTES - 1) + "€";
+    fetchMock.mockResolvedValueOnce(
+      new Response(body, { headers: { "content-type": "text/plain" } }),
+    );
+
+    const text = await readPage("https://example.com/");
+    expect(text).not.toContain("\uFFFD");
+  });
+
+  it("reports a body that fails halfway as a WebError", async () => {
+    let sent = false;
+    const failing = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent) {
+          controller.error(new Error("The operation timed out"));
+          return;
+        }
+        sent = true;
+        controller.enqueue(new TextEncoder().encode("partial"));
+      },
+    });
+    fetchMock.mockResolvedValueOnce(
+      new Response(failing, { headers: { "content-type": "text/plain" } }),
+    );
+
+    await expect(readPage("https://slow.example.com/")).rejects.toThrow(
+      new WebError(
+        "Couldn't read the page from slow.example.com: The operation timed out",
+      ),
+    );
   });
 
   it("stops reading a body that never ends", async () => {

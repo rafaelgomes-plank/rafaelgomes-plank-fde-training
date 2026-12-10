@@ -26,15 +26,23 @@ for (const [address, prefix] of [
   ["127.0.0.0", 8],
   ["169.254.0.0", 16],
   ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
   ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
 ] as const) {
   BLOCKED.addSubnet(address, prefix, "ipv4");
 }
 for (const [address, prefix] of [
-  ["::", 128],
-  ["::1", 128],
+  // Also IPv4-compatible addresses such as ::7f00:1.
+  ["::", 96],
+  // NAT64 and 6to4 embed an IPv4 address.
+  ["64:ff9b::", 96],
+  ["2002::", 16],
   ["fc00::", 7],
   ["fe80::", 10],
+  ["ff00::", 8],
 ] as const) {
   BLOCKED.addSubnet(address, prefix, "ipv6");
 }
@@ -62,6 +70,10 @@ export function checkUrl(raw: string): URL {
   return url;
 }
 
+function reasonOf(error: unknown) {
+  return error instanceof Error ? error.message : "unknown error";
+}
+
 async function request(url: URL | string, init: RequestInit = {}) {
   try {
     return await fetch(url, {
@@ -69,8 +81,9 @@ async function request(url: URL | string, init: RequestInit = {}) {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (error) {
-    const reason = error instanceof Error ? error.message : "unknown error";
-    throw new WebError(`Couldn't reach ${new URL(url).host}: ${reason}`);
+    throw new WebError(
+      `Couldn't reach ${new URL(url).host}: ${reasonOf(error)}`,
+    );
   }
 }
 
@@ -95,19 +108,29 @@ async function fetchChecked(
   throw new WebError(`More than ${MAX_REDIRECTS} redirects`);
 }
 
-async function readCapped(response: Response): Promise<string> {
+async function readCapped(response: Response, host: string): Promise<string> {
   if (!response.body) return "";
   const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
+  // Streaming drops a character cut in half at the cap instead of decoding it as U+FFFD.
+  const decoder = new TextDecoder();
+  let text = "";
   let size = 0;
-  while (size < MAX_BODY_BYTES) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value.subarray(0, MAX_BODY_BYTES - size));
-    size += value.byteLength;
+  try {
+    while (size < MAX_BODY_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      const room = MAX_BODY_BYTES - size;
+      text += decoder.decode(value.subarray(0, room), { stream: true });
+      size += value.byteLength;
+    }
+    return text;
+  } catch (error) {
+    throw new WebError(
+      `Couldn't read the page from ${host}: ${reasonOf(error)}`,
+    );
+  } finally {
+    await reader.cancel().catch(() => {});
   }
-  await reader.cancel();
-  return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
 const DROPPED = "script, style, noscript, template, svg, iframe, head";
@@ -194,7 +217,7 @@ export async function readPage(url: string): Promise<string> {
     await response.body?.cancel();
     throw new WebError(`Can't read ${type.split(";")[0]} content`);
   }
-  const body = await readCapped(response);
+  const body = await readCapped(response, final.host);
   if (/html/.test(type)) return extractText(body);
   return cap(body.trim());
 }

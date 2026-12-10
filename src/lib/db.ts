@@ -14,6 +14,8 @@ type Row = Record<string, unknown>;
 type Database = {
   kind: DatabaseKind;
   query(text: string, params: readonly unknown[]): Promise<Row[]>;
+  // Runs several statements in one round trip.
+  exec(script: string): Promise<void>;
   close(): Promise<void>;
 };
 
@@ -41,6 +43,10 @@ async function openPostgres(url: string): Promise<Database> {
     query: async (text, params) => [
       ...(await sql.unsafe<Row[]>(text, params as never[])),
     ],
+    // Without parameters, postgres uses the simple protocol, which takes several statements.
+    exec: async (script) => {
+      await sql.unsafe(script);
+    },
     close: () => sql.end(),
   };
 }
@@ -52,6 +58,9 @@ async function openPGlite(dataDir: string | undefined): Promise<Database> {
     kind: dataDir ? "pglite-disk" : "pglite-memory",
     query: async (text, params) =>
       (await db.query<Row>(text, params as unknown[])).rows,
+    exec: async (script) => {
+      await db.exec(script);
+    },
     close: () => db.close(),
   };
 }
@@ -83,7 +92,7 @@ async function connect(): Promise<Database> {
 async function openDatabase(): Promise<Database> {
   const db = await connect();
   try {
-    for (const statement of SCHEMA_STATEMENTS) await db.query(statement, []);
+    await db.exec(SCHEMA_STATEMENTS.join(";\n"));
     return db;
   } catch (error) {
     await db.close().catch(() => {});
