@@ -103,13 +103,14 @@ describe("parsePolicies", () => {
 });
 
 describe("company policies", () => {
-  it("has the 8 policies, sorted by title", () => {
+  it("has the 9 policies, sorted by title", () => {
     expect(listPolicies().map(({ title }) => title)).toEqual([
       "Code of conduct",
       "Data privacy",
       "Equipment",
       "Expenses",
       "Information security",
+      "Refunds",
       "Remote work",
       "Time off",
       "Travel",

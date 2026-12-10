@@ -18,7 +18,7 @@ async function renderPolicy(slug: string) {
 
 describe("PolicyPage", () => {
   it("prerenders every policy", () => {
-    expect(generateStaticParams()).toHaveLength(8);
+    expect(generateStaticParams()).toHaveLength(9);
     expect(generateStaticParams()).toContainEqual({ slug: "travel" });
   });
 

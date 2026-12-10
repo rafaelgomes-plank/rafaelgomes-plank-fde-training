@@ -17,7 +17,7 @@ The Linear issue with its comments and linked issues, any Figma links (through t
 
 ## 2. Gate: spec and architecture
 
-First show the planned data flow as one Mermaid `sequenceDiagram`: a participant per module, process and external system; each arrow a function call labelled with its arguments; dashed arrows for return values. Below it, summarize the flow in 2–3 sentences of clear, cohesive, coherent prose. Add a `flowchart` only when the task is mostly branching logic.
+First show the planned data flow as a short plain-text diagram in a code block, since Mermaid doesn't render in the chat. Keep it to the main modules and the happy path in about 5–8 steps; leave out env reads, return values and minor branches. Below it, summarize the flow in 2–3 sentences of clear, cohesive, coherent prose.
 
 Then, in one AskUserQuestion round:
 
@@ -25,7 +25,7 @@ Then, in one AskUserQuestion round:
 - **Ask** about anything it leaves unclear or undefined.
 - **Ask** about architecture decisions: module boundaries, data flow, interfaces, new dependencies.
 
-Implementation, tests, boilerplate and refactoring are yours. Record the decisions, including any spec change, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: the approved diagram and its summary. Then post the plan in five lines or fewer.
+Implementation, tests, boilerplate and refactoring are yours. Record the decisions, including any spec change, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: a small Mermaid diagram of the same flow, at the same level of detail, and its summary. Then post the plan in five lines or fewer.
 
 ## 3. Build
 
@@ -60,50 +60,6 @@ Append this block to the PR description, below the body `--fill` wrote, using th
 
 Whenever another commit is pushed to the PR, update the block.
 
-If the built flow differs from the approved diagram, also add a `## Data flow (as built)` section above the time block, with the updated diagram and its 2–3 sentence summary.
+If the built flow differs from the approved diagram, update the **Data flow** in the issue's implementation notes comment instead of adding a diagram to the PR.
 
 End with the PR link, what changed and which findings remain.
-
-mermaid
-sequenceDiagram
-participant Loop as Tool loop (next issue)
-participant Tools as tools.ts
-participant Env as env.ts
-participant Calc as calculator.ts
-participant Web as web.ts
-participant Site as Web server
-participant Brave as Brave Search API
-participant Notes as notes.ts
-participant DB as db.ts
-participant PG as Postgres (local) / Neon (Vercel)
-
-Loop->>Tools: getTools()
-Tools->>Env: getEnv().BRAVE_SEARCH_KEY
-Env-->>Tools: key | undefined
-Tools-->>Loop: Tool[] (name, description, input, inputSchema, run)
-Loop->>Tools: tool.input.parse(args), then tool.run(input)
-alt calculator
-Tools->>Calc: calculate(expression)
-Calc-->>Tools: number | refusal
-else read_url
-Tools->>Web: readPage(url)
-loop each hop (max redirects)
-Web->>Web: checkUrl(url) — scheme, localhost, .internal, blocked IP ranges
-Web->>Site: fetch(url, { redirect: "manual" })
-Site-->>Web: 3xx Location | body (read ≤ 512 KB)
-end
-Web-->>Tools: extracted text (≤ 8,000 chars) | refusal
-else web_search
-Tools->>Web: searchWeb(query, count, key)
-Web->>Brave: GET /res/v1/web/search?q&count, X-Subscription-Token
-Brave-->>Web: web.results[]
-Web-->>Tools: { title, url, description }[]
-else save_note
-Tools->>Notes: saveNote(content)
-Notes->>DB: query("INSERT INTO notes ... RETURNING id", [content])
-DB->>PG: insert
-PG-->>DB: row
-DB-->>Notes: [{ id }]
-Notes-->>Tools: id
-end
-Tools-->>Loop: ToolResult { ok: true, output } | { ok: false, error }

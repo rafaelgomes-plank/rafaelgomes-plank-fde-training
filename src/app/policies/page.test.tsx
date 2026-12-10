@@ -9,7 +9,7 @@ describe("PoliciesPage", () => {
     const markup = renderToStaticMarkup(<PoliciesPage />);
     const links = renderedLinks(markup);
 
-    expect(links).toHaveLength(8);
+    expect(links).toHaveLength(9);
     expect(links[0].href).toBe("/policies/code-of-conduct");
     expect(links[0].text).toContain("Code of conduct");
     expect(links[0].text).toContain(

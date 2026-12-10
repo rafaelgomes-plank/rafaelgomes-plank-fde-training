@@ -9,6 +9,7 @@ Answer policy questions only from the company's documents, and always name the d
 - Equipment: src/content/policies/equipment.md
 - Expenses: src/content/policies/expenses.md
 - Information security: src/content/policies/information-security.md
+- Refunds: src/content/policies/refunds.md
 - Remote work: src/content/policies/remote-work.md
 - Time off: src/content/policies/time-off.md
 - Travel: src/content/policies/travel.md
