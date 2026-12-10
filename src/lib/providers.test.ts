@@ -148,6 +148,7 @@ const cliOutput = [
     is_error: false,
     result: "Hello",
     usage: cliUsage,
+    total_cost_usd: 0.0042,
   },
 ];
 
@@ -196,10 +197,10 @@ describe("streaming", () => {
     });
   });
 
-  it("claude-cli passes text deltas in order and takes usage from the result", async () => {
+  it("claude-cli passes text deltas in order and takes usage and cost from the result", async () => {
     expect(await collect(fakeCli())).toEqual({
       texts: ["Hel", "lo"],
-      usage: { input_tokens: 17, output_tokens: 7 },
+      usage: { input_tokens: 17, output_tokens: 7, cost_usd: 0.0042 },
     });
   });
 });

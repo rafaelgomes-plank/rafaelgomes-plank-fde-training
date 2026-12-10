@@ -14,7 +14,9 @@ export type Price = { input: number; output: number };
 
 export type Model = { id: string; price?: Price };
 
-export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+
+export type Effort = (typeof EFFORTS)[number];
 
 export type Message = { role: "user" | "assistant"; content: string };
 
@@ -29,7 +31,12 @@ export type Completion = {
   topP?: number;
 };
 
-export type Usage = { input_tokens: number; output_tokens: number };
+export type Usage = {
+  input_tokens: number;
+  output_tokens: number;
+  // What the turn would cost at API prices, when the provider reports it.
+  cost_usd?: number;
+};
 
 export type Provider = {
   name: string;
@@ -327,13 +334,15 @@ function readCliLine(
   }
   if (event?.type !== "result") return;
   if (event.is_error) return { error: String(event.result) };
-  return {
-    usage: {
-      input_tokens: 0,
-      output_tokens: 0,
-      ...anthropicUsage(event.usage),
-    },
+  const usage: Usage = {
+    input_tokens: 0,
+    output_tokens: 0,
+    ...anthropicUsage(event.usage),
   };
+  if (typeof event.total_cost_usd === "number") {
+    usage.cost_usd = event.total_cost_usd;
+  }
+  return { usage };
 }
 
 type CliTextDelta = {

@@ -33,6 +33,8 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui (`base
 - `pnpm start`: Serves the production build
 - `pnpm lint`: Runs ESLint
 - `pnpm format`: Formats all files with Prettier
+- `pnpm chat`: Chats with WorkBot in the terminal (`--provider`, `--model`; `/help` lists commands)
+- `pnpm test:live`: Runs the tests that call the real Anthropic API and Claude CLI, for under $0.01. Run it after changing `src/lib/providers.ts`; CI never runs it
 - `pnpm check`: Runs lint, Prettier check, typegen, typecheck, tests and build. CI runs the same command.
 
 ## Project structure

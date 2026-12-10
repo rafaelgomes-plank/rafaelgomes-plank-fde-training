@@ -1,0 +1,242 @@
+import { describe, expect, it, vi } from "vitest";
+
+import type { Completion, Provider, Usage } from "@/lib/providers";
+import { Session } from "@/lib/session";
+
+type Reply = { text: string[]; usage: Usage } | Error;
+
+function fakeProvider(
+  name: string,
+  replies: Reply[],
+  models: Provider["models"] = [
+    { id: "small", price: { input: 1, output: 2 } },
+  ],
+) {
+  const calls: Completion[] = [];
+  const provider: Provider = {
+    name,
+    models,
+    stream: vi.fn(async (completion, onText) => {
+      calls.push(structuredClone(completion));
+      const reply = replies.shift();
+      if (!reply) throw new Error("no reply scripted");
+      if (reply instanceof Error) throw reply;
+      reply.text.forEach(onText);
+      return reply.usage;
+    }),
+  };
+  return { provider, calls };
+}
+
+const usage = (input_tokens: number, output_tokens: number): Usage => ({
+  input_tokens,
+  output_tokens,
+});
+
+describe("send", () => {
+  it("streams the reply and sends the whole conversation on the next turn", async () => {
+    const { provider, calls } = fakeProvider("fake", [
+      { text: ["Hel", "lo"], usage: usage(1, 1) },
+      { text: ["Fine"], usage: usage(1, 1) },
+    ]);
+    const session = new Session(provider, "small", "Be brief.", {
+      maxTokens: 100,
+      effort: "low",
+    });
+    const streamed: string[] = [];
+
+    expect(await session.send("Hi", (text) => streamed.push(text))).toBe(
+      "Hello",
+    );
+    await session.send("How are you?", () => {});
+
+    expect(streamed).toEqual(["Hel", "lo"]);
+    expect(calls[1]).toEqual({
+      model: "small",
+      system: "Be brief.",
+      maxTokens: 100,
+      effort: "low",
+      messages: [
+        { role: "user", content: "Hi" },
+        { role: "assistant", content: "Hello" },
+        { role: "user", content: "How are you?" },
+      ],
+    });
+  });
+
+  it("leaves the history and the turns unchanged when a turn fails", async () => {
+    const { provider, calls } = fakeProvider("fake", [
+      { text: ["Hello"], usage: usage(1, 1) },
+      new Error("rate limited"),
+      { text: ["Again"], usage: usage(1, 1) },
+    ]);
+    const session = new Session(provider, "small", "");
+    await session.send("Hi", () => {});
+
+    await expect(session.send("Lost", () => {})).rejects.toThrow(
+      "rate limited",
+    );
+
+    expect(session.messages).toHaveLength(2);
+    expect(session.turns).toHaveLength(1);
+    await session.send("Retry", () => {});
+    expect(calls[2].messages.map((m) => m.content)).toEqual([
+      "Hi",
+      "Hello",
+      "Retry",
+    ]);
+  });
+
+  it("uses the system prompt it holds at the time of each turn", async () => {
+    const { provider, calls } = fakeProvider("fake", [
+      { text: ["a"], usage: usage(1, 1) },
+      { text: ["b"], usage: usage(1, 1) },
+    ]);
+    const session = new Session(provider, "small", "First.");
+
+    await session.send("1", () => {});
+    session.system = "Second.";
+    await session.send("2", () => {});
+
+    expect(calls.map((c) => c.system)).toEqual(["First.", "Second."]);
+  });
+});
+
+describe("use", () => {
+  it("switches the provider and model and keeps the history", async () => {
+    const first = fakeProvider("first", [{ text: ["A"], usage: usage(1, 1) }]);
+    const second = fakeProvider(
+      "second",
+      [{ text: ["B"], usage: usage(1, 1) }],
+      [{ id: "default" }, { id: "other" }],
+    );
+    const session = new Session(first.provider, "small", "");
+
+    await session.send("one", () => {});
+    session.use(second.provider);
+    await session.send("two", () => {});
+
+    expect(session.model).toBe("default");
+    expect(second.calls[0].model).toBe("default");
+    expect(second.calls[0].messages.map((m) => m.content)).toEqual([
+      "one",
+      "A",
+      "two",
+    ]);
+    expect(session.turns.map((t) => `${t.provider}/${t.model}`)).toEqual([
+      "first/small",
+      "second/default",
+    ]);
+  });
+
+  it("prices a turn by the model that started it, even if the model changes mid-reply", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow: Provider = {
+      name: "slow",
+      models: [{ id: "small", price: { input: 1, output: 1 } }],
+      async stream() {
+        await gate;
+        return usage(1_000_000, 0);
+      },
+    };
+    const other = fakeProvider("other", [], [{ id: "free" }]);
+    const session = new Session(slow, "small", "");
+
+    const pending = session.send("Hi", () => {});
+    session.use(other.provider);
+    release();
+    await pending;
+
+    expect(session.turns[0]).toMatchObject({
+      provider: "slow",
+      model: "small",
+    });
+    expect(session.cost().usd).toBe(1);
+  });
+});
+
+describe("cost", () => {
+  it("sums tokens and prices each turn with the model that answered it", async () => {
+    const priced = fakeProvider(
+      "api",
+      [
+        { text: ["a"], usage: usage(1_000_000, 500_000) },
+        { text: ["b"], usage: usage(10, 20) },
+        { text: ["c"], usage: usage(2_000_000, 0) },
+      ],
+      [
+        { id: "small", price: { input: 1, output: 2 } },
+        { id: "unpriced" },
+        { id: "big", price: { input: 3, output: 6 } },
+      ],
+    );
+    const cli = fakeProvider(
+      "cli",
+      [
+        {
+          text: ["d"],
+          usage: { input_tokens: 5, output_tokens: 5, cost_usd: 0.25 },
+        },
+      ],
+      [{ id: "haiku" }],
+    );
+    const session = new Session(priced.provider, "small", "");
+
+    await session.send("1", () => {});
+    session.use(priced.provider, "unpriced");
+    await session.send("2", () => {});
+    session.use(priced.provider, "big");
+    await session.send("3", () => {});
+    session.use(cli.provider, "haiku");
+    await session.send("4", () => {});
+
+    expect(session.cost()).toEqual({
+      models: [
+        {
+          provider: "api",
+          model: "small",
+          input_tokens: 1_000_000,
+          output_tokens: 500_000,
+          usd: 2,
+        },
+        {
+          provider: "api",
+          model: "unpriced",
+          input_tokens: 10,
+          output_tokens: 20,
+        },
+        {
+          provider: "api",
+          model: "big",
+          input_tokens: 2_000_000,
+          output_tokens: 0,
+          usd: 6,
+        },
+        {
+          provider: "cli",
+          model: "haiku",
+          input_tokens: 5,
+          output_tokens: 5,
+          unbilled_usd: 0.25,
+        },
+      ],
+      input_tokens: 3_000_015,
+      output_tokens: 500_025,
+      usd: 8,
+      unbilled_usd: 0.25,
+    });
+  });
+
+  it("is zero before any turn", () => {
+    const { provider } = fakeProvider("fake", []);
+
+    expect(new Session(provider, "small", "").cost()).toEqual({
+      models: [],
+      input_tokens: 0,
+      output_tokens: 0,
+      usd: 0,
+      unbilled_usd: 0,
+    });
+  });
+});

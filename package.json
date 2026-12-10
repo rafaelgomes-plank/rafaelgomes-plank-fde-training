@@ -6,10 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "chat": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/chat.ts",
     "lint": "eslint",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:live": "vitest run --config vitest.live.config.mts",
     "check": "pnpm lint && prettier --check . && next typegen && tsc --noEmit && pnpm test && next build && pnpm --filter workbot-site check"
   },
   "dependencies": {
