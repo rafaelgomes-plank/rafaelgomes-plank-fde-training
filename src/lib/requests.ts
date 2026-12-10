@@ -3,7 +3,7 @@ import "server-only";
 import { io } from "next/cache";
 import { z } from "zod";
 
-import { getDatabaseKind, query } from "@/lib/db";
+import { query } from "@/lib/db";
 import {
   RequestStoreFullError,
   RequestValidationError,
@@ -19,7 +19,7 @@ import {
 } from "@/lib/request-model";
 import { toRequestValidationIssues } from "@/lib/validation";
 
-// Caps the in-memory database until auth and rate limiting exist.
+// Caps every database until sign-in and per-user limits exist.
 export const MAX_STORED_REQUESTS = 1000;
 
 // Selected in the shape of `workRequestSchema`, timestamps as ISO strings.
@@ -52,16 +52,13 @@ export async function createRequest(input: unknown): Promise<WorkRequest> {
   if (!result.success) {
     throw new RequestValidationError(toRequestValidationIssues(result.error));
   }
-  const cap =
-    (await getDatabaseKind()) === "pglite-memory" ? MAX_STORED_REQUESTS : null;
-
   const { title, details, team, priority } = result.data;
   // Checked in the insert itself, so two requests can't take the last place.
   const [row] = await query(
     `INSERT INTO requests
        (title, details, team, priority, status, created_at, updated_at)
      SELECT $1, $2, $3, $4, $5, $6::timestamptz, $6::timestamptz
-     WHERE $7::int IS NULL OR (SELECT count(*) FROM requests) < $7::int
+     WHERE (SELECT count(*) FROM requests) < $7::int
      RETURNING ${COLUMNS}`,
     [
       title,
@@ -70,7 +67,7 @@ export async function createRequest(input: unknown): Promise<WorkRequest> {
       priority,
       RequestStatus.Open,
       new Date().toISOString(),
-      cap,
+      MAX_STORED_REQUESTS,
     ],
   );
   if (!row) throw new RequestStoreFullError();
