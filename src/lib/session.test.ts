@@ -246,7 +246,7 @@ describe("cost", () => {
 });
 
 describe("tools", () => {
-  it("sends its tools and passes each call on, keeping only text in history", async () => {
+  it("sends its tools, passes each call on and keeps the calls in history", async () => {
     const call: ToolCall = {
       name: "calculator",
       input: { expression: "6 * 7" },
@@ -273,7 +273,7 @@ describe("tools", () => {
     expect(seen).toEqual([call]);
     expect(session.messages).toEqual([
       { role: "user", content: "6 * 7?" },
-      { role: "assistant", content: "42" },
+      { role: "assistant", content: "42", calls: [call] },
     ]);
   });
 });

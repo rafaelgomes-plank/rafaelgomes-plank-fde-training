@@ -181,6 +181,7 @@ function system(text: string): string {
 
 async function ask(text: string) {
   let lineStart = true;
+  let afterTool = false;
   const write = (text: string) => {
     if (!text) return;
     stdout.write(text);
@@ -188,10 +189,16 @@ async function ask(text: string) {
   };
   try {
     await session.send(text, {
-      text: write,
+      // The tool line already breaks the text, so the round's paragraph break would add blank lines.
+      text: (delta) => {
+        if (afterTool && delta === "\n\n") return;
+        afterTool = false;
+        write(delta);
+      },
       tool: ({ name, input }) => {
         if (!lineStart) write("\n");
         write(styleText("dim", `↳ ${name} ${JSON.stringify(input)}`) + "\n");
+        afterTool = true;
       },
     });
     write("\n");

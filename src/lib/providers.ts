@@ -19,7 +19,10 @@ export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 export type Effort = (typeof EFFORTS)[number];
 
-export type Message = { role: "user" | "assistant"; content: string };
+// An assistant message keeps the tools it called, so later turns see their results.
+export type Message =
+  | { role: "user"; content: string }
+  | { role: "assistant"; content: string; calls?: ToolCall[] };
 
 export type Completion = {
   model?: string;
@@ -176,7 +179,7 @@ export function anthropic(options?: AnthropicOptions): Provider {
       const tools = completion.tools ?? [];
       const definitions =
         tools.length > 0 ? tools.map(anthropicTool) : undefined;
-      const messages: Anthropic.MessageParam[] = [...completion.messages];
+      const messages = anthropicMessages(completion.messages);
       const usage: Usage = { input_tokens: 0, output_tokens: 0 };
       const text = paragraphs(events);
 
@@ -224,6 +227,48 @@ export function anthropic(options?: AnthropicOptions): Provider {
       }
     },
   };
+}
+
+// Earlier calls replay as tool_use and tool_result blocks, before the reply text.
+function anthropicMessages(messages: Message[]): Anthropic.MessageParam[] {
+  return messages.flatMap((message, i): Anthropic.MessageParam[] => {
+    if (message.role === "user" || !message.calls?.length) {
+      return [{ role: message.role, content: message.content }];
+    }
+    const id = (j: number) => `history_${i}_${j}`;
+    const replay: Anthropic.MessageParam[] = [
+      {
+        role: "assistant",
+        content: message.calls.map((call, j) => ({
+          type: "tool_use" as const,
+          id: id(j),
+          name: call.name,
+          input: toolInput(call.input),
+        })),
+      },
+      {
+        role: "user",
+        content: message.calls.map((call, j) => ({
+          type: "tool_result" as const,
+          tool_use_id: id(j),
+          content: resultText(call.result),
+          is_error: !call.result.ok,
+        })),
+      },
+    ];
+    if (message.content) {
+      replay.push({ role: "assistant", content: message.content });
+    }
+    return replay;
+  });
+}
+
+// Input that didn't parse as an object replays as an empty one.
+function toolInput(input: unknown): Record<string, unknown> {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return {};
+  }
+  return input as Record<string, unknown>;
 }
 
 function anthropicTool(tool: Tool): Anthropic.Tool {
@@ -282,7 +327,7 @@ export function openai(options?: OpenAIOptions): Provider {
       }));
       const tools = completion.tools ?? [];
       const definitions = tools.length > 0 ? tools.map(openaiTool) : undefined;
-      const input: OpenAI.Responses.ResponseInput = [...completion.messages];
+      const input = openaiInput(completion.messages);
       const usage: Usage = { input_tokens: 0, output_tokens: 0 };
       const text = paragraphs(events);
 
@@ -335,6 +380,34 @@ export function openai(options?: OpenAIOptions): Provider {
       }
     },
   };
+}
+
+// Earlier calls replay as function_call and function_call_output items, before the reply text.
+function openaiInput(messages: Message[]): OpenAI.Responses.ResponseInput {
+  return messages.flatMap((message, i): OpenAI.Responses.ResponseInput => {
+    if (message.role === "user" || !message.calls?.length) {
+      return [{ role: message.role, content: message.content }];
+    }
+    const replay: OpenAI.Responses.ResponseInput = message.calls.flatMap(
+      (call, j) => [
+        {
+          type: "function_call" as const,
+          call_id: `history_${i}_${j}`,
+          name: call.name,
+          arguments: JSON.stringify(toolInput(call.input)),
+        },
+        {
+          type: "function_call_output" as const,
+          call_id: `history_${i}_${j}`,
+          output: resultText(call.result),
+        },
+      ],
+    );
+    if (message.content) {
+      replay.push({ role: "assistant", content: message.content });
+    }
+    return replay;
+  });
 }
 
 function openaiTool(tool: Tool): OpenAI.Responses.FunctionTool {

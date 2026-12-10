@@ -4,6 +4,7 @@ import type {
   Price,
   Provider,
   StreamEvents,
+  ToolCall,
   Usage,
 } from "@/lib/providers";
 import type { Tool } from "@/lib/tools";
@@ -63,6 +64,7 @@ export class Session {
     const { provider, model } = this;
     const user: Message = { role: "user", content: text };
     let reply = "";
+    const calls: ToolCall[] = [];
     const usage = await provider.stream(
       {
         ...this.settings,
@@ -75,10 +77,15 @@ export class Session {
           reply += delta;
           events.text(delta);
         },
-        tool: (call) => events.tool?.(call),
+        tool(call) {
+          calls.push(call);
+          events.tool?.(call);
+        },
       },
     );
-    this.messages.push(user, { role: "assistant", content: reply });
+    const assistant: Message = { role: "assistant", content: reply };
+    if (calls.length > 0) assistant.calls = calls;
+    this.messages.push(user, assistant);
     this.turns.push({
       provider: provider.name,
       model,

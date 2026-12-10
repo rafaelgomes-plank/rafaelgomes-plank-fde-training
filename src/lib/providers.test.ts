@@ -669,6 +669,76 @@ describe("tools", () => {
   });
 });
 
+describe("history", () => {
+  const history: Completion = {
+    ...completion,
+    messages: [
+      { role: "user", content: "Read example.com" },
+      {
+        role: "assistant",
+        content: "It has 25 words.",
+        calls: [
+          {
+            name: "read_url",
+            input: { url: "https://example.com" },
+            result: { ok: true, output: "Example Domain" },
+          },
+        ],
+      },
+      { role: "user", content: "Did you read it?" },
+    ],
+  };
+
+  it("anthropic replays earlier calls as tool_use and tool_result", async () => {
+    fetchMock.mockResolvedValueOnce(
+      anthropicReply("end_turn", { text: "Yes." }),
+    );
+
+    await collect(fakeAnthropic(), history);
+
+    expect(sentBody().messages).toEqual([
+      { role: "user", content: "Read example.com" },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool_use",
+            id: "history_1_0",
+            name: "read_url",
+            input: { url: "https://example.com" },
+          },
+        ],
+      },
+      { role: "user", content: [result("history_1_0", "Example Domain")] },
+      { role: "assistant", content: "It has 25 words." },
+      { role: "user", content: "Did you read it?" },
+    ]);
+  });
+
+  it("openai replays earlier calls as function_call and function_call_output", async () => {
+    fetchMock.mockResolvedValueOnce(openaiReply([], ["Yes."]));
+
+    await collect(fakeOpenAI(), history);
+
+    expect(sentBody().input).toEqual([
+      { role: "user", content: "Read example.com" },
+      {
+        type: "function_call",
+        call_id: "history_1_0",
+        name: "read_url",
+        arguments: '{"url":"https://example.com"}',
+      },
+      {
+        type: "function_call_output",
+        call_id: "history_1_0",
+        output: "Example Domain",
+      },
+      { role: "assistant", content: "It has 25 words." },
+      { role: "user", content: "Did you read it?" },
+    ]);
+  });
+});
+
 describe("runTool", () => {
   const boom = tool({
     name: "boom",
