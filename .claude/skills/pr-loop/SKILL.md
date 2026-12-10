@@ -39,7 +39,12 @@ Implementation, tests, boilerplate and refactoring are yours. Record the decisio
 
 ## 5. Gate: review points
 
-Number the findings, then ask in one AskUserQuestion round (multiSelect) which to fix now, which to file as a Linear issue and which to drop. If further clarification is requested for some of the findings, provide them with clear, coherent wording, then ask again and repeat until all decisions have been made. Fix the chosen findings, run `pnpm check`, commit as `fix(<ISSUE-ID>): ...` and push. File the deferred ones.
+Number the findings, then ask in one AskUserQuestion round (multiSelect) which to fix now, which to file for later and which to drop. If further clarification is requested for some of the findings, provide them with clear, coherent wording, then ask again and repeat until all decisions have been made. Fix the chosen findings, run `pnpm check`, commit as `fix(<ISSUE-ID>): ...` and push.
+
+File the deferred findings, never as new Linear issues:
+
+- Add them to `BACKLOG.md` under a `## <topic> (from the review of <ISSUE-ID>, PR #<n>)` heading, one bold-titled bullet each with the problem, where it is and the fix. Commit it as `docs(<ISSUE-ID>): ...` and push.
+- Post one comment on the issue that opens with **Deferred review findings** (PR #<n>), says they are also in `BACKLOG.md`, lists them with the same bullets, and ends with what the PR fixed and what was dropped.
 
 ## 6. Report time
 
