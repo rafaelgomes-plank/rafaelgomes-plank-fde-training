@@ -1,0 +1,395 @@
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type Anthropic from "@anthropic-ai/sdk";
+import type OpenAI from "openai";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  anthropic,
+  claudeCli,
+  type Completion,
+  openai,
+  type Provider,
+} from "@/lib/providers";
+
+type DeepPartial<T> = T extends object
+  ? { [K in keyof T]?: DeepPartial<T[K]> }
+  : T;
+
+const completion: Completion = {
+  system: "Be brief.",
+  messages: [{ role: "user", content: "Say hello." }],
+  maxTokens: 1000,
+  effort: "low",
+  stopSequences: ["END"],
+};
+
+const anthropicEvents: DeepPartial<Anthropic.RawMessageStreamEvent>[] = [
+  {
+    type: "message_start",
+    message: {
+      type: "message",
+      role: "assistant",
+      content: [],
+      usage: {
+        input_tokens: 10,
+        cache_creation_input_tokens: 5,
+        cache_read_input_tokens: 2,
+        output_tokens: 1,
+      },
+    },
+  },
+  {
+    type: "content_block_start",
+    index: 0,
+    content_block: { type: "text", text: "" },
+  },
+  {
+    type: "content_block_delta",
+    index: 0,
+    delta: { type: "text_delta", text: "Hel" },
+  },
+  {
+    type: "content_block_delta",
+    index: 0,
+    delta: { type: "text_delta", text: "lo" },
+  },
+  { type: "content_block_stop", index: 0 },
+  {
+    type: "message_delta",
+    delta: { stop_reason: "end_turn" },
+    usage: {
+      input_tokens: 10,
+      cache_creation_input_tokens: 5,
+      cache_read_input_tokens: 2,
+      output_tokens: 7,
+    },
+  },
+  { type: "message_stop" },
+];
+
+const openaiEvents: DeepPartial<OpenAI.Responses.ResponseStreamEvent>[] = [
+  {
+    type: "response.created",
+    sequence_number: 0,
+    response: { status: "in_progress" },
+  },
+  { type: "response.output_text.delta", sequence_number: 1, delta: "Hel" },
+  { type: "response.output_text.delta", sequence_number: 2, delta: "lo" },
+  {
+    type: "response.completed",
+    sequence_number: 3,
+    response: {
+      status: "completed",
+      usage: { input_tokens: 17, output_tokens: 7, total_tokens: 24 },
+    },
+  },
+];
+
+function eventStream<T extends { type?: unknown }>(events: T[]): Response {
+  const body = events
+    .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+    .join("");
+  return new Response(body, {
+    status: 200,
+    headers: { "content-type": "text/event-stream" },
+  });
+}
+
+function failure(status: number): Response {
+  return new Response(JSON.stringify({ error: { message: "busy" } }), {
+    status,
+    headers: { "content-type": "application/json", "retry-after-ms": "0" },
+  });
+}
+
+const fetchMock = vi.fn<typeof fetch>();
+
+function sentBody(call = 0) {
+  return JSON.parse(fetchMock.mock.calls[call][1]?.body as string);
+}
+
+const fakeAnthropic = () => anthropic({ apiKey: "test", fetch: fetchMock });
+const fakeOpenAI = () => openai({ apiKey: "test", fetch: fetchMock });
+
+// A stand-in for `claude` that records its arguments and stdin, then prints FAKE_CLAUDE_OUTPUT.
+const dir = mkdtempSync(join(tmpdir(), "fake-claude-"));
+const fakeClaude = join(dir, "claude");
+const fakeClaudeLog = join(dir, "log.json");
+writeFileSync(
+  fakeClaude,
+  `#!/usr/bin/env node
+const fs = require("node:fs");
+const stdin = fs.readFileSync(0, "utf8");
+fs.writeFileSync(${JSON.stringify(fakeClaudeLog)}, JSON.stringify({ args: process.argv.slice(2), stdin }));
+for (const line of JSON.parse(process.env.FAKE_CLAUDE_OUTPUT ?? "[]")) console.log(JSON.stringify(line));
+process.stderr.write(process.env.FAKE_CLAUDE_STDERR ?? "");
+process.exit(Number(process.env.FAKE_CLAUDE_EXIT ?? 0));
+`,
+);
+chmodSync(fakeClaude, 0o755);
+
+const cliUsage = {
+  input_tokens: 10,
+  cache_creation_input_tokens: 5,
+  cache_read_input_tokens: 2,
+  output_tokens: 7,
+};
+const cliOutput = [
+  { type: "system", subtype: "init" },
+  ...anthropicEvents.map((event) => ({ type: "stream_event", event })),
+  {
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: "Hello",
+    usage: cliUsage,
+  },
+];
+
+function fakeCli(output: unknown[] = cliOutput, exit = 0, stderr = "") {
+  vi.stubEnv("FAKE_CLAUDE_OUTPUT", JSON.stringify(output));
+  vi.stubEnv("FAKE_CLAUDE_EXIT", String(exit));
+  vi.stubEnv("FAKE_CLAUDE_STDERR", stderr);
+  return claudeCli({ command: fakeClaude });
+}
+
+function cliCall(): { args: string[]; stdin: string } {
+  return JSON.parse(readFileSync(fakeClaudeLog, "utf8"));
+}
+
+async function collect(provider: Provider, input: Completion = completion) {
+  const texts: string[] = [];
+  const usage = await provider.stream(input, (text) => texts.push(text));
+  return { texts, usage };
+}
+
+const warn = vi.spyOn(console, "warn");
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  warn.mockReset().mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("streaming", () => {
+  it("anthropic passes text deltas in order and counts cached input", async () => {
+    fetchMock.mockResolvedValue(eventStream(anthropicEvents));
+
+    expect(await collect(fakeAnthropic())).toEqual({
+      texts: ["Hel", "lo"],
+      usage: { input_tokens: 17, output_tokens: 7 },
+    });
+  });
+
+  it("openai passes text deltas in order and takes usage from the final event", async () => {
+    fetchMock.mockResolvedValue(eventStream(openaiEvents));
+
+    expect(await collect(fakeOpenAI())).toEqual({
+      texts: ["Hel", "lo"],
+      usage: { input_tokens: 17, output_tokens: 7 },
+    });
+  });
+
+  it("claude-cli passes text deltas in order and takes usage from the result", async () => {
+    expect(await collect(fakeCli())).toEqual({
+      texts: ["Hel", "lo"],
+      usage: { input_tokens: 17, output_tokens: 7 },
+    });
+  });
+});
+
+describe("requests", () => {
+  const withTemperature = { ...completion, temperature: 0.2 };
+
+  it("anthropic sends the default model and the fields it supports", async () => {
+    fetchMock.mockResolvedValue(eventStream(anthropicEvents));
+
+    await collect(fakeAnthropic(), withTemperature);
+
+    expect(sentBody()).toEqual({
+      model: "claude-haiku-5-5",
+      max_tokens: 1000,
+      system: "Be brief.",
+      messages: [{ role: "user", content: "Say hello." }],
+      stop_sequences: ["END"],
+      output_config: { effort: "low" },
+      stream: true,
+    });
+    expect(warn).toHaveBeenCalledWith("anthropic ignores temperature");
+  });
+
+  it("openai sends the default model and the fields it supports", async () => {
+    fetchMock.mockResolvedValue(eventStream(openaiEvents));
+
+    await collect(fakeOpenAI(), withTemperature);
+
+    expect(sentBody()).toEqual({
+      model: "gpt-5.4-mini",
+      instructions: "Be brief.",
+      input: [{ role: "user", content: "Say hello." }],
+      max_output_tokens: 1000,
+      reasoning: { effort: "low" },
+      temperature: 0.2,
+      stream: true,
+    });
+    expect(warn).toHaveBeenCalledWith("openai ignores stopSequences");
+  });
+
+  it("claude-cli runs without tools or settings and sends the prompt on stdin", async () => {
+    await collect(fakeCli(), withTemperature);
+
+    const { args, stdin } = cliCall();
+    expect(args).toEqual(
+      expect.arrayContaining([
+        "--model",
+        "haiku",
+        "--system-prompt",
+        "Be brief.",
+        "--effort",
+        "low",
+      ]),
+    );
+    expect(args.join(" ")).toContain(
+      "--tools  --setting-sources  --strict-mcp-config",
+    );
+    expect(stdin).toBe("Say hello.");
+    expect(warn).toHaveBeenCalledWith(
+      "claude-cli ignores maxTokens, stopSequences, temperature",
+    );
+  });
+
+  it("claude-cli writes earlier turns as a transcript", async () => {
+    await collect(fakeCli(), {
+      messages: [
+        { role: "user", content: "Hi" },
+        { role: "assistant", content: "Hello" },
+        { role: "user", content: "Bye" },
+      ],
+    });
+
+    expect(cliCall().stdin).toBe("User: Hi\n\nAssistant: Hello\n\nUser: Bye");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("uses the model the completion names", async () => {
+    fetchMock.mockResolvedValue(eventStream(anthropicEvents));
+
+    await collect(fakeAnthropic(), { ...completion, model: "claude-opus-5-5" });
+
+    expect(sentBody().model).toBe("claude-opus-5-5");
+  });
+});
+
+describe.each([
+  ["anthropic", fakeAnthropic, eventStream(anthropicEvents)],
+  ["openai", fakeOpenAI, eventStream(openaiEvents)],
+] as const)("%s retries", (_, provider, stream) => {
+  it("recovers from a rate limit and a server error", async () => {
+    fetchMock
+      .mockResolvedValueOnce(failure(429))
+      .mockResolvedValueOnce(failure(500))
+      .mockResolvedValueOnce(stream);
+
+    expect((await collect(provider())).texts).toEqual(["Hel", "lo"]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects after 3 failed retries", async () => {
+    fetchMock.mockImplementation(async () => failure(429));
+
+    await expect(collect(provider())).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("failures", () => {
+  it.each([
+    ["anthropic", anthropic, "ANTHROPIC_API_KEY"],
+    ["openai", openai, "OPENAI_API_KEY"],
+  ] as const)(
+    "%s rejects without an API key, but is created",
+    async (_, factory, variable) => {
+      vi.stubEnv(variable, "");
+
+      const provider = factory({ fetch: fetchMock });
+
+      await expect(collect(provider)).rejects.toThrow(`${variable} is not set`);
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["anthropic", fakeAnthropic],
+    ["openai", fakeOpenAI],
+  ] as const)("%s rejects without maxTokens", async (name, provider) => {
+    await expect(
+      collect(provider(), { ...completion, maxTokens: undefined }),
+    ).rejects.toThrow(`${name} needs maxTokens`);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("claude-cli doesn't need maxTokens", async () => {
+    await collect(fakeCli(), { ...completion, maxTokens: undefined });
+
+    expect(warn).toHaveBeenCalledWith("claude-cli ignores stopSequences");
+  });
+
+  it.each([
+    ["anthropic", fakeAnthropic],
+    ["openai", fakeOpenAI],
+    ["claude-cli", () => fakeCli()],
+  ] as const)("%s rejects a model not in its list", async (name, provider) => {
+    await expect(
+      collect(provider(), { ...completion, model: "gpt-2" }),
+    ).rejects.toThrow(`${name} has no model "gpt-2"`);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("claude-cli rejects with the error it reports", async () => {
+    const provider = fakeCli(
+      [{ type: "result", is_error: true, result: "Not logged in" }],
+      1,
+    );
+
+    await expect(collect(provider)).rejects.toThrow(
+      "claude-cli failed: Not logged in",
+    );
+  });
+
+  it("claude-cli rejects with stderr when it exits with an error", async () => {
+    const provider = fakeCli([], 2, "boom");
+
+    await expect(collect(provider)).rejects.toThrow("claude-cli failed: boom");
+  });
+
+  it("claude-cli rejects when the command doesn't exist", async () => {
+    const provider = claudeCli({ command: join(dir, "missing") });
+
+    await expect(collect(provider)).rejects.toThrow();
+  });
+
+  it("openai rejects when the response fails", async () => {
+    fetchMock.mockResolvedValue(
+      eventStream([
+        {
+          type: "response.failed",
+          sequence_number: 0,
+          response: {
+            status: "failed",
+            error: { code: "server_error", message: "overloaded" },
+          },
+        } satisfies DeepPartial<OpenAI.Responses.ResponseStreamEvent>,
+      ]),
+    );
+
+    await expect(collect(fakeOpenAI())).rejects.toThrow(
+      "openai failed: overloaded",
+    );
+  });
+});

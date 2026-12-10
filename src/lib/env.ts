@@ -6,6 +6,9 @@ export function getEnv() {
     DATABASE_URL: process.env.DATABASE_URL,
     // Server-only: the PostHog project key. Unset turns analytics off.
     POSTHOG_KEY: process.env.POSTHOG_KEY,
+    // Server-only: LLM provider keys. Unset fails only the provider that streams.
+    ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
     // PostHog MCP server only.
     POSTHOG_HOST: process.env.POSTHOG_HOST,
     POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,
