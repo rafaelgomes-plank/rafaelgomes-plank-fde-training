@@ -15,3 +15,14 @@ export async function addFillerRequests(count: number) {
     [count],
   );
 }
+
+export async function clearNotes() {
+  await query("DELETE FROM notes");
+}
+
+export async function addFillerNotes(count: number) {
+  await query(
+    "INSERT INTO notes (content) SELECT 'Filler note' FROM generate_series(1, $1::int)",
+    [count],
+  );
+}

@@ -63,3 +63,47 @@ Whenever another commit is pushed to the PR, update the block.
 If the built flow differs from the approved diagram, also add a `## Data flow (as built)` section above the time block, with the updated diagram and its 2–3 sentence summary.
 
 End with the PR link, what changed and which findings remain.
+
+mermaid
+sequenceDiagram
+participant Loop as Tool loop (next issue)
+participant Tools as tools.ts
+participant Env as env.ts
+participant Calc as calculator.ts
+participant Web as web.ts
+participant Site as Web server
+participant Brave as Brave Search API
+participant Notes as notes.ts
+participant DB as db.ts
+participant PG as Postgres (local) / Neon (Vercel)
+
+Loop->>Tools: getTools()
+Tools->>Env: getEnv().BRAVE_SEARCH_KEY
+Env-->>Tools: key | undefined
+Tools-->>Loop: Tool[] (name, description, input, inputSchema, run)
+Loop->>Tools: tool.input.parse(args), then tool.run(input)
+alt calculator
+Tools->>Calc: calculate(expression)
+Calc-->>Tools: number | refusal
+else read_url
+Tools->>Web: readPage(url)
+loop each hop (max redirects)
+Web->>Web: checkUrl(url) — scheme, localhost, .internal, blocked IP ranges
+Web->>Site: fetch(url, { redirect: "manual" })
+Site-->>Web: 3xx Location | body (read ≤ 512 KB)
+end
+Web-->>Tools: extracted text (≤ 8,000 chars) | refusal
+else web_search
+Tools->>Web: searchWeb(query, count, key)
+Web->>Brave: GET /res/v1/web/search?q&count, X-Subscription-Token
+Brave-->>Web: web.results[]
+Web-->>Tools: { title, url, description }[]
+else save_note
+Tools->>Notes: saveNote(content)
+Notes->>DB: query("INSERT INTO notes ... RETURNING id", [content])
+DB->>PG: insert
+PG-->>DB: row
+DB-->>Notes: [{ id }]
+Notes-->>Tools: id
+end
+Tools-->>Loop: ToolResult { ok: true, output } | { ok: false, error }

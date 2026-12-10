@@ -16,3 +16,14 @@ To be revisited later.
 
 - **Send unknown `/` lines as messages.** `handle()` in `cli/chat.ts` treats every line that starts with `/` as a command, so a pasted path like `/etc/hosts` gets "Unknown command" instead of reaching WorkBot. Send lines that aren't known commands as messages, or let `//` send a literal `/`.
 - **Move the max-tokens default into `Session`.** `applyMaxTokens()` in `cli/chat.ts` sets `session.settings.maxTokens` from outside after every switch, because `claude-cli` has no token cap. Let `Session.use` apply the default so a caller can't switch providers and forget it.
+
+## Tool registry (from the review of WB-27, PR #33)
+
+- **Make the row caps atomic on Postgres.** `createRequest` in `src/lib/requests.ts` and `saveNote` in `src/lib/notes.ts` check `count(*) < cap` inside the insert, but under READ COMMITTED two concurrent inserts at 999 rows both pass, so the table can reach 1,001 on Neon. Take `pg_advisory_xact_lock` in one transaction before the count, or document the caps as best-effort.
+- **Give notes an owner and a per-user cap.** `saveNote` and `listNotes` in `src/lib/notes.ts` store and return every note with no owner, and one global cap of 1,000 lets one user fill the store for everyone. Add an owner column, filter on it, and cap per user, together with the sign-in issue (WB-21).
+- **Refuse local-network host names.** `isBlockedHost` in `src/lib/web.ts` lets single-label names (`metadata`, `db`) and `.local`, `.lan`, `.home.arpa` and `.localdomain` through. Refuse hostnames without a dot and those suffixes.
+- **Round calculator results.** `calculate` in `src/lib/calculator.ts` returns raw floats, so `0.1 + 0.2` gives `0.30000000000000004`. Return `Number(result.toPrecision(12))`.
+- **Keep only web search results with http and https URLs.** `searchWeb` in `src/lib/web.ts` passes Brave's `url` through unchecked. `checkUrl` already blocks other schemes in `read_url`, but drop them before they reach the model.
+- **Limit concurrent page reads.** `readPage` in `src/lib/web.ts` holds up to 512 KB per call, and nothing bounds how many run at once. Add a concurrency or rate limit on `read_url`.
+- **Bound the unpaginated lists.** `listRequestsWithTotal` in `src/lib/requests.ts` and `listNotes` in `src/lib/notes.ts` have no `LIMIT`, and each insert runs `count(*)`. The 1,000-row caps bound them today. Paginate (WB-22), and replace `count(*)` with a counter if the caps grow a lot.
+- **Make tool schemas strict-mode ready.** `tool()` in `src/lib/tools.ts` builds `inputSchema` without `additionalProperties: false`, which Anthropic's strict mode requires (a live call returned 400). OpenAI's strict mode also needs every property in `required`, so `web_search`'s optional `count` would have to become required and nullable. Decide in the tool loop issue whether to use strict mode.

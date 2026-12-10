@@ -17,4 +17,9 @@ export const SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS requests_newest_idx
     ON requests (created_at DESC, seq DESC)`,
   `ALTER TABLE requests ALTER COLUMN id SET DEFAULT gen_random_uuid()`,
+  `CREATE TABLE IF NOT EXISTS notes (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    content text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
 ] as const;

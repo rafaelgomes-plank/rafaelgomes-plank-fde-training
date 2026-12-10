@@ -370,7 +370,7 @@ describe("countRequestsByStatus", () => {
   });
 });
 
-describe("in-memory database cap", () => {
+describe("stored request cap", () => {
   it("refuses new requests once the database is full", async () => {
     await addFillerRequests(MAX_STORED_REQUESTS);
 
