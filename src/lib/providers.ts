@@ -29,7 +29,12 @@ export type Completion = {
   topP?: number;
 };
 
-export type Usage = { input_tokens: number; output_tokens: number };
+export type Usage = {
+  input_tokens: number;
+  output_tokens: number;
+  // What the turn would cost at API prices, when the provider reports it.
+  cost_usd?: number;
+};
 
 export type Provider = {
   name: string;
@@ -45,7 +50,7 @@ type Field = keyof Omit<Completion, "model" | "messages">;
 
 const MAX_RETRIES = 3;
 
-// Resolves the model and warns about the fields this provider can't apply.
+// Resolves the model and warns about unlisted models and the fields this provider can't apply.
 function prepare(
   name: string,
   models: Model[],
@@ -54,7 +59,7 @@ function prepare(
 ): string {
   const model = completion.model ?? models[0].id;
   if (!models.some((m) => m.id === model)) {
-    throw new Error(`${name} has no model "${model}"`);
+    console.warn(`${name} doesn't list "${model}", so it is unpriced`);
   }
   const set = ignored.filter((field) => completion[field] !== undefined);
   if (set.length > 0) {
@@ -327,13 +332,15 @@ function readCliLine(
   }
   if (event?.type !== "result") return;
   if (event.is_error) return { error: String(event.result) };
-  return {
-    usage: {
-      input_tokens: 0,
-      output_tokens: 0,
-      ...anthropicUsage(event.usage),
-    },
+  const usage: Usage = {
+    input_tokens: 0,
+    output_tokens: 0,
+    ...anthropicUsage(event.usage),
   };
+  if (typeof event.total_cost_usd === "number") {
+    usage.cost_usd = event.total_cost_usd;
+  }
+  return { usage };
 }
 
 type CliTextDelta = {
