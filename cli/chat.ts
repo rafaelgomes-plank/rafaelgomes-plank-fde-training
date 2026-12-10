@@ -218,13 +218,13 @@ async function runResearch(question: string) {
   }
   try {
     const { provider } = session;
-    const answer = await research(question, provider, {
+    const { history } = await research(question, provider, {
       step: (message) => console.log(styleText("dim", `↳ ${message}`)),
       text: (delta) => stdout.write(delta),
       spend: (model, usage) => session.record(model, usage, provider),
     });
     stdout.write("\n");
-    session.remember(question, answer);
+    session.remember(question, history);
   } catch (error) {
     stdout.write("\n");
     console.error(`Error: ${(error as Error).message}`);

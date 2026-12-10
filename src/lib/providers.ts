@@ -48,6 +48,8 @@ export type Usage = {
   output_tokens: number;
   // What the turn would cost at API prices, when the provider reports it.
   cost_usd?: number;
+  // The reply stopped at maxTokens.
+  truncated?: boolean;
 };
 
 export type Provider = {
@@ -198,6 +200,7 @@ export function anthropic(options?: AnthropicOptions): Provider {
         stream.on("text", (delta) => text.text(delta));
         const message = await stream.finalMessage();
         addUsage(usage, anthropicUsage(message.usage));
+        if (message.stop_reason === "max_tokens") usage.truncated = true;
         // Any other stop, max_tokens inside a tool_use included, ends the turn.
         if (message.stop_reason !== "tool_use") return usage;
         const uses = message.content.filter((b) => b.type === "tool_use");
@@ -350,6 +353,9 @@ export function openai(options?: OpenAIOptions): Provider {
           input_tokens: response.usage?.input_tokens,
           output_tokens: response.usage?.output_tokens,
         });
+        if (response.incomplete_details?.reason === "max_output_tokens") {
+          usage.truncated = true;
+        }
         // An incomplete response may hold a cut-off call, so it ends the turn.
         const calls =
           response.status === "completed"

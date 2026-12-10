@@ -12,7 +12,7 @@ describe("live research", () => {
       const haiku = provider.models.find((m) => m.id === "claude-haiku-5-5")!;
       const steps: string[] = [];
 
-      const answer = await research(
+      const { answer } = await research(
         "How many days does a customer have to ask for a refund?",
         { ...provider, models: [haiku, haiku] },
         { step: (s) => steps.push(s), text: () => {}, spend: () => {} },

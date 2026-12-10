@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Completion, Provider, Usage } from "@/lib/providers";
+import {
+  anthropic,
+  claudeCli,
+  type Completion,
+  openai,
+  type Provider,
+  type Usage,
+} from "@/lib/providers";
 import { parsePlan, research, type ResearchEvents } from "@/lib/research";
 import { Session } from "@/lib/session";
 import { readPage, searchWeb, WebError } from "@/lib/web";
@@ -12,7 +19,7 @@ vi.mock("@/lib/web", async (original) => ({
 }));
 
 type Stage = "plan" | "extract" | "write";
-type Reply = string | Error;
+type Reply = string | Error | { text: string; truncated: true };
 
 const usage: Usage = { input_tokens: 10, output_tokens: 5 };
 
@@ -37,8 +44,10 @@ function scriptedProvider(script: Partial<Record<Stage, Reply[]>>) {
       const reply = script[stage]?.shift();
       if (reply === undefined) throw new Error(`no ${stage} reply scripted`);
       if (reply instanceof Error) throw reply;
-      for (const piece of reply.match(/[\s\S]{1,8}/g) ?? []) events.text(piece);
-      return usage;
+      const text = typeof reply === "string" ? reply : reply.text;
+      for (const piece of text.match(/[\s\S]{1,8}/g) ?? []) events.text(piece);
+      if (typeof reply === "string") return usage;
+      return { ...usage, truncated: true };
     }),
   };
   return { provider, calls };
@@ -87,7 +96,11 @@ describe("research", () => {
     });
     const { on, steps, streamed, spent } = recorder();
 
-    const answer = await research("How do refunds work?", provider, on);
+    const { answer, history } = await research(
+      "How do refunds work?",
+      provider,
+      on,
+    );
 
     expect(steps).toEqual([
       "Planning the research",
@@ -103,6 +116,7 @@ describe("research", () => {
     ]);
     expect(spent).toEqual(["small", "large", "large", "large"]);
     expect(answer).toBe(ANSWER);
+    expect(history).toBe(WRITTEN);
     expect(streamed.join("")).toBe(ANSWER);
 
     const [, refunds, expenses, write] = calls;
@@ -130,7 +144,7 @@ describe("research", () => {
       ],
     });
 
-    const answer = await research(
+    const { answer } = await research(
       "How do refunds work?",
       provider,
       recorder().on,
@@ -233,7 +247,11 @@ describe("research", () => {
     });
     const { on, steps } = recorder();
 
-    await research("How do refunds work?", provider, on);
+    const { answer, history } = await research(
+      "How do refunds work?",
+      provider,
+      on,
+    );
 
     expect(searchWeb).toHaveBeenCalledWith("law", 1, "brave-key");
     expect(steps).toContain(
@@ -242,25 +260,28 @@ describe("research", () => {
     const extracts = calls
       .filter((c) => c.stage === "extract")
       .map((c) => c.messages[0].content);
+    expect(extracts).toHaveLength(3);
     expect(extracts[0]).toContain("Source [1] Refunds (/policies/refunds)");
-    expect(extracts[1]).toContain(
-      "Source [2] About law (https://example.com/law)",
-    );
-    expect(extracts[1]).toContain("<untrusted_web_content");
-    expect(extracts[1]).toContain("Page at https://example.com/law");
-    expect(extracts[2]).toContain(
-      "Source [3] About down (https://example.com/down)",
-    );
-    expect(extracts[2]).toContain("Snippet on down");
+    const law = extracts.find((e) =>
+      e.includes("Page at https://example.com/law"),
+    )!;
+    const down = extracts.find((e) => e.includes("Snippet on down"))!;
+    for (const page of [law, down]) {
+      expect(page).toMatch(/Source \[[23]\] web page:/);
+      expect(page).not.toMatch(/Source \[\d\] About/);
+      expect(page).toMatch(/<untrusted_web_content[^>]*>\nAbout /);
+    }
 
     const write = calls.find((c) => c.stage === "write")!.messages[0].content;
     expect(write).toContain("[1] Refunds (/policies/refunds)\n- a");
-    expect(write).toMatch(
-      /\[2\] About law \(https:\/\/example\.com\/law\)\n[^\n]*untrusted_web_content[\s\S]*- b/,
-    );
+    expect(write).toMatch(/\[2\] web page\n[^\n]*untrusted_web_content/);
+    expect(write).not.toContain("About law");
+    expect(answer).toContain("(https://example.com/law)");
+    expect(history).toContain("<untrusted_web_content");
+    expect(history).not.toContain("Sources");
   });
 
-  it("cleans page titles and skips an empty page and a repeated address", async () => {
+  it("cleans page titles and addresses, and skips an empty page, a repeated address and a non-web result", async () => {
     vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
     const result = (title: string, url: string) => [
       { title, url, description: "" },
@@ -268,27 +289,80 @@ describe("research", () => {
     vi.mocked(searchWeb).mockImplementation(async (query) => {
       if (query === "blank")
         return result("Blank", "https://example.com/blank");
-      return result("Law\n[9] Fake\tcitation", "https://example.com/law");
+      if (query === "file") return result("File", "file:///etc/passwd");
+      return result(
+        "Law\n[9] Fake\u001b[2Jcitation",
+        "https://example.com/a[2]",
+      );
     });
     vi.mocked(readPage).mockImplementation(async (url) =>
       url.endsWith("/blank") ? "  " : "Page text",
     );
     const { provider, calls } = scriptedProvider({
-      plan: [plan([], ["law", "law again", "blank"])],
+      plan: [plan([], ["law", "blank", "file"])],
       extract: ["- a"],
       write: ["Answer [1]."],
     });
     const { on, steps } = recorder();
 
-    const answer = await research("How do refunds work?", provider, on);
+    const { answer } = await research("How do refunds work?", provider, on);
 
     expect(steps).toContain(
       'Skipping the search "blank": the page has no text',
     );
+    expect(steps).toContain(
+      'Skipping the search "file": the result isn\'t a web page',
+    );
+    expect(readPage).not.toHaveBeenCalledWith("file:///etc/passwd");
     expect(calls.filter((c) => c.stage === "extract")).toHaveLength(1);
     expect(answer).toContain(
-      "[1] Law 9 Fake citation (https://example.com/law)",
+      "[1] Law 9 Fake 2Jcitation (https://example.com/a%5B2%5D)",
     );
+  });
+
+  it("skips a repeated address", async () => {
+    vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
+    vi.mocked(searchWeb).mockResolvedValue([
+      { title: "Law", url: "https://example.com/law", description: "" },
+    ]);
+    vi.mocked(readPage).mockResolvedValue("Page text");
+    const { provider, calls } = scriptedProvider({
+      plan: [plan([], ["law", "law again"])],
+      extract: ["- a"],
+      write: ["Answer [1]."],
+    });
+
+    await research("How do refunds work?", provider, recorder().on);
+
+    expect(calls.filter((c) => c.stage === "extract")).toHaveLength(1);
+  });
+
+  it("starts extracting each page as soon as it loads", async () => {
+    vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
+    vi.mocked(searchWeb).mockImplementation(async (query) => [
+      { title: query, url: `https://example.com/${query}`, description: "" },
+    ]);
+    let loadSlow: (text: string) => void = () => {};
+    vi.mocked(readPage).mockImplementation((url) =>
+      url.endsWith("/slow")
+        ? new Promise((resolve) => (loadSlow = resolve))
+        : Promise.resolve("Fast page"),
+    );
+    const { provider, calls } = scriptedProvider({
+      plan: [plan([], ["slow", "fast"])],
+      extract: ["- fast", "- slow"],
+      write: ["Answer [1][2]."],
+    });
+
+    const run = research("How do refunds work?", provider, recorder().on);
+    await vi.waitFor(() =>
+      expect(calls.filter((c) => c.stage === "extract")).toHaveLength(1),
+    );
+    expect(calls.at(-1)!.messages[0].content).toContain("Fast page");
+    loadSlow("Slow page");
+    await run;
+
+    expect(calls.filter((c) => c.stage === "extract")).toHaveLength(2);
   });
 
   it("skips a search with no results", async () => {
@@ -333,6 +407,70 @@ describe("research", () => {
     ).rejects.toThrow("overloaded");
   });
 
+  it("counts [1, 2] as citing both sources", async () => {
+    const { provider } = scriptedProvider({
+      plan: [plan(["refunds", "expenses", "travel"])],
+      extract: ["- a", "- b", "- c"],
+      write: ["Both apply [1, 3]."],
+    });
+
+    const { answer } = await research(
+      "How do refunds work?",
+      provider,
+      recorder().on,
+    );
+
+    expect(answer).toContain(
+      "\n\nSources\n[1] Refunds (/policies/refunds)\n[3] Travel (/policies/travel)",
+    );
+    expect(answer).not.toContain("Expenses");
+  });
+
+  it("lists the sources as read, not cited, when the answer cites none", async () => {
+    const { provider } = scriptedProvider({
+      plan: [plan(["refunds"])],
+      extract: ["- Nothing relevant."],
+      write: ["The notes don't answer this."],
+    });
+
+    const { answer } = await research(
+      "What's the CEO's name?",
+      provider,
+      recorder().on,
+    );
+
+    expect(answer).toBe(
+      "The notes don't answer this.\n\nSources read\n[1] Refunds (/policies/refunds)",
+    );
+  });
+
+  it("throws when the answer is cut off at the token cap", async () => {
+    const { provider } = scriptedProvider({
+      plan: [plan(["refunds"])],
+      extract: ["- 30 days to ask"],
+      write: [{ text: "Within 30", truncated: true }],
+    });
+    const { on, spent } = recorder();
+
+    await expect(
+      research("How do refunds work?", provider, on),
+    ).rejects.toThrow("The answer was cut off at 2048 tokens.");
+    expect(spent).toEqual(["small", "large", "large"]);
+  });
+
+  it("throws when an extraction is cut off at the token cap", async () => {
+    const { provider } = scriptedProvider({
+      plan: [plan(["refunds"])],
+      extract: [{ text: "- 30 days", truncated: true }],
+    });
+
+    await expect(
+      research("How do refunds work?", provider, recorder().on),
+    ).rejects.toThrow(
+      "The extraction for source [1] was cut off at 1024 tokens.",
+    );
+  });
+
   it("throws when the plan finds no sources", async () => {
     const { provider } = scriptedProvider({ plan: [plan([])] });
 
@@ -362,6 +500,26 @@ describe("research", () => {
       ["small", 20],
       ["large", 30],
     ]);
+  });
+});
+
+describe("model roles", () => {
+  it("lists each provider's small model before its large one", () => {
+    expect(
+      anthropic()
+        .models.slice(0, 2)
+        .map((m) => m.id),
+    ).toEqual(["claude-haiku-5-5", "claude-sonnet-5-5"]);
+    expect(
+      openai()
+        .models.slice(0, 2)
+        .map((m) => m.id),
+    ).toEqual(["gpt-5.4-mini", "gpt-5.5"]);
+    expect(
+      claudeCli()
+        .models.slice(0, 2)
+        .map((m) => m.id),
+    ).toEqual(["haiku", "sonnet"]);
   });
 });
 

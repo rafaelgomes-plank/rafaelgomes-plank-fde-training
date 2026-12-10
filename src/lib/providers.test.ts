@@ -454,7 +454,7 @@ describe("review fixes", () => {
     });
   });
 
-  it("openai warns when the response stops early", async () => {
+  it("openai warns and marks the usage truncated when it hits the token cap", async () => {
     fetchMock.mockResolvedValue(
       eventStream([
         {
@@ -477,6 +477,7 @@ describe("review fixes", () => {
     expect((await collect(fakeOpenAI())).usage).toEqual({
       input_tokens: 4,
       output_tokens: 1000,
+      truncated: true,
     });
     expect(warn).toHaveBeenCalledWith(
       "openai stopped early: max_output_tokens",
@@ -608,7 +609,7 @@ describe("tools", () => {
     ]);
   });
 
-  it("anthropic runs nothing when max_tokens cuts a tool_use block", async () => {
+  it("anthropic runs nothing and marks the usage truncated when max_tokens cuts a tool_use block", async () => {
     const run = vi.fn();
     fetchMock.mockResolvedValueOnce(
       anthropicReply("max_tokens", {
@@ -618,13 +619,14 @@ describe("tools", () => {
       }),
     );
 
-    await collect(fakeAnthropic(), {
+    const { usage } = await collect(fakeAnthropic(), {
       ...completion,
       tools: [{ ...calculatorTool, run }],
     });
 
     expect(run).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(usage.truncated).toBe(true);
   });
 
   it("anthropic stops after 8 rounds without running the last calls", async () => {
