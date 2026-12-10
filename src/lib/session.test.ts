@@ -305,6 +305,31 @@ describe("record", () => {
   });
 });
 
+describe("record with a provider", () => {
+  it("prices the call on the provider it ran on, not the current one", () => {
+    const first = fakeProvider(
+      "first",
+      [],
+      [{ id: "small", price: { input: 1, output: 0 } }],
+    );
+    const second = fakeProvider("second", [], [{ id: "other" }]);
+    const session = new Session(first.provider, "small", "");
+
+    session.use(second.provider);
+    session.record("small", usage(1_000_000, 0), first.provider);
+
+    expect(session.cost().models).toEqual([
+      {
+        provider: "first",
+        model: "small",
+        input_tokens: 1_000_000,
+        output_tokens: 0,
+        usd: 1,
+      },
+    ]);
+  });
+});
+
 describe("remember", () => {
   it("adds the exchange to the history the next turn sends", async () => {
     const { provider, calls } = fakeProvider("api", [

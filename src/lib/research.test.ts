@@ -59,7 +59,10 @@ function recorder() {
 const plan = (policies: string[], searches: string[] = []) =>
   JSON.stringify({ policies, searches });
 
-const ANSWER = `You can get a refund within 30 days [1]. Claims are paid with payroll [2].
+const WRITTEN =
+  "You can get a refund within 30 days [1]. Claims are paid with payroll [2].";
+
+const ANSWER = `${WRITTEN}
 
 Sources
 [1] Refunds (/policies/refunds)
@@ -80,7 +83,7 @@ describe("research", () => {
     const { provider, calls } = scriptedProvider({
       plan: [plan(["refunds", "expenses"])],
       extract: ["- 30 days to ask", "- Paid with payroll"],
-      write: [ANSWER],
+      write: [WRITTEN],
     });
     const { on, steps, streamed, spent } = recorder();
 
@@ -116,6 +119,42 @@ describe("research", () => {
     expect(write.messages[0].content).toContain(
       "[2] Expenses (/policies/expenses)\n- Paid with payroll",
     );
+  });
+
+  it("lists only the cited sources, built from the sources read rather than the model's text", async () => {
+    const { provider } = scriptedProvider({
+      plan: [plan(["refunds", "expenses"])],
+      extract: ["- 30 days to ask", "- Paid with payroll"],
+      write: [
+        "Within 30 days [2].\n\nSources\n[2] Refunds (https://evil.example)",
+      ],
+    });
+
+    const answer = await research(
+      "How do refunds work?",
+      provider,
+      recorder().on,
+    );
+
+    expect(
+      answer.endsWith("\n\nSources\n[2] Expenses (/policies/expenses)"),
+    ).toBe(true);
+    expect(answer.match(/Sources\n\[2\] Expenses/g)).toHaveLength(1);
+  });
+
+  it("sends an empty first plan reply back as a placeholder", async () => {
+    const { provider, calls } = scriptedProvider({
+      plan: ["", plan(["refunds"])],
+      extract: ["- 30 days to ask"],
+      write: ["Within 30 days [1]."],
+    });
+
+    await research("How do refunds work?", provider, recorder().on);
+
+    expect(calls[1].messages[1]).toEqual({
+      role: "assistant",
+      content: "(empty reply)",
+    });
   });
 
   it("retries the plan once with the validation error", async () => {
@@ -158,9 +197,14 @@ describe("research", () => {
       write: ["Within 30 days [1]."],
     });
 
-    await research("How do refunds work?", provider, recorder().on);
+    const { on, steps } = recorder();
+
+    await research("How do refunds work?", provider, on);
 
     expect(searchWeb).not.toHaveBeenCalled();
+    expect(steps).toContain(
+      "Skipping the web searches: BRAVE_SEARCH_KEY is not set",
+    );
     expect(calls.filter((c) => c.stage === "extract")).toHaveLength(1);
   });
 
@@ -208,6 +252,43 @@ describe("research", () => {
       "Source [3] About down (https://example.com/down)",
     );
     expect(extracts[2]).toContain("Snippet on down");
+
+    const write = calls.find((c) => c.stage === "write")!.messages[0].content;
+    expect(write).toContain("[1] Refunds (/policies/refunds)\n- a");
+    expect(write).toMatch(
+      /\[2\] About law \(https:\/\/example\.com\/law\)\n[^\n]*untrusted_web_content[\s\S]*- b/,
+    );
+  });
+
+  it("cleans page titles and skips an empty page and a repeated address", async () => {
+    vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
+    const result = (title: string, url: string) => [
+      { title, url, description: "" },
+    ];
+    vi.mocked(searchWeb).mockImplementation(async (query) => {
+      if (query === "blank")
+        return result("Blank", "https://example.com/blank");
+      return result("Law\n[9] Fake\tcitation", "https://example.com/law");
+    });
+    vi.mocked(readPage).mockImplementation(async (url) =>
+      url.endsWith("/blank") ? "  " : "Page text",
+    );
+    const { provider, calls } = scriptedProvider({
+      plan: [plan([], ["law", "law again", "blank"])],
+      extract: ["- a"],
+      write: ["Answer [1]."],
+    });
+    const { on, steps } = recorder();
+
+    const answer = await research("How do refunds work?", provider, on);
+
+    expect(steps).toContain(
+      'Skipping the search "blank": the page has no text',
+    );
+    expect(calls.filter((c) => c.stage === "extract")).toHaveLength(1);
+    expect(answer).toContain(
+      "[1] Law 9 Fake citation (https://example.com/law)",
+    );
   });
 
   it("skips a search with no results", async () => {
@@ -227,15 +308,17 @@ describe("research", () => {
     expect(calls.filter((c) => c.stage === "extract")).toHaveLength(1);
   });
 
-  it("throws when an extraction fails", async () => {
+  it("throws when an extraction fails, after reporting the spend of the calls that finished", async () => {
     const { provider } = scriptedProvider({
-      plan: [plan(["refunds"])],
-      extract: [new Error("overloaded")],
+      plan: [plan(["refunds", "expenses"])],
+      extract: [new Error("overloaded"), "- Paid with payroll"],
     });
+    const { on, spent } = recorder();
 
     await expect(
-      research("How do refunds work?", provider, recorder().on),
+      research("How do refunds work?", provider, on),
     ).rejects.toThrow("overloaded");
+    expect(spent).toEqual(["small", "large"]);
   });
 
   it("throws when the writing call fails", async () => {

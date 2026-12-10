@@ -90,9 +90,9 @@ export class Session {
     return reply;
   }
 
-  // Counts a call made outside send, such as a step of /research, on the current provider.
-  record(model: string, usage: Usage) {
-    this.addTurn(this.provider, model, usage);
+  // Counts a call made outside send, such as a step of /research; pass the provider the call ran on.
+  record(model: string, usage: Usage, provider = this.provider) {
+    this.addTurn(provider, model, usage);
   }
 
   private addTurn(provider: Provider, model: string, usage: Usage) {

@@ -217,10 +217,11 @@ async function runResearch(question: string) {
     return;
   }
   try {
-    const answer = await research(question, session.provider, {
+    const { provider } = session;
+    const answer = await research(question, provider, {
       step: (message) => console.log(styleText("dim", `↳ ${message}`)),
       text: (delta) => stdout.write(delta),
-      spend: (model, usage) => session.record(model, usage),
+      spend: (model, usage) => session.record(model, usage, provider),
     });
     stdout.write("\n");
     session.remember(question, answer);
