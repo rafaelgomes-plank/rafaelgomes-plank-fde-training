@@ -6,6 +6,9 @@ export function getEnv() {
     DATABASE_URL: process.env.DATABASE_URL,
     // Server-only: the PostHog project key. Unset turns analytics off.
     POSTHOG_KEY: process.env.POSTHOG_KEY,
+    // Server-only: LLM provider keys. Unset fails only the provider that streams.
+    ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
     // PostHog MCP server only.
     POSTHOG_HOST: process.env.POSTHOG_HOST,
     POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,
@@ -13,4 +16,32 @@ export function getEnv() {
     VERCEL_ENV: process.env.VERCEL_ENV,
     VERCEL_GIT_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA,
   };
+}
+
+// What the `claude` CLI needs to find its login and reach the network; server secrets stay out.
+const CLAUDE_CLI_ENV = [
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TMPDIR",
+  "LANG",
+  "LC_ALL",
+  "CLAUDE_CONFIG_DIR",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "HTTPS_PROXY",
+  "HTTP_PROXY",
+  "NO_PROXY",
+  "NODE_EXTRA_CA_CERTS",
+];
+
+export function getClaudeCliEnv(): NodeJS.ProcessEnv {
+  const env: Record<string, string> = Object.fromEntries(
+    CLAUDE_CLI_ENV.flatMap((name) => {
+      const value = process.env[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
+  );
+  return env as NodeJS.ProcessEnv;
 }
