@@ -1,0 +1,56 @@
+---
+name: pr-loop
+description: Runs the development loop for one Linear issue: read the issue and its designs, confirm the spec and architecture with the user, build and test, open the PR, review it, and fix the review points the user picks.
+argument-hint: "<issue-id, e.g. WB-21>"
+disable-model-invocation: true
+---
+
+Issue: `$ARGUMENTS`. Ask for it if missing.
+
+Invoking this skill is the go-ahead for every step. Stop for the user only at the two gates. Never merge: the user does.
+
+From the moment the branch is created, time each step: at its end, append `$(date +%s) <step>` to `.git/pr-loop-<ISSUE-ID>.log` (inside `.git/`, so never committed).
+
+## 1. Read
+
+The Linear issue with its comments and linked issues, any Figma links (through the Figma MCP tools), the code it touches, and any `CLAUDE.md` in those folders.
+
+## 2. Gate: spec and architecture
+
+In one AskUserQuestion round:
+
+- **Confirm** the details the issue locks in: behaviour, limits, defaults, names, env vars, file locations. Skip this if the user approved the issue earlier in this session.
+- **Ask** about anything it leaves unclear or undefined.
+- **Ask** about architecture decisions: module boundaries, data flow, interfaces, new dependencies.
+
+Implementation, tests, boilerplate and refactoring are yours. Record the decisions, including any spec change, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style. Then post the plan in five lines or fewer.
+
+## 3. Build
+
+1. Branch `feat/<ISSUE-ID>` from `origin/main`, and move the issue to In Progress.
+2. Implement, with tests for each acceptance criterion, the issue's Test section, and each failure path.
+3. Run `pnpm check` until it passes, and smoke-test anything runnable (a server, route or page).
+
+## 4. Ship
+
+1. Commit only this work as `type(<ISSUE-ID>): ...`, with no Co-Authored-By line. Ask which commit any user edits or unrelated files belong in.
+2. Push and open the PR with `gh pr create --fill`.
+3. Run the `pr-review` skill on the PR.
+
+## 5. Gate: review points
+
+Number the findings, then ask in one AskUserQuestion round (multiSelect) which to fix now, which to file as a Linear issue and which to drop. If further clarification is requested for some of the findings, provide them with clear, coherent wording, then ask again and repeat until all decisions have been made. Fix the chosen findings, run `pnpm check`, commit as `fix(<ISSUE-ID>): ...` and push. File the deferred ones.
+
+## 6. Report time
+
+Append this block to the PR description, below the body `--fill` wrote, using the durations in the log:
+
+```
+## Time from branch to last commit: <total>
+
+- <step>: <duration>
+```
+
+Whenever another commit is pushed to the PR, update the block.
+
+End with the PR link, what changed and which findings remain.
