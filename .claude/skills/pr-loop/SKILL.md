@@ -17,13 +17,15 @@ The Linear issue with its comments and linked issues, any Figma links (through t
 
 ## 2. Gate: spec and architecture
 
-In one AskUserQuestion round:
+First show the planned data flow as one Mermaid `sequenceDiagram`: a participant per module, process and external system; each arrow a function call labelled with its arguments; dashed arrows for return values. Below it, summarize the flow in 2–3 sentences of clear, cohesive, coherent prose. Add a `flowchart` only when the task is mostly branching logic.
+
+Then, in one AskUserQuestion round:
 
 - **Confirm** the details the issue locks in: behaviour, limits, defaults, names, env vars, file locations. Skip this if the user approved the issue earlier in this session.
 - **Ask** about anything it leaves unclear or undefined.
 - **Ask** about architecture decisions: module boundaries, data flow, interfaces, new dependencies.
 
-Implementation, tests, boilerplate and refactoring are yours. Record the decisions, including any spec change, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style. Then post the plan in five lines or fewer.
+Implementation, tests, boilerplate and refactoring are yours. Record the decisions, including any spec change, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: the approved diagram and its summary. Then post the plan in five lines or fewer.
 
 ## 3. Build
 
@@ -57,5 +59,7 @@ Append this block to the PR description, below the body `--fill` wrote, using th
 ```
 
 Whenever another commit is pushed to the PR, update the block.
+
+If the built flow differs from the approved diagram, also add a `## Data flow (as built)` section above the time block, with the updated diagram and its 2–3 sentence summary.
 
 End with the PR link, what changed and which findings remain.
