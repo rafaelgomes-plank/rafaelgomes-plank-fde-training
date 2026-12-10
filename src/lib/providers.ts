@@ -131,6 +131,24 @@ function resultText(result: ToolResult): string {
   return result.ok ? result.output : result.error;
 }
 
+// Each round's text starts a new paragraph, so rounds don't run together.
+function paragraphs(events: StreamEvents) {
+  let wrote = false;
+  let pending = false;
+  return {
+    text(delta: string) {
+      if (!delta) return;
+      if (pending) events.text("\n\n");
+      pending = false;
+      wrote = true;
+      events.text(delta);
+    },
+    nextRound() {
+      pending = wrote;
+    },
+  };
+}
+
 export type AnthropicOptions = ConstructorParameters<typeof Anthropic>[0];
 
 export function anthropic(options?: AnthropicOptions): Provider {
@@ -156,8 +174,11 @@ export function anthropic(options?: AnthropicOptions): Provider {
           requireKey("ANTHROPIC_API_KEY", getEnv().ANTHROPIC_API_KEY),
       });
       const tools = completion.tools ?? [];
+      const definitions =
+        tools.length > 0 ? tools.map(anthropicTool) : undefined;
       const messages: Anthropic.MessageParam[] = [...completion.messages];
       const usage: Usage = { input_tokens: 0, output_tokens: 0 };
+      const text = paragraphs(events);
 
       for (let round = 1; ; round++) {
         const stream = client.messages.stream({
@@ -169,34 +190,37 @@ export function anthropic(options?: AnthropicOptions): Provider {
           output_config: completion.effort
             ? { effort: completion.effort }
             : undefined,
-          tools: tools.length > 0 ? tools.map(anthropicTool) : undefined,
+          tools: definitions,
         });
-        stream.on("text", (delta) => events.text(delta));
+        stream.on("text", (delta) => text.text(delta));
         const message = await stream.finalMessage();
         addUsage(usage, anthropicUsage(message.usage));
         // Any other stop, max_tokens inside a tool_use included, ends the turn.
         if (message.stop_reason !== "tool_use") return usage;
+        const uses = message.content.filter((b) => b.type === "tool_use");
+        if (uses.length === 0) return usage;
         if (round === MAX_ROUNDS) {
           warnRoundLimit(name);
           return usage;
         }
 
-        const results: Anthropic.ToolResultBlockParam[] = [];
-        for (const block of message.content) {
-          if (block.type !== "tool_use") continue;
-          const result = await runTool(tools, block.name, block.input);
-          events.tool?.({ name: block.name, input: block.input, result });
-          results.push({
-            type: "tool_result",
-            tool_use_id: block.id,
-            content: resultText(result),
-            is_error: !result.ok,
-          });
-        }
+        const results = await Promise.all(
+          uses.map(async (block): Promise<Anthropic.ToolResultBlockParam> => {
+            const result = await runTool(tools, block.name, block.input);
+            events.tool?.({ name: block.name, input: block.input, result });
+            return {
+              type: "tool_result",
+              tool_use_id: block.id,
+              content: resultText(result),
+              is_error: !result.ok,
+            };
+          }),
+        );
         messages.push(
           { role: "assistant", content: message.content },
           { role: "user", content: results },
         );
+        text.nextRound();
       }
     },
   };
@@ -257,8 +281,10 @@ export function openai(options?: OpenAIOptions): Provider {
           requireKey("OPENAI_API_KEY", getEnv().OPENAI_API_KEY),
       }));
       const tools = completion.tools ?? [];
+      const definitions = tools.length > 0 ? tools.map(openaiTool) : undefined;
       const input: OpenAI.Responses.ResponseInput = [...completion.messages];
       const usage: Usage = { input_tokens: 0, output_tokens: 0 };
+      const text = paragraphs(events);
 
       for (let round = 1; ; round++) {
         const stream = await openaiClient.responses.create({
@@ -271,10 +297,10 @@ export function openai(options?: OpenAIOptions): Provider {
             : undefined,
           temperature: completion.temperature,
           top_p: completion.topP,
-          tools: tools.length > 0 ? tools.map(openaiTool) : undefined,
+          tools: definitions,
           stream: true,
         });
-        const response = await readOpenAIStream(stream, events);
+        const response = await readOpenAIStream(stream, text.text);
         addUsage(usage, {
           input_tokens: response.usage?.input_tokens,
           output_tokens: response.usage?.output_tokens,
@@ -292,16 +318,20 @@ export function openai(options?: OpenAIOptions): Provider {
 
         // Our requests only produce messages, reasoning and function calls, all valid input.
         input.push(...(response.output as OpenAI.Responses.ResponseInput));
-        for (const call of calls) {
-          const args = parseJson(call.arguments);
-          const result = await runTool(tools, call.name, args);
-          events.tool?.({ name: call.name, input: args, result });
-          input.push({
-            type: "function_call_output",
-            call_id: call.call_id,
-            output: resultText(result),
-          });
-        }
+        const outputs = await Promise.all(
+          calls.map(async (call) => {
+            const args = parseJson(call.arguments);
+            const result = await runTool(tools, call.name, args);
+            events.tool?.({ name: call.name, input: args, result });
+            return {
+              type: "function_call_output" as const,
+              call_id: call.call_id,
+              output: resultText(result),
+            };
+          }),
+        );
+        input.push(...outputs);
+        text.nextRound();
       }
     },
   };
@@ -349,10 +379,10 @@ export function strictSchema(
 
 async function readOpenAIStream(
   stream: AsyncIterable<OpenAI.Responses.ResponseStreamEvent>,
-  events: StreamEvents,
+  onText: (text: string) => void,
 ): Promise<OpenAI.Responses.Response> {
   for await (const event of stream) {
-    const response = readOpenAIEvent(event, events);
+    const response = readOpenAIEvent(event, onText);
     if (response) return response;
   }
   throw new Error("openai stream ended without a final event");
@@ -361,10 +391,10 @@ async function readOpenAIStream(
 // Returns the response once it ends.
 function readOpenAIEvent(
   event: OpenAI.Responses.ResponseStreamEvent,
-  events: StreamEvents,
+  onText: (text: string) => void,
 ): OpenAI.Responses.Response | undefined {
   if (event.type === "response.output_text.delta") {
-    events.text(event.delta);
+    onText(event.delta);
     return;
   }
   if (event.type === "response.failed") {

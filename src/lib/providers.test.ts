@@ -614,7 +614,7 @@ describe("tools", () => {
       withCalculator,
     );
 
-    expect(texts).toEqual(["Let me check.", "It's 42."]);
+    expect(texts).toEqual(["Let me check.", "\n\n", "It's 42."]);
     expect(calls).toEqual([fortyTwo]);
     expect(usage).toEqual({ input_tokens: 20, output_tokens: 10 });
     expect(sentBody(0).tools).toEqual([
@@ -709,6 +709,47 @@ describe("tools", () => {
 
     expect(run).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("anthropic starts a round's calls together", async () => {
+    let started = 0;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    // Sequential calls would wait on the gate forever.
+    const slow = tool({
+      name: "slow",
+      description: "Waits for the other call.",
+      input: z.object({}),
+      run: async () => {
+        started++;
+        if (started === 2) release();
+        await gate;
+        return { ok: true, output: "done" };
+      },
+    });
+    fetchMock
+      .mockResolvedValueOnce(
+        anthropicReply("tool_use", [
+          { id: "toolu_1", name: "slow", json: ["{}"] },
+          { id: "toolu_2", name: "slow", json: ["{}"] },
+        ]),
+      )
+      .mockResolvedValueOnce(anthropicReply("end_turn", [{ text: "Done." }]));
+
+    await collect(fakeAnthropic(), { ...completion, tools: [slow] });
+
+    expect(started).toBe(2);
+  });
+
+  it("anthropic ends the turn when a tool_use stop holds no tool_use block", async () => {
+    fetchMock.mockResolvedValueOnce(
+      anthropicReply("tool_use", [{ text: "Hmm." }]),
+    );
+
+    expect((await collect(fakeAnthropic(), withCalculator)).texts).toEqual([
+      "Hmm.",
+    ]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
