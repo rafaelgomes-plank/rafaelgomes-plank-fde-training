@@ -278,37 +278,6 @@ describe("requests", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("anthropic sends a model not in its list and warns that it is unpriced", async () => {
-    fetchMock.mockResolvedValue(eventStream(anthropicEvents));
-
-    await collect(fakeAnthropic(), { ...completion, model: "claude-next" });
-
-    expect(sentBody().model).toBe("claude-next");
-    expect(warn).toHaveBeenCalledWith(
-      'anthropic doesn\'t list "claude-next", so it is unpriced',
-    );
-  });
-
-  it("openai sends a model not in its list and warns that it is unpriced", async () => {
-    fetchMock.mockResolvedValue(eventStream(openaiEvents));
-
-    await collect(fakeOpenAI(), { ...completion, model: "gpt-next" });
-
-    expect(sentBody().model).toBe("gpt-next");
-    expect(warn).toHaveBeenCalledWith(
-      'openai doesn\'t list "gpt-next", so it is unpriced',
-    );
-  });
-
-  it("claude-cli sends a model not in its list and warns that it is unpriced", async () => {
-    await collect(fakeCli(), { ...completion, model: "claude-next" });
-
-    expect(cliCall().args).toContain("claude-next");
-    expect(warn).toHaveBeenCalledWith(
-      'claude-cli doesn\'t list "claude-next", so it is unpriced',
-    );
-  });
-
   it("uses the model the completion names", async () => {
     fetchMock.mockResolvedValue(eventStream(anthropicEvents));
 
@@ -370,6 +339,17 @@ describe("failures", () => {
     await collect(fakeCli(), { ...completion, maxTokens: undefined });
 
     expect(warn).toHaveBeenCalledWith("claude-cli ignores stopSequences");
+  });
+
+  it.each([
+    ["anthropic", fakeAnthropic],
+    ["openai", fakeOpenAI],
+    ["claude-cli", () => fakeCli()],
+  ] as const)("%s rejects a model not in its list", async (name, provider) => {
+    await expect(
+      collect(provider(), { ...completion, model: "gpt-2" }),
+    ).rejects.toThrow(`${name} has no model "gpt-2"`);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("claude-cli rejects with the error it reports", async () => {

@@ -67,10 +67,17 @@ function readNumber(
   return fail(`--${flag} must be ${rule}`);
 }
 
+function modelIds(provider: Provider): string {
+  return provider.models.map((m) => m.id).join(", ");
+}
+
 const flags = readFlags();
 const provider =
   findProvider(flags.provider) ??
   fail(`--provider must be one of ${PROVIDERS.map((p) => p.name).join(", ")}`);
+if (flags.model && !provider.models.some((m) => m.id === flags.model)) {
+  fail(`--model must be one of ${modelIds(provider)} for ${provider.name}`);
+}
 const maxTokens = readNumber(
   "max-tokens",
   flags["max-tokens"],
@@ -119,10 +126,13 @@ function switchModel(args: string[]): string {
   if (!next) {
     return `No provider "${args[0]}". Choose one of ${PROVIDERS.map((p) => p.name).join(", ")}.`;
   }
-  session.use(next, args[1]);
+  const model = args[1] ?? next.models[0].id;
+  if (!next.models.some((m) => m.id === model)) {
+    return `${next.name} has no model "${model}". Choose one of ${modelIds(next)}.`;
+  }
+  session.use(next, model);
   applyMaxTokens();
-  const listed = next.models.some((m) => m.id === session.model);
-  return `Now using ${next.name}/${session.model}${listed ? "" : " (not on the list, so unpriced)"}.`;
+  return `Now using ${next.name}/${model}.`;
 }
 
 function dollars(usd: number): string {
@@ -206,7 +216,16 @@ function prompt() {
 // Each reply finishes before the next line is read, so answers keep their order.
 async function main() {
   const rl = createInterface({ input: stdin, output: stdout });
-  rl.on("SIGINT", () => rl.close());
+  // The first Ctrl-C stops reading after the current reply; the second quits at once.
+  let stopping = false;
+  rl.on("SIGINT", () => {
+    if (stopping) process.exit(130);
+    stopping = true;
+    console.error(
+      "\nStopping after this reply. Press Ctrl-C again to quit now.",
+    );
+    rl.close();
+  });
   if (stdin.isTTY) {
     console.log(
       `WorkBot on ${session.provider.name}/${session.model}. Type /help for commands.`,

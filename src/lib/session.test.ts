@@ -167,6 +167,7 @@ describe("cost", () => {
       ],
       [
         { id: "small", price: { input: 1, output: 2 } },
+        { id: "unpriced" },
         { id: "big", price: { input: 3, output: 6 } },
       ],
     );
@@ -183,7 +184,7 @@ describe("cost", () => {
     const session = new Session(priced.provider, "small", "");
 
     await session.send("1", () => {});
-    session.use(priced.provider, "unlisted");
+    session.use(priced.provider, "unpriced");
     await session.send("2", () => {});
     session.use(priced.provider, "big");
     await session.send("3", () => {});
@@ -201,7 +202,7 @@ describe("cost", () => {
         },
         {
           provider: "api",
-          model: "unlisted",
+          model: "unpriced",
           input_tokens: 10,
           output_tokens: 20,
         },

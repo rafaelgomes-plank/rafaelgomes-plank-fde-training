@@ -50,7 +50,7 @@ type Field = keyof Omit<Completion, "model" | "messages">;
 
 const MAX_RETRIES = 3;
 
-// Resolves the model and warns about unlisted models and the fields this provider can't apply.
+// Resolves the model and warns about the fields this provider can't apply.
 function prepare(
   name: string,
   models: Model[],
@@ -59,7 +59,7 @@ function prepare(
 ): string {
   const model = completion.model ?? models[0].id;
   if (!models.some((m) => m.id === model)) {
-    console.warn(`${name} doesn't list "${model}", so it is unpriced`);
+    throw new Error(`${name} has no model "${model}"`);
   }
   const set = ignored.filter((field) => completion[field] !== undefined);
   if (set.length > 0) {
