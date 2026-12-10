@@ -1,9 +1,11 @@
 import { fileURLToPath } from "node:url";
 
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    // Live tests call the real APIs: `pnpm test:live` runs them.
+    exclude: [...configDefaults.exclude, "src/**/*.live.test.ts"],
     // One database in memory per test process: no Postgres server needed.
     env: { DATABASE_URL: "memory://" },
     alias: {
