@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 
-import { getEnv } from "@/lib/env";
+import { getClaudeCliEnv, getEnv } from "@/lib/env";
 
 // USD per million tokens, as published by the vendor.
 export type Price = { input: number; output: number };
@@ -131,22 +131,24 @@ export function anthropic(options?: AnthropicOptions): Provider {
 }
 
 type AnthropicUsage = {
-  input_tokens: number | null;
-  cache_creation_input_tokens: number | null;
-  cache_read_input_tokens: number | null;
-  output_tokens: number | null;
+  input_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
+  cache_read_input_tokens?: number | null;
+  output_tokens?: number | null;
 };
 
 // Cache reads and writes are input tokens too.
-function anthropicUsage(usage: AnthropicUsage): Partial<Usage> {
+function anthropicUsage(usage: AnthropicUsage | undefined): Partial<Usage> {
   const result: Partial<Usage> = {};
-  if (usage.input_tokens !== null) {
+  if (typeof usage?.input_tokens === "number") {
     result.input_tokens =
       usage.input_tokens +
       (usage.cache_creation_input_tokens ?? 0) +
       (usage.cache_read_input_tokens ?? 0);
   }
-  if (usage.output_tokens !== null) result.output_tokens = usage.output_tokens;
+  if (typeof usage?.output_tokens === "number") {
+    result.output_tokens = usage.output_tokens;
+  }
   return result;
 }
 
@@ -194,6 +196,10 @@ export function openai(options?: OpenAIOptions): Provider {
           event.type === "response.completed" ||
           event.type === "response.incomplete"
         ) {
+          if (event.type === "response.incomplete") {
+            const reason = event.response.incomplete_details?.reason;
+            console.warn(`openai stopped early: ${reason ?? "unknown reason"}`);
+          }
           const usage = event.response.usage;
           return {
             input_tokens: usage?.input_tokens ?? 0,
@@ -252,6 +258,7 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
       // No shell, and the prompt goes on stdin, so its text is never parsed as a command.
       const child = spawn(command, args, {
         cwd: tmpdir(),
+        env: getClaudeCliEnv(),
         stdio: ["pipe", "pipe", "pipe"],
       });
       const exited = new Promise<number | null>((resolve, reject) => {
@@ -269,8 +276,8 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
       let error: string | undefined;
       try {
         for await (const line of createInterface({ input: child.stdout })) {
-          if (!line.trim()) continue;
-          const event = JSON.parse(line);
+          const event = parseLine(line);
+          if (!event) continue;
           if (
             event.type === "stream_event" &&
             event.event?.type === "content_block_delta" &&
@@ -279,7 +286,13 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
             onText(event.event.delta.text);
           } else if (event.type === "result") {
             if (event.is_error) error = String(event.result);
-            else usage = anthropicUsage(event.usage) as Usage;
+            else {
+              usage = {
+                input_tokens: 0,
+                output_tokens: 0,
+                ...anthropicUsage(event.usage),
+              };
+            }
           }
         }
       } finally {
@@ -295,6 +308,15 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
       return usage;
     },
   };
+}
+
+// Lines that aren't JSON, such as a warning banner, carry no events.
+function parseLine(line: string) {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return undefined;
+  }
 }
 
 // The CLI takes one prompt, so earlier turns are written out as a transcript.

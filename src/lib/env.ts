@@ -17,3 +17,31 @@ export function getEnv() {
     VERCEL_GIT_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA,
   };
 }
+
+// What the `claude` CLI needs to find its login and reach the network; server secrets stay out.
+const CLAUDE_CLI_ENV = [
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TMPDIR",
+  "LANG",
+  "LC_ALL",
+  "CLAUDE_CONFIG_DIR",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "HTTPS_PROXY",
+  "HTTP_PROXY",
+  "NO_PROXY",
+  "NODE_EXTRA_CA_CERTS",
+];
+
+export function getClaudeCliEnv(): NodeJS.ProcessEnv {
+  const env: Record<string, string> = Object.fromEntries(
+    CLAUDE_CLI_ENV.flatMap((name) => {
+      const value = process.env[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
+  );
+  return env as NodeJS.ProcessEnv;
+}

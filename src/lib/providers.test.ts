@@ -114,19 +114,21 @@ function sentBody(call = 0) {
 const fakeAnthropic = () => anthropic({ apiKey: "test", fetch: fetchMock });
 const fakeOpenAI = () => openai({ apiKey: "test", fetch: fetchMock });
 
-// A stand-in for `claude` that records its arguments and stdin, then prints FAKE_CLAUDE_OUTPUT.
+// A stand-in for `claude` that records its arguments, stdin and environment, then replays fakeClaudeScript.
 const dir = mkdtempSync(join(tmpdir(), "fake-claude-"));
 const fakeClaude = join(dir, "claude");
 const fakeClaudeLog = join(dir, "log.json");
+const fakeClaudeScript = join(dir, "script.json");
 writeFileSync(
   fakeClaude,
   `#!/usr/bin/env node
 const fs = require("node:fs");
 const stdin = fs.readFileSync(0, "utf8");
-fs.writeFileSync(${JSON.stringify(fakeClaudeLog)}, JSON.stringify({ args: process.argv.slice(2), stdin }));
-for (const line of JSON.parse(process.env.FAKE_CLAUDE_OUTPUT ?? "[]")) console.log(JSON.stringify(line));
-process.stderr.write(process.env.FAKE_CLAUDE_STDERR ?? "");
-process.exit(Number(process.env.FAKE_CLAUDE_EXIT ?? 0));
+fs.writeFileSync(${JSON.stringify(fakeClaudeLog)}, JSON.stringify({ args: process.argv.slice(2), stdin, env: Object.keys(process.env) }));
+const script = JSON.parse(fs.readFileSync(${JSON.stringify(fakeClaudeScript)}, "utf8"));
+for (const line of script.output) console.log(typeof line === "string" ? line : JSON.stringify(line));
+process.stderr.write(script.stderr);
+process.exit(script.exit);
 `,
 );
 chmodSync(fakeClaude, 0o755);
@@ -150,13 +152,11 @@ const cliOutput = [
 ];
 
 function fakeCli(output: unknown[] = cliOutput, exit = 0, stderr = "") {
-  vi.stubEnv("FAKE_CLAUDE_OUTPUT", JSON.stringify(output));
-  vi.stubEnv("FAKE_CLAUDE_EXIT", String(exit));
-  vi.stubEnv("FAKE_CLAUDE_STDERR", stderr);
+  writeFileSync(fakeClaudeScript, JSON.stringify({ output, exit, stderr }));
   return claudeCli({ command: fakeClaude });
 }
 
-function cliCall(): { args: string[]; stdin: string } {
+function cliCall(): { args: string[]; stdin: string; env: string[] } {
   return JSON.parse(readFileSync(fakeClaudeLog, "utf8"));
 }
 
@@ -390,6 +390,83 @@ describe("failures", () => {
 
     await expect(collect(fakeOpenAI())).rejects.toThrow(
       "openai failed: overloaded",
+    );
+  });
+});
+
+describe("review fixes", () => {
+  it("claude-cli doesn't pass server secrets to the CLI", async () => {
+    vi.stubEnv("DATABASE_URL", "postgres://secret");
+    vi.stubEnv("OPENAI_API_KEY", "sk-secret");
+    vi.stubEnv("HOME", "/home/test");
+
+    await collect(fakeCli());
+
+    const { env } = cliCall();
+    expect(env).toContain("HOME");
+    expect(env).not.toContain("DATABASE_URL");
+    expect(env).not.toContain("OPENAI_API_KEY");
+  });
+
+  it("claude-cli skips lines that aren't JSON", async () => {
+    const provider = fakeCli(["Warning: update available", ...cliOutput]);
+
+    expect((await collect(provider)).texts).toEqual(["Hel", "lo"]);
+  });
+
+  it("claude-cli counts missing usage as zero", async () => {
+    const provider = fakeCli([
+      {
+        type: "result",
+        is_error: false,
+        result: "Hi",
+        usage: { output_tokens: 3 },
+      },
+    ]);
+
+    expect((await collect(provider)).usage).toEqual({
+      input_tokens: 0,
+      output_tokens: 3,
+    });
+  });
+
+  it("claude-cli resolves with zero usage when the result has none", async () => {
+    const provider = fakeCli([
+      { type: "result", is_error: false, result: "Hi" },
+    ]);
+
+    expect((await collect(provider)).usage).toEqual({
+      input_tokens: 0,
+      output_tokens: 0,
+    });
+  });
+
+  it("openai warns when the response stops early", async () => {
+    fetchMock.mockResolvedValue(
+      eventStream([
+        {
+          type: "response.output_text.delta",
+          sequence_number: 0,
+          delta: "Hel",
+        },
+        {
+          type: "response.incomplete",
+          sequence_number: 1,
+          response: {
+            status: "incomplete",
+            incomplete_details: { reason: "max_output_tokens" },
+            usage: { input_tokens: 4, output_tokens: 1000 },
+          },
+        },
+      ] satisfies DeepPartial<OpenAI.Responses.ResponseStreamEvent>[]),
+    );
+
+    expect((await collect(fakeOpenAI())).usage).toEqual({
+      input_tokens: 4,
+      output_tokens: 1000,
+    });
+    expect(warn).toHaveBeenCalledWith(
+      "openai stopped early: max_output_tokens",
     );
   });
 });
