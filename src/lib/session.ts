@@ -1,9 +1,18 @@
-import type { Effort, Message, Price, Provider, Usage } from "@/lib/providers";
+import type {
+  Effort,
+  Message,
+  Price,
+  Provider,
+  StreamEvents,
+  Usage,
+} from "@/lib/providers";
+import type { Tool } from "@/lib/tools";
 
 export type Settings = {
   effort?: Effort;
   temperature?: number;
   maxTokens?: number;
+  tools?: Tool[];
 };
 
 export type Turn = {
@@ -50,7 +59,7 @@ export class Session {
   }
 
   // Keeps the exchange only when the reply completes.
-  async send(text: string, onText: (text: string) => void): Promise<string> {
+  async send(text: string, events: StreamEvents): Promise<string> {
     const { provider, model } = this;
     const user: Message = { role: "user", content: text };
     let reply = "";
@@ -61,9 +70,12 @@ export class Session {
         system: this.system,
         messages: [...this.messages, user],
       },
-      (delta) => {
-        reply += delta;
-        onText(delta);
+      {
+        text(delta) {
+          reply += delta;
+          events.text(delta);
+        },
+        tool: (call) => events.tool?.(call),
       },
     );
     this.messages.push(user, { role: "assistant", content: reply });

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { Completion, Provider, Usage } from "@/lib/providers";
+import type { Completion, Provider, ToolCall, Usage } from "@/lib/providers";
 import { Session } from "@/lib/session";
 
-type Reply = { text: string[]; usage: Usage } | Error;
+type Reply = { text: string[]; usage: Usage; calls?: ToolCall[] } | Error;
 
 function fakeProvider(
   name: string,
@@ -16,12 +16,16 @@ function fakeProvider(
   const provider: Provider = {
     name,
     models,
-    stream: vi.fn(async (completion, onText) => {
-      calls.push(structuredClone(completion));
+    stream: vi.fn(async (completion, events) => {
+      calls.push({
+        ...completion,
+        messages: structuredClone(completion.messages),
+      });
       const reply = replies.shift();
       if (!reply) throw new Error("no reply scripted");
       if (reply instanceof Error) throw reply;
-      reply.text.forEach(onText);
+      reply.text.forEach((text) => events.text(text));
+      reply.calls?.forEach((call) => events.tool?.(call));
       return reply.usage;
     }),
   };
@@ -45,10 +49,10 @@ describe("send", () => {
     });
     const streamed: string[] = [];
 
-    expect(await session.send("Hi", (text) => streamed.push(text))).toBe(
-      "Hello",
-    );
-    await session.send("How are you?", () => {});
+    expect(
+      await session.send("Hi", { text: (text) => streamed.push(text) }),
+    ).toBe("Hello");
+    await session.send("How are you?", { text: () => {} });
 
     expect(streamed).toEqual(["Hel", "lo"]);
     expect(calls[1]).toEqual({
@@ -71,15 +75,15 @@ describe("send", () => {
       { text: ["Again"], usage: usage(1, 1) },
     ]);
     const session = new Session(provider, "small", "");
-    await session.send("Hi", () => {});
+    await session.send("Hi", { text: () => {} });
 
-    await expect(session.send("Lost", () => {})).rejects.toThrow(
+    await expect(session.send("Lost", { text: () => {} })).rejects.toThrow(
       "rate limited",
     );
 
     expect(session.messages).toHaveLength(2);
     expect(session.turns).toHaveLength(1);
-    await session.send("Retry", () => {});
+    await session.send("Retry", { text: () => {} });
     expect(calls[2].messages.map((m) => m.content)).toEqual([
       "Hi",
       "Hello",
@@ -94,9 +98,9 @@ describe("send", () => {
     ]);
     const session = new Session(provider, "small", "First.");
 
-    await session.send("1", () => {});
+    await session.send("1", { text: () => {} });
     session.system = "Second.";
-    await session.send("2", () => {});
+    await session.send("2", { text: () => {} });
 
     expect(calls.map((c) => c.system)).toEqual(["First.", "Second."]);
   });
@@ -112,9 +116,9 @@ describe("use", () => {
     );
     const session = new Session(first.provider, "small", "");
 
-    await session.send("one", () => {});
+    await session.send("one", { text: () => {} });
     session.use(second.provider);
-    await session.send("two", () => {});
+    await session.send("two", { text: () => {} });
 
     expect(session.model).toBe("default");
     expect(second.calls[0].model).toBe("default");
@@ -143,7 +147,7 @@ describe("use", () => {
     const other = fakeProvider("other", [], [{ id: "free" }]);
     const session = new Session(slow, "small", "");
 
-    const pending = session.send("Hi", () => {});
+    const pending = session.send("Hi", { text: () => {} });
     session.use(other.provider);
     release();
     await pending;
@@ -183,13 +187,13 @@ describe("cost", () => {
     );
     const session = new Session(priced.provider, "small", "");
 
-    await session.send("1", () => {});
+    await session.send("1", { text: () => {} });
     session.use(priced.provider, "unpriced");
-    await session.send("2", () => {});
+    await session.send("2", { text: () => {} });
     session.use(priced.provider, "big");
-    await session.send("3", () => {});
+    await session.send("3", { text: () => {} });
     session.use(cli.provider, "haiku");
-    await session.send("4", () => {});
+    await session.send("4", { text: () => {} });
 
     expect(session.cost()).toEqual({
       models: [
@@ -238,5 +242,38 @@ describe("cost", () => {
       usd: 0,
       unbilled_usd: 0,
     });
+  });
+});
+
+describe("tools", () => {
+  it("sends its tools and passes each call on, keeping only text in history", async () => {
+    const call: ToolCall = {
+      name: "calculator",
+      input: { expression: "6 * 7" },
+      result: { ok: true, output: "42" },
+    };
+    const { provider, calls } = fakeProvider("fake", [
+      { text: ["42"], usage: usage(1, 1), calls: [call] },
+    ]);
+    const tools = [
+      {
+        name: "calculator",
+        description: "",
+        input: undefined,
+        inputSchema: {},
+        run: vi.fn(),
+      },
+    ] as unknown as NonNullable<Completion["tools"]>;
+    const session = new Session(provider, "small", "Be brief.", { tools });
+    const seen: ToolCall[] = [];
+
+    await session.send("6 * 7?", { text: () => {}, tool: (c) => seen.push(c) });
+
+    expect(calls[0].tools).toBe(tools);
+    expect(seen).toEqual([call]);
+    expect(session.messages).toEqual([
+      { role: "user", content: "6 * 7?" },
+      { role: "assistant", content: "42" },
+    ]);
   });
 });
