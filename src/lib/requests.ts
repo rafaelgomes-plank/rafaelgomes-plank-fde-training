@@ -11,7 +11,9 @@ import {
 import type { RequestFilters } from "@/lib/request-filters";
 import {
   newWorkRequestSchema,
+  RequestPriority,
   RequestStatus,
+  RequestTeam,
   workRequestChangesSchema,
   workRequestSchema,
   type WorkRequest,
@@ -166,6 +168,24 @@ export async function getRequest(id: string): Promise<WorkRequest | undefined> {
   return row && toWorkRequest(row);
 }
 
+// Every value has a count, 0 when no row has it.
+function toCounts<T extends string>(
+  values: Record<string, T>,
+  rows: Record<string, unknown>[],
+  field: string,
+): Record<T, number> {
+  const counts = Object.fromEntries(
+    Object.values(values).map((value) => [value, 0]),
+  ) as Record<T, number>;
+  for (const row of rows) {
+    counts[z.enum(values).parse(row[field])] = z
+      .number()
+      .int()
+      .parse(row.count);
+  }
+  return counts;
+}
+
 export async function countRequestsByStatus(): Promise<
   Record<RequestStatus, number>
 > {
@@ -173,14 +193,49 @@ export async function countRequestsByStatus(): Promise<
   const rows = await query(
     "SELECT status, count(*)::int AS count FROM requests GROUP BY status",
   );
-  const counts = Object.fromEntries(
-    Object.values(RequestStatus).map((status) => [status, 0]),
-  ) as Record<RequestStatus, number>;
-  for (const row of rows) {
-    counts[z.enum(RequestStatus).parse(row.status)] = z
-      .number()
-      .int()
-      .parse(row.count);
-  }
-  return counts;
+  return toCounts(RequestStatus, rows, "status");
+}
+
+const LATEST_REQUESTS = 10;
+
+export type RequestSummary = {
+  total: number;
+  byStatus: Record<RequestStatus, number>;
+  byTeam: Record<RequestTeam, number>;
+  byPriority: Record<RequestPriority, number>;
+  latest: WorkRequest[];
+};
+
+// One statement, so the counts and the list can't disagree.
+export async function requestSummary(): Promise<RequestSummary> {
+  await io();
+  const [row] = await query<{
+    counts: Record<string, unknown>[];
+    latest: unknown[];
+  }>(
+    `WITH counts AS (
+       SELECT status, team, priority, count(*)::int AS count
+       FROM requests
+       GROUP BY GROUPING SETS ((), (status), (team), (priority))
+     ), latest AS (
+       SELECT ${COLUMNS} FROM requests ${NEWEST_FIRST} LIMIT $1::int
+     )
+     SELECT
+       (SELECT json_agg(counts) FROM counts) AS counts,
+       (SELECT coalesce(json_agg(latest), '[]') FROM latest) AS latest`,
+    [LATEST_REQUESTS],
+  );
+  // A grouped row has a value only in the column it counts.
+  const grouped = (field: string) =>
+    row.counts.filter((count) => count[field] !== null);
+  const total = row.counts.find(
+    ({ status, team, priority }) => !status && !team && !priority,
+  );
+  return {
+    total: z.number().int().parse(total?.count),
+    byStatus: toCounts(RequestStatus, grouped("status"), "status"),
+    byTeam: toCounts(RequestTeam, grouped("team"), "team"),
+    byPriority: toCounts(RequestPriority, grouped("priority"), "priority"),
+    latest: row.latest.map(toWorkRequest),
+  };
 }
