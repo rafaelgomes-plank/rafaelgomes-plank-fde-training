@@ -125,14 +125,53 @@ describe("extractMemories", () => {
     ]);
   });
 
-  it.each([
-    ["more than 3 facts", Array.from({ length: 4 }, () => finance)],
-    ["an unknown kind", [{ kind: "secret", text: "x" }]],
-    ["an empty fact", [{ kind: "entity", text: " " }]],
-  ])("rejects %s", async (_, memories) => {
-    await expect(
-      extractMemories(mockObjectModel({ memories }), exchange, []),
-    ).rejects.toThrow();
+  it("asks for at most 3 facts of at most 200 characters", async () => {
+    const model = mockObjectModel({ memories: [] });
+
+    await extractMemories(model, exchange, []);
+
+    const [system] = model.doGenerateCalls[0].prompt;
+    expect(system.content).toContain("at most 3 memories");
+    expect(system.content).toContain("at most 200 characters");
+  });
+
+  it.each<[string, Fact[], Fact[]]>([
+    [
+      "the first 3 of 4 facts",
+      [finance, bullets, finance, bullets],
+      [finance, bullets, finance],
+    ],
+    [
+      "the facts of 200 characters or less",
+      [
+        { kind: "case", text: "x".repeat(201) },
+        { kind: "case", text: "x".repeat(200) },
+        finance,
+      ],
+      [{ kind: "case", text: "x".repeat(200) }, finance],
+    ],
+    [
+      "the facts with text",
+      [{ kind: "entity", text: " \n" }, finance],
+      [finance],
+    ],
+    [
+      "a fact on one line",
+      [{ kind: "entity", text: " The person\n\nworks  in finance. " }],
+      [finance],
+    ],
+  ])("keeps %s", async (_, memories, kept) => {
+    const model = mockObjectModel({ memories });
+
+    expect(await extractMemories(model, exchange, [])).toEqual(kept);
+  });
+
+  it("rejects an unknown kind", async () => {
+    const model = mockObjectModel({
+      memories: [{ kind: "secret", text: "x" }],
+    });
+
+    await expect(extractMemories(model, exchange, [])).rejects.toThrow();
   });
 });
 

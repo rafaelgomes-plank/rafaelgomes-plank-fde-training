@@ -20,13 +20,11 @@ export type Memory = Fact & { id: string; createdAt: string };
 export type Exchange = { user: string; assistant: string };
 
 const MAX_FACTS = 3;
+const MAX_FACT_LENGTH = 200;
 
+// No limits here: breaking one would reject the valid facts too.
 const ExtractionSchema = z.object({
-  memories: z
-    .array(
-      z.object({ kind: z.enum(MEMORY_KINDS), text: z.string().trim().min(1) }),
-    )
-    .max(MAX_FACTS),
+  memories: z.array(z.object({ kind: z.enum(MEMORY_KINDS), text: z.string() })),
 });
 
 // PGlite reads the clock, so `io()` keeps the read out of the prerender.
@@ -80,7 +78,7 @@ function extractionInstructions(known: Fact[]): string {
   return [
     `You pick out what is worth remembering about a person from one exchange with WorkBot, a company's assistant. The prompt is that exchange as JSON: "user" is what the person wrote and "assistant" is WorkBot's reply. Today is ${today}.
 
-Return at most ${MAX_FACTS} memories, each one sentence about "the person", such as "The person works in finance." Use these kinds:
+Return at most ${MAX_FACTS} memories, each one sentence of at most ${MAX_FACT_LENGTH} characters about "the person", such as "The person works in finance." Use these kinds:
 
 - preference: how the person wants answers.
 - entity: their team, systems, vendors and people.
@@ -109,7 +107,11 @@ export async function extractMemories(
     output: Output.object({ schema: ExtractionSchema }),
     maxOutputTokens: DEFAULT_MAX_TOKENS,
   });
-  return output.memories;
+  // The model can miss the limits it was told.
+  return output.memories
+    .map(({ kind, text }) => ({ kind, text: text.replace(/\s+/g, " ").trim() }))
+    .filter(({ text }) => text !== "" && text.length <= MAX_FACT_LENGTH)
+    .slice(0, MAX_FACTS);
 }
 
 function errorMessage(error: unknown): string {
