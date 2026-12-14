@@ -403,3 +403,16 @@ To be revisited later.
 ### Dashboards page (from the review of WB-33, PR #41)
 
 - [ ] **Redraw less while typing and streaming.** `useField` in `src/components/generated-form.tsx` reads the whole page state, so each keystroke redraws every field. `GeneratedUI` in `src/components/generated-ui.tsx` compares and copies the whole state on every patch, and the charts redraw with it. The cost is small at today's page sizes. Fix: read only the field's own path, skip the copy when a patch doesn't touch the state, and wrap the charts in `memo`.
+
+### Memory (from the review of WB-35, PR #42)
+
+To be revisited: decide for each one whether to fix it or drop it.
+
+- [ ] **Keep web text out of memories.** `extractMemories` in `src/lib/memory.ts` also reads WorkBot's reply, which can quote pages from `read_url` or `web_search`. A hostile page could plant a false fact that then goes into the system prompt of every later chat, until the person forgets it. Fix: send only the person's message to extraction, or skip replies that used those tools.
+- [ ] **Don't save a fact again after Forget.** `onFinished` in `src/app/api/chat/route.ts` passes `learn` the memories read before the reply. If the person presses Forget while the reply is being written, extraction can store that fact again. Fix: skip facts forgotten since the request started.
+- [ ] **Avoid the same fact in different words.** Two chats at once extract against the same known facts in `src/app/api/chat/route.ts`, and `unique (visitor, text)` only catches identical sentences. Fix: accept it, or read the known facts again right before extraction.
+- [ ] **Read memories without delaying the reply.** `POST` in `src/app/api/chat/route.ts` waits for `recall` before `streamChat` starts, which adds one query to the time before the first word. Fix: read them while the messages are converted.
+- [ ] **Send less of the reply to extraction.** `extractMemories` in `src/lib/memory.ts` sends WorkBot's whole reply to the small model, so long replies cost more for little gain. Fix: cut it to a fixed length. Sending only the person's message also solves this.
+- [ ] **Cap the memories in the prompt.** `memoryNote` and `extractionInstructions` in `src/lib/memory.ts` put every memory in each prompt, and there is no limit on memories, so the cost grows over time. Fix: send only the newest ones and keep the rest stored.
+- [ ] **Tie memories to a signed-in person.** The `visitor` cookie read in `src/lib/visitor.ts` is the only thing that protects a person's memories, so a copied cookie or a shared browser shows them all. Fix: store them under the signed-in user once WB-21 lands.
+- [ ] **Keep the Claude account out of CLI replies.** `claudeCli()` in `src/lib/providers.ts` runs the local `claude` command, which tells the model about the developer's account, so WorkBot greeted a visitor it knew nothing about by the developer's name. It only affects local development and is older than WB-35. Fix: find a CLI option that leaves the account out, or tell the model to ignore it.
