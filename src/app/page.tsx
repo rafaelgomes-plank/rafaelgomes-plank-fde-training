@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SettingsIcon } from "lucide-react";
+import { MessageSquareIcon, SettingsIcon } from "lucide-react";
 
 import { HealthCheckButton } from "@/components/health-check-button";
 import { buttonVariants } from "@/components/ui/button";
@@ -21,8 +21,19 @@ export default function Home() {
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <Link
-          href="/admin/settings"
+          href="/chat"
           className={buttonVariants({ size: "lg", className: "self-start" })}
+        >
+          <MessageSquareIcon data-icon="inline-start" />
+          Chat with WorkBot
+        </Link>
+        <Link
+          href="/admin/settings"
+          className={buttonVariants({
+            variant: "secondary",
+            size: "lg",
+            className: "self-start",
+          })}
         >
           <SettingsIcon data-icon="inline-start" />
           Settings

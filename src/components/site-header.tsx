@@ -1,6 +1,14 @@
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+const links = [
+  { href: "/chat", label: "Chat" },
+  { href: "/requests", label: "Requests" },
+  { href: "/policies", label: "Policies" },
+  { href: "/admin", label: "Admin" },
+] as const;
 
 export function SiteHeader() {
   return (
@@ -9,22 +17,20 @@ export function SiteHeader() {
         <Link href="/" className="font-semibold tracking-tight">
           WorkBot
         </Link>
-        <nav className="-mr-2.5 flex items-center gap-1">
-          <Link
-            href="/requests"
-            className={buttonVariants({ variant: "ghost" })}
-          >
-            Requests
-          </Link>
-          <Link
-            href="/policies"
-            className={buttonVariants({ variant: "ghost" })}
-          >
-            Policies
-          </Link>
-          <Link href="/admin" className={buttonVariants({ variant: "ghost" })}>
-            Admin
-          </Link>
+        <nav className="-mr-1 flex items-center min-[375px]:-mr-2 sm:-mr-2.5 sm:gap-1">
+          {links.map(({ href, label }) => (
+            <Link
+              key={href}
+              href={href}
+              className={cn(
+                buttonVariants({ variant: "ghost" }),
+                // Tighter on phones, so every link fits beside the name.
+                "px-1 min-[375px]:px-2 sm:px-2.5",
+              )}
+            >
+              {label}
+            </Link>
+          ))}
         </nav>
       </div>
     </header>
