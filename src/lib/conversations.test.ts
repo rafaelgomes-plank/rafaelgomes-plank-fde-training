@@ -107,14 +107,17 @@ describe("the stored list", () => {
     expect(getServerConversations()).toBe(getServerConversations());
   });
 
-  it.each(["not json", "{}", '[{"id":1},null]'])(
-    "ignores stored data it can't use: %s",
-    async (raw) => {
-      const { getConversations } = await store({ getItem: () => raw });
+  it.each([
+    "not json",
+    "{}",
+    '[{"id":1},null]',
+    '[{"id":"a","title":"a","messages":[{"parts":[null]}]}]',
+    '[{"id":"a","title":"a","messages":[{"parts":[{"type":"text"}]}]}]',
+  ])("ignores stored data it can't use: %s", async (raw) => {
+    const { getConversations } = await store({ getItem: () => raw });
 
-      expect(getConversations()).toEqual([]);
-    },
-  );
+    expect(getConversations()).toEqual([]);
+  });
 
   it("drops the oldest conversations when the storage is full", async () => {
     const two = JSON.stringify([conversation("a"), conversation("b")]).length;

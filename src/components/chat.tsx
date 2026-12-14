@@ -4,6 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import {
   type KeyboardEvent,
   type SubmitEvent,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -15,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { type ChatMessage, isToolPart } from "@/lib/chat-message";
 
 // Renders the stream at most this often, in milliseconds.
-const THROTTLE_MS = 50;
+const THROTTLE_MS = 100;
 // Within this many pixels of the end, the reader counts as being at the bottom.
 const BOTTOM_PX = 32;
 
@@ -57,9 +58,29 @@ export function Chat({
     if (busy === wasBusy.current) return;
     wasBusy.current = busy;
     onBusyChange(busy);
-    // Once per reply, finished or stopped, not once per token.
-    if (status === "ready") onMessages(messages);
-  }, [busy, status, messages, onBusyChange, onMessages]);
+    // Once per reply, however it ends, not once per token.
+    if (!busy) onMessages(messages);
+  }, [busy, messages, onBusyChange, onMessages]);
+
+  const latest = useRef({ messages, busy, stop, onMessages });
+  useLayoutEffect(() => {
+    latest.current = { messages, busy, stop, onMessages };
+  });
+
+  // Leaving mid-reply, to another page or site, stops it and keeps what arrived.
+  useEffect(() => {
+    function stopAndSave() {
+      const { messages, busy, stop, onMessages } = latest.current;
+      if (!busy) return;
+      stop();
+      onMessages(messages);
+    }
+    window.addEventListener("pagehide", stopAndSave);
+    return () => {
+      window.removeEventListener("pagehide", stopAndSave);
+      stopAndSave();
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (!list.current || !following.current) return;
@@ -88,7 +109,8 @@ export function Chat({
   function sendOnEnter(event: KeyboardEvent) {
     // Enter also confirms a character in some input methods.
     if (event.key !== "Enter" || event.shiftKey) return;
-    if (event.nativeEvent.isComposing) return;
+    // Safari reports that Enter with key code 229 instead of isComposing.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     send();
   }

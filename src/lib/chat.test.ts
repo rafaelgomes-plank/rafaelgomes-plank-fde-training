@@ -38,7 +38,7 @@ async function replyChunks(
   model: ReturnType<typeof mockModel>,
   messages = [question],
 ) {
-  const stream = await streamChat(model, messages);
+  const stream = await streamChat({ model, messages, tools: chatTools() });
   return readChunks(createUIMessageStreamResponse({ stream }));
 }
 
@@ -91,32 +91,38 @@ describe("chatTools", () => {
 
 describe("parseMessages", () => {
   it("doesn't echo the conversation in the issues", async () => {
-    const result = await parseMessages([
-      { id: "m1", role: "user", parts: [{ type: "text", text: 5 }] },
-      { id: "m2", role: "user", parts: [{ type: "text", text: "secret" }] },
-    ]);
+    const result = await parseMessages(
+      [
+        { id: "m1", role: "user", parts: [{ type: "text", text: 5 }] },
+        { id: "m2", role: "user", parts: [{ type: "text", text: "secret" }] },
+      ],
+      chatTools(),
+    );
 
     expect(result.ok).toBe(false);
     expect(JSON.stringify(result)).not.toContain("secret");
   });
 
   it("accepts a saved call to a tool that is no longer offered", async () => {
-    const result = await parseMessages([
-      question,
-      {
-        id: "m2",
-        role: "assistant",
-        parts: [
-          {
-            type: "tool-web_search",
-            toolCallId: "t1",
-            state: "output-available",
-            input: { query: "x" },
-            output: { ok: true, output: "found" },
-          },
-        ],
-      },
-    ]);
+    const result = await parseMessages(
+      [
+        question,
+        {
+          id: "m2",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-web_search",
+              toolCallId: "t1",
+              state: "output-available",
+              input: { query: "x" },
+              output: { ok: true, output: "found" },
+            },
+          ],
+        },
+      ],
+      chatTools(),
+    );
 
     expect(result.ok).toBe(true);
   });
@@ -129,7 +135,7 @@ describe("streamChat", () => {
     await replyChunks(model);
 
     const [call] = model.doStreamCalls;
-    expect(call.maxOutputTokens).toBe(1024);
+    expect(call.maxOutputTokens).toBe(4096);
     expect(call.tools?.map((tool) => tool.name)).toContain("calculator");
     expect(call.prompt[0]).toMatchObject({
       role: "system",
@@ -179,23 +185,26 @@ describe("streamChat", () => {
 
   it("leaves out a tool call that Stop cut off", async () => {
     const model = mockModel(textStep(["Hi"]));
-    const parsed = await parseMessages([
-      question,
-      {
-        id: "m2",
-        role: "assistant",
-        parts: [
-          { type: "step-start" },
-          {
-            type: "tool-calculator",
-            toolCallId: "t1",
-            state: "input-available",
-            input: { expression: "1" },
-          },
-        ],
-      },
-      { ...question, id: "m3" },
-    ]);
+    const parsed = await parseMessages(
+      [
+        question,
+        {
+          id: "m2",
+          role: "assistant",
+          parts: [
+            { type: "step-start" },
+            {
+              type: "tool-calculator",
+              toolCallId: "t1",
+              state: "input-available",
+              input: { expression: "1" },
+            },
+          ],
+        },
+        { ...question, id: "m3" },
+      ],
+      chatTools(),
+    );
     if (!parsed.ok) throw new Error("expected valid messages");
 
     await replyChunks(model, parsed.messages);

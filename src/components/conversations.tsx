@@ -48,7 +48,7 @@ export function Conversations() {
     setSelectedId(conversations[0]?.id ?? newId);
   }
 
-  const activeId = selectedId ?? newId;
+  const activeId = selectedId ?? "";
   const active = conversations.find(({ id }) => id === activeId);
 
   const save = useCallback(
@@ -110,13 +110,15 @@ export function Conversations() {
           </ul>
         </nav>
       </aside>
-      <Chat
-        key={activeId}
-        id={activeId}
-        initialMessages={active?.messages ?? []}
-        onBusyChange={setBusy}
-        onMessages={save}
-      />
+      {selectedId !== undefined && (
+        <Chat
+          key={selectedId}
+          id={selectedId}
+          initialMessages={active?.messages ?? []}
+          onBusyChange={setBusy}
+          onMessages={save}
+        />
+      )}
     </>
   );
 }

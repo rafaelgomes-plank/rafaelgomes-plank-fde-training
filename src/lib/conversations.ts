@@ -26,13 +26,21 @@ function readRaw(): string {
   }
 }
 
+function isPart(value: unknown): boolean {
+  const part = value as { type?: unknown; text?: unknown } | null;
+  if (typeof part?.type !== "string") return false;
+  return part.type !== "text" || typeof part.text === "string";
+}
+
 function isConversation(value: unknown): value is Conversation {
   const item = value as Partial<Conversation> | null;
   return (
     typeof item?.id === "string" &&
     typeof item.title === "string" &&
     Array.isArray(item.messages) &&
-    item.messages.every((message) => Array.isArray(message?.parts))
+    item.messages.every(
+      (message) => Array.isArray(message?.parts) && message.parts.every(isPart),
+    )
   );
 }
 

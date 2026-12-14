@@ -94,11 +94,12 @@ export type ParsedMessages =
 
 export async function parseMessages(
   messages: unknown[],
+  tools: ToolSet,
 ): Promise<ParsedMessages> {
   const result = await safeValidateUIMessages<ChatMessage>({
     messages,
     metadataSchema: ChatMetadataSchema,
-    tools: chatTools(),
+    tools,
   });
   if (!result.success) {
     return { ok: false, issues: messageIssues(result.error) };
@@ -158,12 +159,19 @@ function isCutShort(reason: FinishReason): boolean {
   return reason === "length" || reason === "tool-calls";
 }
 
-export async function streamChat(
-  model: LanguageModel,
-  messages: ChatMessage[],
-  abortSignal?: AbortSignal,
-) {
-  const tools = chatTools();
+type ChatTurn = {
+  model: LanguageModel;
+  messages: ChatMessage[];
+  tools: ToolSet;
+  abortSignal?: AbortSignal;
+};
+
+export async function streamChat({
+  model,
+  messages,
+  tools,
+  abortSignal,
+}: ChatTurn) {
   const result = streamText({
     model,
     instructions: SYSTEM_PROMPT,
@@ -177,7 +185,7 @@ export async function streamChat(
     maxOutputTokens: DEFAULT_MAX_TOKENS,
     abortSignal,
   });
-  return toUIMessageStream<typeof tools, ChatMessage>({
+  return toUIMessageStream<ToolSet, ChatMessage>({
     stream: result.stream,
     tools,
     messageMetadata: ({ part }) =>

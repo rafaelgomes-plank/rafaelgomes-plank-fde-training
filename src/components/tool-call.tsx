@@ -25,10 +25,17 @@ function outcome(part: ToolPart, active: boolean): Outcome {
   if (part.state !== "output-available") {
     return { label: active ? "Running" : "Stopped" };
   }
-  const result = part.output as ToolResult;
-  return result.ok
-    ? { label: "Done", text: result.output }
-    : { label: "Failed", text: result.error };
+  // Saved conversations are only lightly checked, so the shape isn't certain.
+  const result = part.output as Partial<
+    Extract<ToolResult, { ok: true }> & { error: string }
+  > | null;
+  if (result?.ok === true) {
+    return { label: "Done", text: String(result.output) };
+  }
+  return {
+    label: "Failed",
+    text: String(result?.error ?? "The result can't be shown."),
+  };
 }
 
 function inputText(input: unknown): string {

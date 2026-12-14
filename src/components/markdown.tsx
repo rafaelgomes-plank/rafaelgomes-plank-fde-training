@@ -1,16 +1,18 @@
+"use client";
+
 import { memo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
-import rehypeHighlight from "rehype-highlight";
 
 import { CodeBlock } from "@/components/code-block";
 import { markdownElements } from "@/components/markdown-elements";
+import { useHighlighting } from "@/hooks/use-highlighting";
 
 const components: Components = {
   ...markdownElements,
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+  // A page the model read could leak the chat through an image's URL.
+  img: ({ alt }) => alt,
 };
-
-const rehypePlugins = [rehypeHighlight];
 
 // Memoized: only the text part that is streaming parses again.
 export const Markdown = memo(function Markdown({
@@ -18,6 +20,8 @@ export const Markdown = memo(function Markdown({
 }: {
   children: string;
 }) {
+  const rehypePlugins = useHighlighting(/```|~~~/.test(children));
+
   return (
     <div className="flex flex-col gap-4 leading-7 wrap-anywhere">
       <ReactMarkdown components={components} rehypePlugins={rehypePlugins}>

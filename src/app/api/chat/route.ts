@@ -3,6 +3,7 @@ import { createUIMessageStreamResponse, type LanguageModel } from "ai";
 import { ChatRequestSchema, type ErrorResponse } from "@/app/api/chat/types";
 import {
   chatModel,
+  chatTools,
   ChatUnavailableError,
   parseMessages,
   streamChat,
@@ -36,7 +37,8 @@ export async function POST(request: Request) {
   if (!envelope.success) {
     return badRequest(toRequestValidationIssues(envelope.error));
   }
-  const parsed = await parseMessages(envelope.data.messages);
+  const tools = chatTools();
+  const parsed = await parseMessages(envelope.data.messages, tools);
   if (!parsed.ok) return badRequest(parsed.issues);
 
   let model: LanguageModel;
@@ -52,6 +54,11 @@ export async function POST(request: Request) {
   }
 
   return createUIMessageStreamResponse({
-    stream: await streamChat(model, parsed.messages, request.signal),
+    stream: await streamChat({
+      model,
+      messages: parsed.messages,
+      tools,
+      abortSignal: request.signal,
+    }),
   });
 }

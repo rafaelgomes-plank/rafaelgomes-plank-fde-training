@@ -63,7 +63,8 @@ type Field = keyof Omit<Completion, "model" | "messages">;
 
 const MAX_RETRIES = 3;
 export const MAX_ROUNDS = 8;
-export const DEFAULT_MAX_TOKENS = 1024;
+// Covers thinking too: a lower limit can leave no room for the answer.
+export const DEFAULT_MAX_TOKENS = 4096;
 
 // Resolves the model and warns about the fields this provider can't apply.
 function prepare(
