@@ -13,6 +13,9 @@ import {
   toRequestValidationIssues,
 } from "@/lib/validation";
 
+// Seconds a reply may take, tool calls included.
+export const maxDuration = 60;
+
 // TODO(auth): require an authenticated caller.
 
 function badRequest(issues: RequestValidationIssue[]) {
