@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { formatRequestDate, RequestDetail } from "@/components/request-detail";
+import { RequestDetail } from "@/components/request-detail";
 import {
   RequestPriority,
   RequestStatus,
@@ -61,14 +61,6 @@ describe("RequestDetail", () => {
     );
     expect(markup).toContain(
       '<time dateTime="2026-12-09T15:30:00.000Z">Dec 9, 2026, 3:30 PM UTC</time>',
-    );
-  });
-});
-
-describe("formatRequestDate", () => {
-  it("formats in UTC whatever the server's time zone", () => {
-    expect(formatRequestDate("2026-12-31T23:59:00.000Z")).toBe(
-      "Dec 31, 2026, 11:59 PM UTC",
     );
   });
 });

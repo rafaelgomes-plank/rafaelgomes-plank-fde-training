@@ -14,7 +14,8 @@ const submitted = {
   requestId: "0b6f3c2e-6a4d-4f7e-8c1b-2a9d5e3f7c10",
   team: RequestTeam.Finance,
   priority: RequestPriority.High,
-};
+  source: "dashboards",
+} as const;
 
 function withVisitor(id: string | undefined) {
   vi.mocked(cookies).mockResolvedValue({

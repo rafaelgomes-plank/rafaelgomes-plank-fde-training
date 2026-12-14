@@ -8,7 +8,12 @@ export const ListRequestsResponseSchema = z.object({
   requests: z.array(workRequestSchema),
 });
 
-export const CreateRequestBodySchema = newWorkRequestSchema;
+export const CreateRequestBodySchema = newWorkRequestSchema.extend({
+  // The page that files the request, for analytics.
+  source: z
+    .literal("dashboards", { error: 'Source must be "dashboards".' })
+    .optional(),
+});
 
 export const CreateRequestResponseSchema = workRequestSchema;
 

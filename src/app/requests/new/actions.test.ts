@@ -50,7 +50,7 @@ describe("submitNewRequest", () => {
     ]);
   });
 
-  it("tracks the submission by id, team and priority only", async () => {
+  it("tracks the submission by id, team, priority and source only", async () => {
     await expectRedirect({ ...validFields, team: RequestTeam.Finance });
 
     const [request] = await listRequests();
@@ -58,6 +58,7 @@ describe("submitNewRequest", () => {
       requestId: request.id,
       team: RequestTeam.Finance,
       priority: RequestPriority.Normal,
+      source: "new_request_form",
     });
   });
 

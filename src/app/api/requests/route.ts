@@ -4,6 +4,7 @@ import {
   type ErrorResponse,
   type ListRequestsResponse,
 } from "@/app/api/requests/types";
+import { track } from "@/lib/analytics";
 import {
   REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
@@ -48,11 +49,20 @@ export async function POST(request: Request) {
     );
   }
 
+  const { source, ...input } = result.data;
   try {
-    return Response.json(
-      (await createRequest(result.data)) satisfies CreateRequestResponse,
-      { status: 201 },
-    );
+    const created = await createRequest(input);
+    if (source) {
+      await track("request_submitted", {
+        requestId: created.id,
+        team: created.team,
+        priority: created.priority,
+        source,
+      });
+    }
+    return Response.json(created satisfies CreateRequestResponse, {
+      status: 201,
+    });
   } catch (error) {
     if (error instanceof RequestStoreFullError) {
       return Response.json(

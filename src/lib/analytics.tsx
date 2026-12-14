@@ -24,6 +24,7 @@ type AnalyticsEvents = {
     requestId: string;
     team: RequestTeam;
     priority: RequestPriority;
+    source: "new_request_form" | "dashboards";
   };
   request_viewed: {
     requestId: string;
