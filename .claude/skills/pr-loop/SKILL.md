@@ -45,8 +45,8 @@ Number the findings, then ask in one AskUserQuestion round (multiSelect) which t
 
 File the deferred findings, never as new Linear issues:
 
-- Add them to `BACKLOG.md` under a `## <topic> (from the review of <ISSUE-ID>, PR #<n>)` heading, one bold-titled bullet each with the problem, where it is and the fix. Commit it as `docs(<ISSUE-ID>): ...` and push.
-- Post one comment on the issue that opens with **Deferred review findings** (PR #<n>), says they are also in `BACKLOG.md`, lists them with the same bullets, and ends with what the PR fixed and what was dropped.
+- Add them to the end of the `## Follow-ups` section in `docs/backlog.md`, under a `### <topic> (from the review of <ISSUE-ID>, PR #<n>)` heading, one unchecked checkbox (`- [ ]`) with a bold title each with the problem, where it is and the fix. Commit it as `docs(<ISSUE-ID>): ...` and push.
+- Post one comment on the issue that opens with **Deferred review findings** (PR #<n>), says they are also in `docs/backlog.md`, lists them with the same bullets, and ends with what the PR fixed and what was dropped.
 
 ## 6. Report time
 

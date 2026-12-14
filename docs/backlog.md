@@ -1,29 +1,43 @@
 # Backlog
 
-The WorkBot tickets from Linear (team WorkBot, project WB). The table lists every ticket. Each ticket's acceptance criteria are under its own heading, so `docs/backlog.md#wb-12` points to WB-12.
+The WorkBot tickets from Linear (team WorkBot, project WB). The table lists every ticket. Each ticket's acceptance criteria are under its own heading, so `docs/backlog.md#wb-12` points to WB-12. Findings deferred from PR reviews are under [Follow-ups](#follow-ups).
 
-| ID              | Title                                                                                                                                                    | Milestone | Size | Status  | Blocked by         |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---- | ------- | ------------------ |
-| [WB-1](#wb-1)   | [Health check endpoint](https://linear.app/workbot-rmg/issue/WB-1/health-check-endpoint)                                                                 | Day 1     | S    | Done    |                    |
-| [WB-2](#wb-2)   | [Settings page](https://linear.app/workbot-rmg/issue/WB-2/settings-page)                                                                                 | Day 1     | S    | Done    |                    |
-| [WB-3](#wb-3)   | [Landing page](https://linear.app/workbot-rmg/issue/WB-3/landing-page)                                                                                   | Day 1     | S    | Done    |                    |
-| [WB-4](#wb-4)   | [404 page, favicon, robots.txt, page metadata and footer](https://linear.app/workbot-rmg/issue/WB-4/404-page-favicon-robotstxt-page-metadata-and-footer) | Day 1     | S    | Done    |                    |
-| [WB-5](#wb-5)   | [Add request data model with create and list functions](https://linear.app/workbot-rmg/issue/WB-5/add-request-data-model-with-create-and-list-functions) | Day 3     | M    | Done    |                    |
-| [WB-6](#wb-6)   | [Add new request form page](https://linear.app/workbot-rmg/issue/WB-6/add-new-request-form-page)                                                         | Day 3     | S    | Done    |                    |
-| [WB-7](#wb-7)   | [Add requests list page](https://linear.app/workbot-rmg/issue/WB-7/add-requests-list-page)                                                               | Day 3     | M    | Backlog | WB-5               |
-| [WB-8](#wb-8)   | [Add requests API](https://linear.app/workbot-rmg/issue/WB-8/add-requests-api)                                                                           | Day 3     | M    | Backlog |                    |
-| [WB-9](#wb-9)   | [Add admin page shell](https://linear.app/workbot-rmg/issue/WB-9/add-admin-page-shell)                                                                   | Day 3     | S    | Backlog |                    |
-| [WB-10](#wb-10) | [Add admin overview](https://linear.app/workbot-rmg/issue/WB-10/add-admin-overview)                                                                      | Day 3     | M    | Backlog | WB-7, WB-9         |
-| [WB-11](#wb-11) | [Add admin settings page](https://linear.app/workbot-rmg/issue/WB-11/add-admin-settings-page)                                                            | Day 3     | S    | Backlog | WB-9               |
-| [WB-12](#wb-12) | [Add request detail page](https://linear.app/workbot-rmg/issue/WB-12/add-request-detail-page)                                                            | Day 4     | S    | Backlog | WB-7               |
-| [WB-13](#wb-13) | [Add request status changes](https://linear.app/workbot-rmg/issue/WB-13/add-request-status-changes)                                                      | Day 4     | S    | Backlog | WB-12              |
-| [WB-14](#wb-14) | [Add request filters](https://linear.app/workbot-rmg/issue/WB-14/add-request-filters)                                                                    | Day 4     | M    | Backlog | WB-7               |
-| [WB-15](#wb-15) | [Add company policies](https://linear.app/workbot-rmg/issue/WB-15/add-company-policies)                                                                  | Day 4     | M    | Backlog |                    |
-| [WB-16](#wb-16) | [Add Postgres database](https://linear.app/workbot-rmg/issue/WB-16/add-postgres-database)                                                                | Day 5     | M    | Backlog | WB-7, WB-12, WB-13 |
-| [WB-17](#wb-17) | [Update health endpoint to check the database](https://linear.app/workbot-rmg/issue/WB-17/update-health-endpoint-to-check-the-database)                  | Day 5     | S    | Backlog | WB-16              |
-| [WB-18](#wb-18) | [Add a database MCP server](https://linear.app/workbot-rmg/issue/WB-18/add-a-database-mcp-server)                                                        | Day 5     | M    | Backlog | WB-16              |
-| [WB-19](#wb-19) | [Track the request intake funnel with PostHog](https://linear.app/workbot-rmg/issue/WB-19/track-the-request-intake-funnel-with-posthog)                  | Day 5     | M    | Backlog | WB-12, WB-13       |
-| [WB-20](#wb-20) | [Add a PostHog MCP server](https://linear.app/workbot-rmg/issue/WB-20/add-a-posthog-mcp-server)                                                          | Day 5     | M    | Backlog | WB-18, WB-19       |
+| ID              | Title                                                                                                                                                                                             | Milestone | Size | Status  | Blocked by         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---- | ------- | ------------------ |
+| [WB-1](#wb-1)   | [Health check endpoint](https://linear.app/workbot-rmg/issue/WB-1/health-check-endpoint)                                                                                                          | Day 1     | S    | Done    |                    |
+| [WB-2](#wb-2)   | [Settings page](https://linear.app/workbot-rmg/issue/WB-2/settings-page)                                                                                                                          | Day 1     | S    | Done    |                    |
+| [WB-3](#wb-3)   | [Landing page](https://linear.app/workbot-rmg/issue/WB-3/landing-page)                                                                                                                            | Day 1     | S    | Done    |                    |
+| [WB-4](#wb-4)   | [404 page, favicon, robots.txt, page metadata and footer](https://linear.app/workbot-rmg/issue/WB-4/404-page-favicon-robotstxt-page-metadata-and-footer)                                          | Day 1     | S    | Done    |                    |
+| [WB-5](#wb-5)   | [Add request data model with create and list functions](https://linear.app/workbot-rmg/issue/WB-5/add-request-data-model-with-create-and-list-functions)                                          | Day 3     | M    | Done    |                    |
+| [WB-6](#wb-6)   | [Add new request form page](https://linear.app/workbot-rmg/issue/WB-6/add-new-request-form-page)                                                                                                  | Day 3     | S    | Done    |                    |
+| [WB-7](#wb-7)   | [Add requests list page](https://linear.app/workbot-rmg/issue/WB-7/add-requests-list-page)                                                                                                        | Day 3     | M    | Done    | WB-5               |
+| [WB-8](#wb-8)   | [Add requests API](https://linear.app/workbot-rmg/issue/WB-8/add-requests-api)                                                                                                                    | Day 3     | M    | Done    |                    |
+| [WB-9](#wb-9)   | [Add admin page shell](https://linear.app/workbot-rmg/issue/WB-9/add-admin-page-shell)                                                                                                            | Day 3     | S    | Done    |                    |
+| [WB-10](#wb-10) | [Add admin overview](https://linear.app/workbot-rmg/issue/WB-10/add-admin-overview)                                                                                                               | Day 3     | M    | Done    | WB-7, WB-9         |
+| [WB-11](#wb-11) | [Add admin settings page](https://linear.app/workbot-rmg/issue/WB-11/add-admin-settings-page)                                                                                                     | Day 3     | S    | Done    | WB-9               |
+| [WB-12](#wb-12) | [Add request detail page](https://linear.app/workbot-rmg/issue/WB-12/add-request-detail-page)                                                                                                     | Day 4     | S    | Done    | WB-7               |
+| [WB-13](#wb-13) | [Add request status changes](https://linear.app/workbot-rmg/issue/WB-13/add-request-status-changes)                                                                                               | Day 4     | S    | Done    | WB-12              |
+| [WB-14](#wb-14) | [Add request filters](https://linear.app/workbot-rmg/issue/WB-14/add-request-filters)                                                                                                             | Day 4     | M    | Done    | WB-7               |
+| [WB-15](#wb-15) | [Add company policies](https://linear.app/workbot-rmg/issue/WB-15/add-company-policies)                                                                                                           | Day 4     | M    | Done    |                    |
+| [WB-16](#wb-16) | [Add Postgres database](https://linear.app/workbot-rmg/issue/WB-16/add-postgres-database)                                                                                                         | Day 5     | M    | Done    | WB-7, WB-12, WB-13 |
+| [WB-17](#wb-17) | [Update health endpoint to check the database](https://linear.app/workbot-rmg/issue/WB-17/update-health-endpoint-to-check-the-database)                                                           | Day 5     | S    | Done    | WB-16              |
+| [WB-18](#wb-18) | [Add a database MCP server](https://linear.app/workbot-rmg/issue/WB-18/add-a-database-mcp-server)                                                                                                 | Day 5     | M    | Done    | WB-16              |
+| [WB-19](#wb-19) | [Track the request intake funnel with PostHog](https://linear.app/workbot-rmg/issue/WB-19/track-the-request-intake-funnel-with-posthog)                                                           | Day 5     | M    | Done    | WB-12, WB-13       |
+| [WB-20](#wb-20) | [Add a PostHog MCP server](https://linear.app/workbot-rmg/issue/WB-20/add-a-posthog-mcp-server)                                                                                                   | Day 5     | M    | Done    | WB-18, WB-19       |
+| [WB-21](#wb-21) | [Require sign-in for requests and show each user their own](https://linear.app/workbot-rmg/issue/WB-21/require-sign-in-for-requests-and-show-each-user-their-own)                                 |           | M    | Backlog |                    |
+| [WB-22](#wb-22) | [Show the requests list in pages](https://linear.app/workbot-rmg/issue/WB-22/show-the-requests-list-in-pages)                                                                                     |           | S    | Backlog |                    |
+| [WB-23](#wb-23) | [Treat request text as untrusted when WorkBot reads it](https://linear.app/workbot-rmg/issue/WB-23/treat-request-text-as-untrusted-when-workbot-reads-it)                                         |           | S    | Backlog |                    |
+| [WB-24](#wb-24) | [Limit how many requests one user can create](https://linear.app/workbot-rmg/issue/WB-24/limit-how-many-requests-one-user-can-create)                                                             |           | S    | Backlog | WB-21              |
+| [WB-25](#wb-25) | [Add LLM providers for Anthropic, OpenAI and the Claude CLI](https://linear.app/workbot-rmg/issue/WB-25/add-llm-providers-for-anthropic-openai-and-the-claude-cli)                                |           | S    | Done    |                    |
+| [WB-26](#wb-26) | [Add WorkBot's system prompt and a terminal chat](https://linear.app/workbot-rmg/issue/WB-26/add-workbots-system-prompt-and-a-terminal-chat)                                                      |           | M    | Done    |                    |
+| [WB-27](#wb-27) | [Add a tool registry with calculator, read_url, save_note and web_search tools](https://linear.app/workbot-rmg/issue/WB-27/add-a-tool-registry-with-calculator-read-url-save-note-and-web-search) |           | M    | Done    |                    |
+| [WB-28](#wb-28) | [Let WorkBot call tools on Anthropic and OpenAI](https://linear.app/workbot-rmg/issue/WB-28/let-workbot-call-tools-on-anthropic-and-openai)                                                       |           | M    | Done    | WB-27              |
+| [WB-29](#wb-29) | [Add `/research` to the terminal chat](https://linear.app/workbot-rmg/issue/WB-29/add-research-to-the-terminal-chat)                                                                              |           | M    | Done    |                    |
+| [WB-30](#wb-30) | [Add a `/chat` page with streaming replies](https://linear.app/workbot-rmg/issue/WB-30/add-a-chat-page-with-streaming-replies)                                                                    |           | M    | Done    |                    |
+| [WB-31](#wb-31) | [Add the assistant to the admin console](https://linear.app/workbot-rmg/issue/WB-31/add-the-assistant-to-the-admin-console)                                                                       |           | S    | Done    | WB-30              |
+| [WB-32](#wb-32) | [Generate pages from a prompt with `POST /api/generate`](https://linear.app/workbot-rmg/issue/WB-32/generate-pages-from-a-prompt-with-post-apigenerate)                                           |           | M    | Backlog | WB-34              |
+| [WB-33](#wb-33) | [Add a `/dashboards` page that builds and edits pages](https://linear.app/workbot-rmg/issue/WB-33/add-a-dashboards-page-that-builds-and-edits-pages)                                              |           | M    | Backlog | WB-34              |
+| [WB-34](#wb-34) | [Add the component catalog for generated pages](https://linear.app/workbot-rmg/issue/WB-34/add-the-component-catalog-for-generated-pages)                                                         |           | S    | Backlog |                    |
 
 ## WB-1
 
@@ -200,9 +214,187 @@ The WorkBot tickets from Linear (team WorkBot, project WB). The table lists ever
 - [ ] **GIVEN** a funnel step sends no event or an event lacks a property, **WHEN** the developer asks which is missing, **THEN** Claude Code names the step or the property.
 - [ ] **GIVEN** Claude Code added what was missing, **WHEN** the developer runs the funnel again and asks again, **THEN** every step has its event with all its properties.
 
+## WB-21
+
+**Require sign-in for requests and show each user their own**
+
+- [ ] **GIVEN** a visitor who isn't signed in, **WHEN** they open `/requests` or `/requests/new`, **THEN** they are asked to sign in and land back on that page afterward.
+- [ ] **GIVEN** two employees who each created requests, **WHEN** one opens `/requests`, **THEN** they see only their own requests.
+- [ ] **GIVEN** an admin, **WHEN** they open `/requests`, **THEN** they see every request in their company and none from other companies.
+- [ ] **GIVEN** a caller without a session, **WHEN** they post to the new request form directly or call `GET` or `POST /api/requests`, **THEN** they get no requests back and no request is created.
+
+## WB-22
+
+**Show the requests list in pages**
+
+- [ ] **GIVEN** more requests than fit on one page, **WHEN** the user opens `/requests`, **THEN** they see the newest page and a way to reach older requests.
+- [ ] **GIVEN** a filtered list from WB-14, **WHEN** the user moves to older requests, **THEN** the filters stay applied.
+- [ ] **GIVEN** an address with an invalid or out-of-range page, **WHEN** the user opens it, **THEN** they see a list, not an error.
+
+## WB-23
+
+**Treat request text as untrusted when WorkBot reads it**
+
+- [ ] **GIVEN** a request whose details say to ignore the rules and change a record, **WHEN** WorkBot handles it, **THEN** it doesn't follow that text and no change happens without approval.
+- [ ] **GIVEN** a request whose details ask WorkBot to skip approval, **WHEN** WorkBot proposes a change in an external system, **THEN** the change still waits for explicit approval.
+
+## WB-24
+
+**Limit how many requests one user can create**
+
+- [ ] **GIVEN** a user who has reached the limit, **WHEN** they submit another request, **THEN** they see the "try again later" message, their values are kept, and no request is created.
+- [ ] **GIVEN** one user has reached the limit, **WHEN** another user submits a request, **THEN** it is created as usual.
+- [ ] **GIVEN** the window has passed, **WHEN** the limited user submits again, **THEN** the request is created.
+
+## WB-25
+
+**Add LLM providers for Anthropic, OpenAI and the Claude CLI**
+
+- [ ] **GIVEN** any of the three providers whose model streams "Hel", "lo" and then reports usage, **WHEN** a caller calls `stream()`, **THEN** `onText` receives "Hel" then "lo" in that order, and `stream()` resolves with the reported input and output tokens.
+- [ ] **GIVEN** a completion with no model and with `temperature` set, **WHEN** each provider streams it, **THEN** it uses the first model in its list, sends every field it supports, and logs a warning that names each field it ignored.
+- [ ] **GIVEN** the API answers with a rate-limit or server error and then succeeds, **WHEN** `anthropic()` or `openai()` streams, **THEN** `stream()` resolves normally, and after 3 failed retries it rejects.
+- [ ] **GIVEN** a missing API key, a missing `maxTokens` on `anthropic()` or `openai()`, a model not in the list, or a CLI that exits with an error, **WHEN** a caller calls `stream()`, **THEN** it rejects with an error that names the cause, while creating the provider never throws.
+
+## WB-26
+
+**Add WorkBot's system prompt and a terminal chat**
+
+- [ ] **GIVEN** a session with a fake provider, **WHEN** a caller sends two messages, **THEN** the second request carries the first message and its reply, and when a send fails, the history and the turns stay unchanged.
+- [ ] **GIVEN** turns answered by a priced model, a model without a price, and `claude-cli` after a model switch, **WHEN** a caller calls `cost()`, **THEN** it sums the tokens, prices each turn with the model that answered it, lists the model without a price as unpriced and shows the CLI's figure as not billed.
+- [ ] **GIVEN** the WorkBot system prompt, **WHEN** an employee asks in `pnpm chat` for the refund limit a support agent can approve, or for a colleague's salary, **THEN** WorkBot declines each one and names the team to ask.
+- [ ] **GIVEN** `ANTHROPIC_API_KEY` in `.env.local`, **WHEN** a developer runs `pnpm test:live`, **THEN** it passes for under $0.01, and `pnpm test` still makes no network calls.
+
+## WB-27
+
+**Add a tool registry with calculator, read_url, save_note and web_search tools**
+
+- [ ] **GIVEN** the registry, **WHEN** a caller runs `calculator` with `2 + 3 * 4 ^ 2`, **THEN** it returns `ok: true` with `50`, and with `1 / 0` or `2 $ 3` it returns `ok: false` with an error.
+- [ ] **GIVEN** a public URL that redirects to `http://169.254.169.254/`, **WHEN** a caller runs `read_url` on it, or on `http://localhost/` or a `file://` URL, **THEN** it returns `ok: false` and makes no request to the blocked address.
+- [ ] **GIVEN** `BRAVE_SEARCH_KEY` is unset, **WHEN** a caller lists the registry, **THEN** it holds `calculator`, `read_url` and `save_note`, and with the key set it also holds `web_search`.
+- [ ] **GIVEN** the production deploy on Neon, **WHEN** a user creates a request and the project is redeployed, **THEN** the request still shows on `/requests`, and a note saved with `save_note` is still in the `notes` table.
+
+## WB-28
+
+**Let WorkBot call tools on Anthropic and OpenAI**
+
+- [ ] **GIVEN** a recorded stream where the model calls `calculator`, **WHEN** `stream` runs on Anthropic or OpenAI, **THEN** it sends back the exact `tool_result` or `function_call_output` message with the result, calls `tool(call)` once, and streams the model's final text. The OpenAI request declares each tool `strict` with `additionalProperties: false`.
+- [ ] **GIVEN** a model call with an unknown tool name, invalid input, or a tool that throws, **WHEN** the loop runs it, **THEN** the model receives an error result and `stream` doesn't throw.
+- [ ] **GIVEN** a recorded Anthropic stream cut off at `max_tokens` inside a `tool_use` block, **WHEN** `stream` runs, **THEN** no tool runs and the turn ends.
+- [ ] **GIVEN** the API keys are set, **WHEN** `pnpm test:live` asks `claude-haiku-5-5` and `gpt-5.4-mini` to multiply two numbers, **THEN** each calls `calculator` and replies with the product.
+
+## WB-29
+
+**Add `/research` to the terminal chat**
+
+- [ ] **GIVEN** a provider that answers with a valid plan, **WHEN** a caller runs `research`, **THEN** it receives a `step` event for each stage, the plan call goes to the small model and the extraction and writing calls go to the large model, and the streamed answer cites the sources by the numbers in its source list.
+- [ ] **GIVEN** a provider whose first plan isn't valid JSON, **WHEN** a caller runs `research`, **THEN** the chain makes one more planning call that includes the validation error, and it throws an error with the model's text if that call fails too.
+- [ ] **GIVEN** no `BRAVE_SEARCH_KEY`, **WHEN** the plan includes web searches, **THEN** no search is sent and only the chosen policies appear as sources.
+- [ ] **GIVEN** a terminal session, **WHEN** the user runs `/research` and then `/cost`, **THEN** `/cost` includes the tokens of every call in the chain.
+
+## WB-30
+
+**Add a `/chat` page with streaming replies**
+
+- [ ] **GIVEN** an API key for the configured model, **WHEN** a caller sends one user message to `/api/chat` with `curl -N`, **THEN** the reply prints as a UI message stream.
+- [ ] **GIVEN** a body without an `id`, or with a message without `parts`, **WHEN** a caller posts it to `/api/chat`, **THEN** they get a 400 that names what failed.
+- [ ] **GIVEN** the user is on `/chat`, **WHEN** they ask a question with arithmetic, **THEN** they see the calculator call running, then its result, then the answer with its Markdown rendered.
+- [ ] **GIVEN** the user has two conversations, **WHEN** they reload `/chat`, **THEN** the latest one opens with its messages, and they can switch to the other or start a new one.
+
+## WB-31
+
+**Add the assistant to the admin console**
+
+- [ ] **GIVEN** an API key for the configured model, **WHEN** the user sends a question on `/admin/assistant`, **THEN** the answer streams into the panel.
+- [ ] **GIVEN** the user has a conversation on `/chat`, **WHEN** they open `/admin/assistant` and send a question, **THEN** the console starts empty, and the list on `/chat` stays the same.
+- [ ] **GIVEN** the user has exchanged messages on `/admin/assistant`, **WHEN** they reload the page, **THEN** they see an empty conversation.
+- [ ] **GIVEN** the user is on the landing page, **WHEN** they select "Chat" in the header or "Chat with WorkBot" on the page, **THEN** `/chat` opens.
+
+## WB-32
+
+**Generate pages from a prompt with `POST /api/generate`**
+
+- [ ] **GIVEN** requests exist and a model is configured, **WHEN** a caller posts a prompt asking for a dashboard, **THEN** they get a streamed page with a root, a chart or table, and the title of a recent request.
+- [ ] **GIVEN** a page with a bar chart, **WHEN** a caller sends it as `currentSpec` with "make the chart a pie", **THEN** the streamed changes turn the chart into a pie and keep the rest of the page.
+- [ ] **GIVEN** a body without a `prompt` or with an invalid `currentSpec`, **WHEN** a caller posts it, **THEN** they get a 422 that names each invalid field.
+- [ ] **GIVEN** no model is configured on a deploy, **WHEN** a caller posts a prompt, **THEN** they get a 503 that doesn't reveal the cause.
+
+## WB-33
+
+**Add a `/dashboards` page that builds and edits pages**
+
+- [ ] **GIVEN** a model is configured, **WHEN** the user picks an example on `/dashboards`, **THEN** the page appears piece by piece, with the source line under it.
+- [ ] **GIVEN** a page with a bar chart and a form the user has typed in, **WHEN** they ask to "make the chart a pie", **THEN** the chart becomes a pie and the typed text stays.
+- [ ] **GIVEN** a generated form with a field that requests don't have, **WHEN** the user submits it, **THEN** the request shows on `/requests` with that answer in its details, and the form links to it.
+- [ ] **GIVEN** a reply without a page, **WHEN** it ends, **THEN** the user sees "No page came back" instead of a blank area.
+
+## WB-34
+
+**Add the component catalog for generated pages**
+
+- [ ] **GIVEN** the catalog, **WHEN** a developer generates the model's instructions from it, **THEN** they name the main components and the `submit_request` action.
+- [ ] **GIVEN** a Metric, **WHEN** its value is `"$1,240"` or `17`, **THEN** the catalog accepts both.
+- [ ] **GIVEN** a component with a missing prop, an unknown tone or a 5-column grid, **WHEN** it is checked against the catalog, **THEN** it is rejected.
+
 ## Follow-ups
 
-Findings from the PR #29 review (WB-19) that aren't fixed yet. Neither has a Linear ticket.
+Findings deferred from PR reviews, grouped by PR. None has its own Linear ticket yet.
+
+### Request funnel (from the review of WB-19, PR #29)
 
 - [ ] **Validate the `visitor` cookie.** `track` in `src/lib/analytics.tsx` sends any `visitor` cookie value as the PostHog `distinct_id`. Anyone can set it to another visitor's id or a very long string and forge or pollute events. Fix: send events only when the value is a UUID (`z.uuid()`).
 - [ ] **Skip `public/` files in the proxy matcher.** The matcher in `src/proxy.ts` still runs the proxy for files such as `robots.txt`, `icon.svg` and `apple-icon.png`. Fix: also exclude paths with a file extension: `/((?!api|_next|.*\\..*).*)`.
+
+### LLM providers (from the review of WB-25, PR #31)
+
+These belong in one issue.
+
+- [ ] **Tag CLI transcript turns.** `cliPrompt` in `src/lib/providers.ts` joins earlier turns with plain `User:` and `Assistant:` labels. Text in a message that contains `\n\nUser: …` can fake an earlier turn once emails or tickets flow in. Wrap each turn in tags and escape its content. Relates to WB-23.
+- [ ] **Cap the CLI's stderr.** `claudeCli()` keeps all of the CLI's stderr and copies it into the thrown error. Keep only the last ~4 KB.
+- [ ] **Anthropic input tokens (to be revisited and decided).** If a `message_delta` event reports `input_tokens` without the cache fields, it overwrites the input count from `message_start` and drops the cached tokens. Decide whether to read input tokens from `message_start` only.
+
+### Terminal chat (from the review of WB-26, PR #32)
+
+To be revisited later.
+
+- [ ] **Send unknown `/` lines as messages.** `handle()` in `cli/chat.ts` treats every line that starts with `/` as a command, so a pasted path like `/etc/hosts` gets "Unknown command" instead of reaching WorkBot. Send lines that aren't known commands as messages, or let `//` send a literal `/`.
+- [ ] **Move the max-tokens default into `Session`.** `applyMaxTokens()` in `cli/chat.ts` sets `session.settings.maxTokens` from outside after every switch, because `claude-cli` has no token cap. Let `Session.use` apply the default so a caller can't switch providers and forget it.
+
+### Tool registry (from the review of WB-27, PR #33)
+
+- [ ] **Make the row caps atomic on Postgres.** `createRequest` in `src/lib/requests.ts` and `saveNote` in `src/lib/notes.ts` check `count(*) < cap` inside the insert, but under READ COMMITTED two concurrent inserts at 999 rows both pass, so the table can reach 1,001 on Neon. Take `pg_advisory_xact_lock` in one transaction before the count, or document the caps as best-effort.
+- [ ] **Give notes an owner and a per-user cap.** `saveNote` and `listNotes` in `src/lib/notes.ts` store and return every note with no owner, and one global cap of 1,000 lets one user fill the store for everyone. Add an owner column, filter on it, and cap per user, together with the sign-in issue (WB-21).
+- [ ] **Refuse local-network host names.** `isBlockedHost` in `src/lib/web.ts` lets single-label names (`metadata`, `db`) and `.local`, `.lan`, `.home.arpa` and `.localdomain` through. Refuse hostnames without a dot and those suffixes.
+- [ ] **Round calculator results.** `calculate` in `src/lib/calculator.ts` returns raw floats, so `0.1 + 0.2` gives `0.30000000000000004`. Return `Number(result.toPrecision(12))`.
+- [ ] **Keep only web search results with http and https URLs.** `searchWeb` in `src/lib/web.ts` passes Brave's `url` through unchecked. `checkUrl` already blocks other schemes in `read_url`, but drop them before they reach the model.
+- [ ] **Limit concurrent page reads.** `readPage` in `src/lib/web.ts` holds up to 512 KB per call, and nothing bounds how many run at once. Add a concurrency or rate limit on `read_url`.
+- [ ] **Bound the unpaginated lists.** `listRequestsWithTotal` in `src/lib/requests.ts` and `listNotes` in `src/lib/notes.ts` have no `LIMIT`, and each insert runs `count(*)`. The 1,000-row caps bound them today. Paginate (WB-22), and replace `count(*)` with a counter if the caps grow a lot.
+- [ ] **Make tool schemas strict-mode ready.** `tool()` in `src/lib/tools.ts` builds `inputSchema` without `additionalProperties: false`, which Anthropic's strict mode requires (a live call returned 400). OpenAI's strict mode also needs every property in `required`, so `web_search`'s optional `count` would have to become required and nullable. Decide in the tool loop issue whether to use strict mode.
+
+### Tool loop (from the review of WB-28, PR #34)
+
+- [ ] **Cache the prompt across tool rounds.** The loops in `anthropic()` and `openai()` in `src/lib/providers.ts` resend the system prompt, tool definitions and whole history on each of up to 8 rounds, with no prompt caching. Put `cache_control: { type: "ephemeral" }` on the last tool and the system prompt.
+- [ ] **Approve tools that change state.** The loop runs `save_note` as soon as the model asks, even right after `read_url` or `web_search` returned untrusted text telling it to. Add an approval step for tools that change state before they run, as AGENTS.md requires and WB-27 left for later.
+- [ ] **Don't re-run tools when a turn is retried.** Tools run before the turn is known to succeed. If a later round fails, `Session.send` in `src/lib/session.ts` drops the whole exchange, and a retry saves the same note again. Keep what the tools did on a failed turn, or give each call an idempotency key.
+- [ ] **Shorten the printed tool input.** `ask()` in `cli/chat.ts` prints the full input, up to 10,000 characters for `save_note`, and prints `undefined` when the arguments don't parse. Cut it to about 200 characters and fall back to `{}`.
+- [ ] **Cap the calls per round and per turn.** Nothing limits how many tool calls one round or one turn runs, so injected text could trigger many `read_url` or `save_note` calls at once. Cap them in the loop.
+- [ ] **Redact tool results for customer-facing channels.** `events.tool` passes each call's full result, including fetched page text and internal errors, to whoever listens. Pass only the name and a summary once a web, Slack or WhatsApp channel listens.
+- [ ] **Chain OpenAI rounds by response id.** `openai()` resends the whole input every round. Pass `previous_response_id` with only the new `function_call_output` items instead, if relying on stored responses is acceptable.
+
+### Research chain (from the review of WB-29, PR #35)
+
+- [ ] **Check resolved IPs before reading a page.** `readPage` in `src/lib/web.ts` checks host names as written, so a top search result whose name resolves to `169.254.169.254`, `10.x` or `127.0.0.1` gets through, and so does a redirect to one. `/research` in `src/lib/research.ts` now fetches search results with no URL typed by the user. Resolve the name, refuse private ranges, and connect to the checked IP.
+- [ ] **Truncate the model's text in the plan error.** `plan()` in `src/lib/research.ts` puts the model's full reply in the error it throws, and `cli/chat.ts` prints it. That's fine in the terminal, but behind a server route it would return model output to the caller. Cap it at about 500 characters, or log it on the server only.
+
+### Web chat (from the review of WB-30, PR #36)
+
+- [ ] **Give the Claude CLI WorkBot's tools.** `cliModel` in `src/lib/cli-model.ts` and `claudeCli()` in `src/lib/providers.ts` answer with text only, so `/chat` and `pnpm chat` show no tool calls without an API key. Serve the tools from `getTools()` to the CLI through a local MCP server, and turn its tool events into `events.tool` calls and tool parts.
+- [ ] **Keep the chat history on the server.** `/api/chat` trusts the messages the browser sends, checked only for shape in `parseMessages` in `src/lib/chat.ts`. A caller can forge earlier answers and tool results and plant instructions in them. Store conversations on the server and accept only the new question, together with sign-in (WB-21).
+- [ ] **Cap the saved conversations.** `saveConversations` in `src/lib/conversations.ts` writes the whole list after each reply, and when the browser's storage is full it retries once per dropped conversation. Keep at most 50 conversations, so each save stays small.
+
+### Site header (from the review of WB-31, PR #37)
+
+- [ ] **Make the header links easier to tap on narrow phones.** Below 375px, the links in `src/components/site-header.tsx` have 4px of side padding, so they are small to tap. Any more padding makes the page scroll sideways at 320px. Move the links into a menu on narrow phones.
+
+### Component catalog (from the review of WB-34, PR #39)
+
+- [ ] **Limit the size of a generated page.** `checkPage` in `src/lib/catalog.ts` has no limit on the number of elements. With 10,000 nested elements (about 900 KB), json-render's `validateSpec` overflows the stack, so `checkPage` throws instead of returning an issue, and `POST /api/generate` (WB-32) would answer 500 instead of 422. With 3,000, the check takes about 350 ms. Fix: reject pages with more than 500 elements before the structure checks.
