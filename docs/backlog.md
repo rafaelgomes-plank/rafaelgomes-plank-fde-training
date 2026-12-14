@@ -394,3 +394,7 @@ To be revisited later.
 ### Site header (from the review of WB-31, PR #37)
 
 - [ ] **Make the header links easier to tap on narrow phones.** Below 375px, the links in `src/components/site-header.tsx` have 4px of side padding, so they are small to tap. Any more padding makes the page scroll sideways at 320px. Move the links into a menu on narrow phones.
+
+### Component catalog (from the review of WB-34, PR #39)
+
+- [ ] **Limit the size of a generated page.** `checkPage` in `src/lib/catalog.ts` has no limit on the number of elements. With 10,000 nested elements (about 900 KB), json-render's `validateSpec` overflows the stack, so `checkPage` throws instead of returning an issue, and `POST /api/generate` (WB-32) would answer 500 instead of 422. With 3,000, the check takes about 350 ms. Fix: reject pages with more than 500 elements before the structure checks.
