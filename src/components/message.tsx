@@ -15,7 +15,9 @@ function messageText(message: ChatMessage): string {
 }
 
 function Part({ part, active }: { part: ChatPart; active: boolean }) {
-  if (part.type === "text") return <Markdown>{part.text}</Markdown>;
+  if (part.type === "text") {
+    return <Markdown streaming={active}>{part.text}</Markdown>;
+  }
   if (isToolPart(part)) return <ToolCall part={part} active={active} />;
   return null;
 }

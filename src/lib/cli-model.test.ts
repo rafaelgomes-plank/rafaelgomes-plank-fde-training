@@ -125,4 +125,23 @@ describe("cliModel", () => {
 
     expect(existsSync(join(dir, "finished"))).toBe(false);
   });
+
+  it("ends the stream after an abort while it is still being read", async () => {
+    const { command } = fakeClaude(`${say(delta("Hel"))}\nexec sleep 5`);
+    const { stream } = await cliModel("haiku", command).doStream({
+      prompt: [{ role: "user", content: [{ type: "text", text: "Hi" }] }],
+      abortSignal: AbortSignal.timeout(300),
+    });
+
+    const types: string[] = [];
+    const reader = stream.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      types.push(value.type);
+    }
+
+    expect(types).toContain("text-delta");
+    expect(types).not.toContain("error");
+  });
 });

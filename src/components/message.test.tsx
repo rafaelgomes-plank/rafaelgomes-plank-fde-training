@@ -49,6 +49,25 @@ describe("Message", () => {
     expect(markup).toContain('aria-label="Copy code"');
   });
 
+  it("leaves code plain while the reply streams", async () => {
+    await loadHighlighting();
+    const markup = render({ parts: [text("```js\nconst a = 1;\n```")] }, true);
+
+    expect(markup).toContain("const a = 1;");
+    expect(markup).not.toContain("hljs-");
+  });
+
+  it("shows an object in a tool's input as JSON", () => {
+    const part = {
+      ...call({ state: "input-available" }),
+      input: { a: { b: 1 } },
+    };
+
+    expect(render({ parts: [part as ToolPart] })).not.toContain(
+      "[object Object]",
+    );
+  });
+
   it("renders no raw HTML and no javascript: links", () => {
     const markup = render({
       parts: [text("<script>alert(1)</script>\n\n[x](javascript:alert(1))")],

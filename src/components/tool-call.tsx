@@ -41,7 +41,9 @@ function outcome(part: ToolPart, active: boolean): Outcome {
 function inputText(input: unknown): string {
   if (typeof input !== "object" || input === null) return "";
   const values = Object.values(input);
-  if (values.length === 1) return String(values[0]);
+  if (values.length === 1 && typeof values[0] !== "object") {
+    return String(values[0]);
+  }
   return JSON.stringify(input);
 }
 

@@ -14,13 +14,19 @@ const components: Components = {
   img: ({ alt }) => alt,
 };
 
+type MarkdownProps = {
+  children: string;
+  // Code stays plain while it streams, since each update would highlight it all again.
+  streaming: boolean;
+};
+
 // Memoized: only the text part that is streaming parses again.
 export const Markdown = memo(function Markdown({
   children,
-}: {
-  children: string;
-}) {
-  const rehypePlugins = useHighlighting(/```|~~~/.test(children));
+  streaming,
+}: MarkdownProps) {
+  const highlighting = useHighlighting(/```|~~~/.test(children));
+  const rehypePlugins = streaming ? undefined : highlighting;
 
   return (
     <div className="flex flex-col gap-4 leading-7 wrap-anywhere">

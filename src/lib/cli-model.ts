@@ -59,6 +59,7 @@ export function cliModel(modelId: string, command?: string): Model {
       throw new Error("claude-cli only streams");
     },
     async doStream({ prompt, abortSignal }) {
+      let cancelled = false;
       const stream = new ReadableStream<Part>({
         async start(controller) {
           controller.enqueue({ type: "stream-start", warnings: [] });
@@ -86,11 +87,16 @@ export function cliModel(modelId: string, command?: string): Model {
             controller.enqueue(finish(usage));
             controller.close();
           } catch (error) {
-            // After Stop, the reader is gone and the stream already closed.
-            if (abortSignal?.aborted) return;
-            controller.enqueue({ type: "error", error });
+            // A cancelled stream is already closed.
+            if (cancelled) return;
+            if (!abortSignal?.aborted) {
+              controller.enqueue({ type: "error", error });
+            }
             controller.close();
           }
+        },
+        cancel() {
+          cancelled = true;
         },
       });
       return { stream };
