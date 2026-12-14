@@ -394,3 +394,7 @@ To be revisited later.
 ### Site header (from the review of WB-31, PR #37)
 
 - [ ] **Make the header links easier to tap on narrow phones.** Below 375px, the links in `src/components/site-header.tsx` have 4px of side padding, so they are small to tap. Any more padding makes the page scroll sideways at 320px. Move the links into a menu on narrow phones.
+
+### Generated pages (from the review of WB-32, PR #40)
+
+- [ ] **Check a generated page before showing it.** `POST /api/generate` streams the model's reply without checking it, so text hidden in a request could steer what the page contains. `checkPage` in `src/lib/catalog.ts` doesn't cover actions either: it accepts `submit_request` on a Button's `press`, or in a `watch` that fires without a click. Fix, in the `/dashboards` page (WB-33): run `checkPage` on the finished page, and run `submit_request` only from a Form that the user submits.
