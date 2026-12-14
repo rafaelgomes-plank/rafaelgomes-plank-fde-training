@@ -394,3 +394,7 @@ To be revisited later.
 ### Component catalog (from the review of WB-34, PR #39)
 
 - [ ] **Limit the size of a generated page.** `checkPage` in `src/lib/catalog.ts` has no limit on the number of elements. With 10,000 nested elements (about 900 KB), json-render's `validateSpec` overflows the stack, so `checkPage` throws instead of returning an issue, and `POST /api/generate` (WB-32) would answer 500 instead of 422. With 3,000, the check takes about 350 ms. Fix: reject pages with more than 500 elements before the structure checks.
+
+### Dashboards page (from the review of WB-33, PR #41)
+
+- [ ] **Redraw less while typing and streaming.** `useField` in `src/components/generated-form.tsx` reads the whole page state, so each keystroke redraws every field. `GeneratedUI` in `src/components/generated-ui.tsx` compares and copies the whole state on every patch, and the charts redraw with it. The cost is small at today's page sizes. Fix: read only the field's own path, skip the copy when a patch doesn't touch the state, and wrap the charts in `memo`.
