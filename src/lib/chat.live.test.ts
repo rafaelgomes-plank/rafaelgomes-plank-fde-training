@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/chat/route";
@@ -15,11 +17,27 @@ const body = JSON.stringify({
   ],
 });
 
+const hasClaude = !spawnSync("claude", ["--version"]).error;
+
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
 describe("live chat", () => {
+  it.skipIf(!hasClaude)("the Claude CLI streams a text reply", async () => {
+    vi.stubEnv("CHAT_MODEL", "haiku");
+    vi.stubEnv("VERCEL_ENV", undefined);
+
+    const response = await POST(
+      new Request("http://localhost/api/chat", { method: "POST", body }),
+    );
+
+    expect(response.status).toBe(200);
+    const types = (await readChunks(response)).map((chunk) => chunk.type);
+    expect(types).toContain("text-delta");
+    expect(types).not.toContain("error");
+  });
+
   for (const [model, key] of [
     ["claude-haiku-5-5", getEnv().ANTHROPIC_API_KEY],
     ["gpt-5.4-mini", getEnv().OPENAI_API_KEY],

@@ -28,6 +28,7 @@ beforeEach(() => {
   vi.stubEnv("OPENAI_API_KEY", "o");
   vi.stubEnv("CHAT_MODEL", undefined);
   vi.stubEnv("BRAVE_SEARCH_KEY", undefined);
+  vi.stubEnv("VERCEL_ENV", undefined);
 });
 
 afterEach(() => {
@@ -44,8 +45,10 @@ async function replyChunks(
 
 describe("chatModel", () => {
   it.each([
-    [undefined, "claude-haiku-5-5", "anthropic"],
-    ["", "claude-haiku-5-5", "anthropic"],
+    [undefined, "haiku", "claude-cli"],
+    ["", "haiku", "claude-cli"],
+    ["opus", "opus", "claude-cli"],
+    ["claude-haiku-5-5", "claude-haiku-5-5", "anthropic"],
     ["claude-sonnet-5-5", "claude-sonnet-5-5", "anthropic"],
     ["gpt-5.4-mini", "gpt-5.4-mini", "openai"],
   ])("maps CHAT_MODEL %s to %s on %s", (value, modelId, provider) => {
@@ -57,8 +60,14 @@ describe("chatModel", () => {
     });
   });
 
-  it.each(["haiku", "gpt-2"])("refuses %s, which neither list holds", (id) => {
-    vi.stubEnv("CHAT_MODEL", id);
+  it("refuses an id that no list holds", () => {
+    vi.stubEnv("CHAT_MODEL", "gpt-2");
+
+    expect(() => chatModel()).toThrow(ChatUnavailableError);
+  });
+
+  it.each(["production", "preview"])("refuses the CLI on %s", (environment) => {
+    vi.stubEnv("VERCEL_ENV", environment);
 
     expect(() => chatModel()).toThrow(ChatUnavailableError);
   });

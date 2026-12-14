@@ -498,7 +498,8 @@ function readOpenAIEvent(
   return event.response;
 }
 
-export type ClaudeCliOptions = { command?: string };
+// `signal` stops the command while it answers.
+export type ClaudeCliOptions = { command?: string; signal?: AbortSignal };
 
 export function claudeCli(options?: ClaudeCliOptions): Provider {
   const name = "claude-cli";
@@ -540,6 +541,7 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
       const child = spawn(/*turbopackIgnore: true*/ command, args, {
         cwd: tmpdir(),
         env: getClaudeCliEnv(),
+        signal: options?.signal,
         stdio: ["pipe", "pipe", "pipe"],
       });
       const exited = new Promise<number | null>((resolve, reject) => {

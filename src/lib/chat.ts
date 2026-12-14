@@ -17,11 +17,15 @@ import {
 import { z } from "zod";
 
 import { type ChatMessage, ChatMetadataSchema } from "@/lib/chat-message";
+import { cliModel } from "@/lib/cli-model";
+import { getConfig } from "@/lib/config";
 import { getEnv } from "@/lib/env";
 import {
   anthropic,
+  claudeCli,
   DEFAULT_MAX_TOKENS,
   MAX_ROUNDS,
+  type Model,
   openai,
   runTool,
 } from "@/lib/providers";
@@ -34,33 +38,48 @@ import {
 
 export class ChatUnavailableError extends Error {}
 
-const BACKENDS = [
+// The local command answers on the developer's Claude login, so deploys can't use it.
+function localCliModel(id: string): LanguageModel {
+  if (getConfig().environment !== "development") {
+    throw new ChatUnavailableError(
+      `claude-cli model "${id}" only runs locally: set CHAT_MODEL to an API model`,
+    );
+  }
+  return cliModel(id);
+}
+
+function requireKey(name: "ANTHROPIC_API_KEY" | "OPENAI_API_KEY"): string {
+  const key = getEnv()[name];
+  if (!key) throw new ChatUnavailableError(`${name} is not set`);
+  return key;
+}
+
+// The first one's first model is the default, as in the terminal.
+const BACKENDS: {
+  models: Model[];
+  model(id: string): LanguageModel;
+}[] = [
+  { models: claudeCli().models, model: localCliModel },
   {
     models: anthropic().models,
-    key: "ANTHROPIC_API_KEY",
-    model: (apiKey: string, id: string) => createAnthropic({ apiKey })(id),
+    model: (id) =>
+      createAnthropic({ apiKey: requireKey("ANTHROPIC_API_KEY") })(id),
   },
   {
     models: openai().models,
-    key: "OPENAI_API_KEY",
-    model: (apiKey: string, id: string) => createOpenAI({ apiKey })(id),
+    model: (id) => createOpenAI({ apiKey: requireKey("OPENAI_API_KEY") })(id),
   },
-] as const;
+];
 
 export function chatModel(): LanguageModel {
-  const env = getEnv();
-  const id = env.CHAT_MODEL || BACKENDS[0].models[0].id;
+  const id = getEnv().CHAT_MODEL || BACKENDS[0].models[0].id;
   const backend = BACKENDS.find(({ models }) =>
     models.some((model) => model.id === id),
   );
   if (!backend) {
-    throw new ChatUnavailableError(
-      `CHAT_MODEL "${id}" is not an Anthropic or OpenAI model`,
-    );
+    throw new ChatUnavailableError(`CHAT_MODEL "${id}" is not a known model`);
   }
-  const apiKey = env[backend.key];
-  if (!apiKey) throw new ChatUnavailableError(`${backend.key} is not set`);
-  return backend.model(apiKey, id);
+  return backend.model(id);
 }
 
 const ToolResultSchema = z.discriminatedUnion("ok", [
