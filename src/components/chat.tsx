@@ -1,0 +1,162 @@
+"use client";
+
+import { useChat } from "@ai-sdk/react";
+import {
+  type KeyboardEvent,
+  type SubmitEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+
+import { Message } from "@/components/message";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { type ChatMessage, isToolPart } from "@/lib/chat-message";
+
+// Renders the stream at most this often, in milliseconds.
+const THROTTLE_MS = 50;
+// Within this many pixels of the end, the reader counts as being at the bottom.
+const BOTTOM_PX = 32;
+
+function hasContent(message: ChatMessage | undefined): boolean {
+  if (message?.role !== "assistant") return false;
+  return message.parts.some(
+    (part) => isToolPart(part) || (part.type === "text" && part.text !== ""),
+  );
+}
+
+type ChatProps = {
+  id: string;
+  initialMessages: ChatMessage[];
+  onBusyChange(busy: boolean): void;
+  onMessages(messages: ChatMessage[]): void;
+};
+
+export function Chat({
+  id,
+  initialMessages,
+  onBusyChange,
+  onMessages,
+}: ChatProps) {
+  const { messages, sendMessage, status, stop, regenerate } =
+    useChat<ChatMessage>({
+      id,
+      messages: initialMessages,
+      throttle: THROTTLE_MS,
+    });
+  const [input, setInput] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const wasBusy = useRef(false);
+
+  const busy = status === "submitted" || status === "streaming";
+
+  // Before paint, so the list is locked as soon as the question shows.
+  useLayoutEffect(() => {
+    if (busy === wasBusy.current) return;
+    wasBusy.current = busy;
+    onBusyChange(busy);
+    // Once per reply, finished or stopped, not once per token.
+    if (status === "ready") onMessages(messages);
+  }, [busy, status, messages, onBusyChange, onMessages]);
+
+  useLayoutEffect(() => {
+    if (!list.current || !following.current) return;
+    list.current.scrollTop = list.current.scrollHeight;
+  }, [messages, status]);
+
+  function trackPosition() {
+    if (!list.current) return;
+    const { scrollHeight, scrollTop, clientHeight } = list.current;
+    following.current = scrollHeight - scrollTop - clientHeight < BOTTOM_PX;
+  }
+
+  function send() {
+    const text = input.trim();
+    if (!text || busy) return;
+    following.current = true;
+    setInput("");
+    sendMessage({ text });
+  }
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    send();
+  }
+
+  function sendOnEnter(event: KeyboardEvent) {
+    // Enter also confirms a character in some input methods.
+    if (event.key !== "Enter" || event.shiftKey) return;
+    if (event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    send();
+  }
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div
+        ref={list}
+        onScroll={trackPosition}
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-6 py-8">
+          {messages.map((message, i) => (
+            <Message
+              key={message.id}
+              message={message}
+              active={busy && i === messages.length - 1}
+            />
+          ))}
+          {busy && !hasContent(messages.at(-1)) && (
+            <span
+              role="status"
+              aria-label="Waiting for WorkBot"
+              className="size-2.5 animate-pulse rounded-full bg-foreground"
+            />
+          )}
+          {status === "error" && (
+            <div role="alert" className="flex items-center gap-3 text-sm">
+              <p className="text-destructive">
+                WorkBot couldn&apos;t finish this reply.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => regenerate()}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="border-t">
+        <form
+          onSubmit={submit}
+          className="mx-auto flex w-full max-w-2xl items-end gap-3 px-6 py-4"
+        >
+          <Textarea
+            aria-label="Message WorkBot"
+            placeholder="Message WorkBot"
+            rows={1}
+            className="max-h-48 min-h-9 resize-none"
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={sendOnEnter}
+          />
+          {busy ? (
+            <Button type="button" variant="outline" size="lg" onClick={stop}>
+              Stop
+            </Button>
+          ) : (
+            <Button type="submit" size="lg" disabled={!input.trim()}>
+              Send
+            </Button>
+          )}
+        </form>
+      </div>
+    </div>
+  );
+}

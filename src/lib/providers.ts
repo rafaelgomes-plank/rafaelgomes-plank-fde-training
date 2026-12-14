@@ -62,7 +62,8 @@ export type Provider = {
 type Field = keyof Omit<Completion, "model" | "messages">;
 
 const MAX_RETRIES = 3;
-const MAX_ROUNDS = 8;
+export const MAX_ROUNDS = 8;
+export const DEFAULT_MAX_TOKENS = 1024;
 
 // Resolves the model and warns about the fields this provider can't apply.
 function prepare(
@@ -535,7 +536,7 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
       if (completion.effort) args.push("--effort", completion.effort);
 
       // No shell, and the prompt goes on stdin, so its text is never parsed as a command.
-      const child = spawn(command, args, {
+      const child = spawn(/*turbopackIgnore: true*/ command, args, {
         cwd: tmpdir(),
         env: getClaudeCliEnv(),
         stdio: ["pipe", "pipe", "pipe"],
