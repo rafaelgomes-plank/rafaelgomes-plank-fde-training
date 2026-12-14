@@ -30,8 +30,8 @@ function hasContent(message: ChatMessage | undefined): boolean {
 type ChatProps = {
   id: string;
   initialMessages: ChatMessage[];
-  onBusyChange(busy: boolean): void;
-  onMessages(messages: ChatMessage[]): void;
+  onBusyChange?(busy: boolean): void;
+  onMessages?(messages: ChatMessage[]): void;
 };
 
 export function Chat({
@@ -57,9 +57,9 @@ export function Chat({
   useLayoutEffect(() => {
     if (busy === wasBusy.current) return;
     wasBusy.current = busy;
-    onBusyChange(busy);
+    onBusyChange?.(busy);
     // Once per reply, however it ends, not once per token.
-    if (!busy) onMessages(messages);
+    if (!busy) onMessages?.(messages);
   }, [busy, messages, onBusyChange, onMessages]);
 
   const latest = useRef({ messages, busy, stop, onMessages });
@@ -73,7 +73,7 @@ export function Chat({
       const { messages, busy, stop, onMessages } = latest.current;
       if (!busy) return;
       stop();
-      onMessages(messages);
+      onMessages?.(messages);
     }
     window.addEventListener("pagehide", stopAndSave);
     return () => {

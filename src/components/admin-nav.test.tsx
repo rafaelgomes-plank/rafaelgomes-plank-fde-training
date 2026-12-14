@@ -15,12 +15,13 @@ describe("AdminNav", () => {
     navigation.pathname = "/admin";
   });
 
-  it("links Overview to /admin and Settings to /admin/settings", () => {
+  it("links to Overview, Assistant and Settings in that order", () => {
     const markup = renderToStaticMarkup(<AdminNav />);
 
     expect(markup).toContain('aria-label="Admin"');
     expect(links(markup).map(({ text, href }) => [text, href])).toEqual([
       ["Overview", "/admin"],
+      ["Assistant", "/admin/assistant"],
       ["Settings", "/admin/settings"],
     ]);
   });
@@ -28,27 +29,54 @@ describe("AdminNav", () => {
   it("highlights Overview on /admin", () => {
     const markup = renderToStaticMarkup(<AdminNav />);
 
-    expect(links(markup).map(({ current }) => current)).toEqual([true, false]);
+    expect(links(markup).map(({ current }) => current)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it("highlights Assistant on /admin/assistant", () => {
+    navigation.pathname = "/admin/assistant";
+    const markup = renderToStaticMarkup(<AdminNav />);
+
+    expect(links(markup).map(({ current }) => current)).toEqual([
+      false,
+      true,
+      false,
+    ]);
   });
 
   it("highlights Settings on /admin/settings", () => {
     navigation.pathname = "/admin/settings";
     const markup = renderToStaticMarkup(<AdminNav />);
 
-    expect(links(markup).map(({ current }) => current)).toEqual([false, true]);
+    expect(links(markup).map(({ current }) => current)).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 
   it("keeps Settings highlighted on pages under /admin/settings", () => {
     navigation.pathname = "/admin/settings/deployment";
     const markup = renderToStaticMarkup(<AdminNav />);
 
-    expect(links(markup).map(({ current }) => current)).toEqual([false, true]);
+    expect(links(markup).map(({ current }) => current)).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 
-  it("highlights nothing on a page that matches neither link", () => {
+  it("highlights nothing on a page that matches no link", () => {
     navigation.pathname = "/admin/unknown";
     const markup = renderToStaticMarkup(<AdminNav />);
 
-    expect(links(markup).map(({ current }) => current)).toEqual([false, false]);
+    expect(links(markup).map(({ current }) => current)).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 });
