@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 
-import { catalog, TONES } from "@/lib/catalog";
+import { catalog, checkPage, TONES } from "@/lib/catalog";
 import { REQUEST_PRIORITIES, REQUEST_TEAMS } from "@/lib/request-model";
 
 const COMPONENTS = [
@@ -110,6 +110,7 @@ describe("catalog.validate", () => {
       "Progress",
       { label: "Done", value: 0, max: 0 },
     ],
+    ["a negative Progress", "Progress", { label: "Done", value: -1, max: 20 }],
     ["an unknown component", "Carousel", {}],
   ])("rejects %s", (_case, type, props) => {
     expect(accepts(type, props)).toBe(false);
@@ -183,5 +184,118 @@ describe("catalog.validate", () => {
 
   it("rejects an unknown action", () => {
     expect(catalog.validate(form("delete_request")).success).toBe(false);
+  });
+});
+
+describe("checkPage", () => {
+  const page = (children: string[]) => ({
+    type: "Page",
+    props: { title: "Requests", description: null },
+    children,
+  });
+  const stack = (children: string[]) => ({
+    type: "Stack",
+    props: { direction: "vertical", gap: "md" },
+    children,
+  });
+  const form = (children: string[]) => ({
+    type: "Form",
+    props: { title: null, description: null },
+    children,
+  });
+  const checkbox = (name: string) => ({
+    type: "Checkbox",
+    props: { name, label: "Urgent", checked: null },
+    children: [],
+  });
+  const text = (children: string[] = []) => ({
+    type: "Text",
+    props: { text: "Hello", muted: false },
+    children,
+  });
+
+  it("finds nothing wrong with a valid page", () => {
+    const elements = {
+      page: page(["first", "second"]),
+      first: form(["group"]),
+      group: stack(["a", "b"]),
+      a: checkbox("urgent"),
+      b: checkbox("remote"),
+      // Another form can use the same name.
+      second: form(["c"]),
+      c: checkbox("urgent"),
+    };
+    expect(checkPage({ root: "page", elements })).toEqual([]);
+  });
+
+  it("names the invalid prop of an element", () => {
+    const issues = checkPage(pageWith("Grid", { columns: 5 }));
+    expect(issues.map(({ path }) => path)).toEqual([
+      "elements.child.props.columns",
+    ]);
+  });
+
+  it.each([null, "page", {}])("rejects %j, which isn't a page", (value) => {
+    expect(checkPage(value)).not.toEqual([]);
+  });
+
+  it.each([
+    ["no elements", "page", {}, "root", /not found/],
+    ["an empty root", "", { page: page([]) }, "root", /no root/],
+    ["an unknown root", "zz", { page: page([]) }, "root", /not found/],
+    [
+      "a missing child",
+      "page",
+      { page: page(["gone"]) },
+      "elements.page",
+      /does not exist/,
+    ],
+    [
+      "a root that isn't a Page",
+      "main",
+      { main: stack([]) },
+      "elements.main",
+      /root must be a Page/,
+    ],
+    [
+      "a second Page",
+      "page",
+      { page: page(["inner"]), inner: page([]) },
+      "elements.inner",
+      /Only the root/,
+    ],
+    [
+      "a component that can't hold children",
+      "page",
+      { page: page(["a"]), a: text(["b"]), b: text() },
+      "elements.a",
+      /Text can't have children/,
+    ],
+    [
+      "two fields with one name in a form",
+      "page",
+      {
+        page: page(["form"]),
+        form: form(["group", "b"]),
+        group: stack(["a"]),
+        a: checkbox("urgent"),
+        b: checkbox("urgent"),
+      },
+      "elements.form",
+      /Two fields are named "urgent"/,
+    ],
+  ])("rejects %s", (_case, root, elements, path, message) => {
+    expect(checkPage({ root, elements })).toContainEqual({
+      path,
+      message: expect.stringMatching(message),
+    });
+  });
+
+  it("rejects elements that contain each other", () => {
+    const elements = { page: page(["a"]), a: stack(["b"]), b: stack(["a"]) };
+    expect(checkPage({ root: "page", elements })).toEqual([
+      { path: "elements.a", message: "It contains itself." },
+      { path: "elements.b", message: "It contains itself." },
+    ]);
   });
 });

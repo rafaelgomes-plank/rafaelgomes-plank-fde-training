@@ -1,10 +1,14 @@
 // No server code here, so Client Components may import it.
 
-import { defineCatalog } from "@json-render/core";
+import { defineCatalog, validateSpec, type Spec } from "@json-render/core";
 import { schema } from "@json-render/react/schema";
 import { z } from "zod";
 
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import {
+  toRequestValidationIssues,
+  type RequestValidationIssue,
+} from "@/lib/validation";
 
 export const TONES = [
   "neutral",
@@ -107,7 +111,7 @@ export const catalog = defineCatalog(pageSchema, {
     Progress: {
       props: z.object({
         label: z.string(),
-        value: z.number(),
+        value: z.number().nonnegative(),
         max: z.number().positive(),
       }),
       description:
@@ -238,7 +242,8 @@ export const catalog = defineCatalog(pageSchema, {
   },
   actions: {
     submit_request: {
-      // The handler must validate these: json-render doesn't check action params.
+      // json-render doesn't check action params, so the handler must validate them.
+      // TODO: move this schema out and export it once that handler exists.
       params: z.object({
         title: z.string().nullable(),
         details: z.string().nullable(),
@@ -255,3 +260,76 @@ export const catalog = defineCatalog(pageSchema, {
     },
   },
 });
+
+type Elements = Spec["elements"];
+
+const FIELD_TYPES = new Set(["Input", "Textarea", "Select", "Checkbox"]);
+
+const CONTAINER_TYPES = new Set(
+  Object.entries(catalog.data.components)
+    .filter(([, component]) => "slots" in component)
+    .map(([name]) => name),
+);
+
+function childKeys({ children = [], slots = {} }: Elements[string]): string[] {
+  return [...children, ...Object.values(slots).flat()];
+}
+
+function descendants(elements: Elements, key: string): Set<string> {
+  const found = new Set<string>();
+  const pending = childKeys(elements[key]);
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    if (found.has(next)) continue;
+    found.add(next);
+    pending.push(...childKeys(elements[next]));
+  }
+  return found;
+}
+
+function repeatedFieldNames(elements: Elements, form: string): string[] {
+  const names = [...descendants(elements, form)]
+    .map((key) => elements[key])
+    .filter(({ type }) => FIELD_TYPES.has(type))
+    .map(({ props }) => String(props.name));
+  return [...new Set(names.filter((name, i) => names.indexOf(name) !== i))];
+}
+
+function elementIssues({ root, elements }: Spec, key: string): string[] {
+  const { type } = elements[key];
+  const issues: string[] = [];
+  if (key === root && type !== "Page") issues.push("The root must be a Page.");
+  if (key !== root && type === "Page")
+    issues.push("Only the root can be a Page.");
+  if (childKeys(elements[key]).length > 0 && !CONTAINER_TYPES.has(type)) {
+    issues.push(`${type} can't have children.`);
+  }
+  if (descendants(elements, key).has(key)) issues.push("It contains itself.");
+  if (type !== "Form") return issues;
+  return issues.concat(
+    repeatedFieldNames(elements, key).map(
+      (name) => `Two fields are named "${name}".`,
+    ),
+  );
+}
+
+// catalog.validate() checks each element; this also checks how they fit together.
+export function checkPage(page: unknown): RequestValidationIssue[] {
+  const result = catalog.validate(page);
+  if (!result.success) {
+    return toRequestValidationIssues(result.error ?? { issues: [] });
+  }
+  const spec = result.data as Spec;
+  const structure = validateSpec(spec).issues;
+  if (structure.length > 0) {
+    return structure.map(({ elementKey, message }) => ({
+      path: elementKey ? `elements.${elementKey}` : "root",
+      message,
+    }));
+  }
+  return Object.keys(spec.elements).flatMap((key) =>
+    elementIssues(spec, key).map((message) => ({
+      path: `elements.${key}`,
+      message,
+    })),
+  );
+}
