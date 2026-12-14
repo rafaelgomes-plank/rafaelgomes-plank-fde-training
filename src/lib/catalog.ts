@@ -286,16 +286,38 @@ function descendants(elements: Elements, key: string): Set<string> {
   return found;
 }
 
-function repeatedFieldNames(elements: Elements, form: string): string[] {
-  const names = [...descendants(elements, form)]
-    .map((key) => elements[key])
-    .filter(({ type }) => FIELD_TYPES.has(type))
-    .map(({ props }) => String(props.name));
-  return [...new Set(names.filter((name, i) => names.indexOf(name) !== i))];
+function duplicates(values: string[]): string[] {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const value of values) {
+    if (seen.has(value)) repeated.add(value);
+    seen.add(value);
+  }
+  return [...repeated];
+}
+
+function fieldKeys(elements: Elements, form: string): string[] {
+  return [...descendants(elements, form)].filter((key) =>
+    FIELD_TYPES.has(elements[key].type),
+  );
+}
+
+function formIssues(elements: Elements, form: string): string[] {
+  const names = fieldKeys(elements, form)
+    .map((key) => elements[key].props.name)
+    .filter((name) => typeof name === "string");
+  const issues = duplicates(names).map(
+    (name) => `Two fields are named "${name}".`,
+  );
+  const nested = [...descendants(elements, form)].some(
+    (key) => key !== form && elements[key].type === "Form",
+  );
+  if (nested) issues.push("A Form can't contain another Form.");
+  return issues;
 }
 
 function elementIssues({ root, elements }: Spec, key: string): string[] {
-  const { type } = elements[key];
+  const { type, props } = elements[key];
   const issues: string[] = [];
   if (key === root && type !== "Page") issues.push("The root must be a Page.");
   if (key !== root && type === "Page")
@@ -304,12 +326,18 @@ function elementIssues({ root, elements }: Spec, key: string): string[] {
     issues.push(`${type} can't have children.`);
   }
   if (descendants(elements, key).has(key)) issues.push("It contains itself.");
+  if (FIELD_TYPES.has(type) && typeof props.name !== "string") {
+    issues.push("A field's name must be plain text.");
+  }
   if (type !== "Form") return issues;
-  return issues.concat(
-    repeatedFieldNames(elements, key).map(
-      (name) => `Two fields are named "${name}".`,
-    ),
+  return issues.concat(formIssues(elements, key));
+}
+
+function sharedFieldKeys(elements: Elements): string[] {
+  const forms = Object.keys(elements).filter(
+    (key) => elements[key].type === "Form",
   );
+  return duplicates(forms.flatMap((form) => fieldKeys(elements, form)));
 }
 
 // catalog.validate() checks each element; this also checks how they fit together.
@@ -318,7 +346,12 @@ export function checkPage(page: unknown): RequestValidationIssue[] {
   if (!result.success) {
     return toRequestValidationIssues(result.error ?? { issues: [] });
   }
-  const spec = result.data as Spec;
+  // Without a prototype, a key such as "constructor" isn't found by accident.
+  const elements: Elements = Object.assign(
+    Object.create(null),
+    result.data?.elements,
+  );
+  const spec = { ...result.data, elements } as Spec;
   const structure = validateSpec(spec).issues;
   if (structure.length > 0) {
     return structure.map(({ elementKey, message }) => ({
@@ -326,10 +359,15 @@ export function checkPage(page: unknown): RequestValidationIssue[] {
       message,
     }));
   }
-  return Object.keys(spec.elements).flatMap((key) =>
+  const issues = Object.keys(elements).flatMap((key) =>
     elementIssues(spec, key).map((message) => ({
       path: `elements.${key}`,
       message,
     })),
   );
+  const shared = sharedFieldKeys(elements).map((key) => ({
+    path: `elements.${key}`,
+    message: "A field can't belong to two Forms.",
+  }));
+  return issues.concat(shared);
 }

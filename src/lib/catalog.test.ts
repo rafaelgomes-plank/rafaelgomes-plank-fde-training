@@ -203,7 +203,7 @@ describe("checkPage", () => {
     props: { title: null, description: null },
     children,
   });
-  const checkbox = (name: string) => ({
+  const checkbox = (name: unknown) => ({
     type: "Checkbox",
     props: { name, label: "Urgent", checked: null },
     children: [],
@@ -284,6 +284,48 @@ describe("checkPage", () => {
       "elements.form",
       /Two fields are named "urgent"/,
     ],
+    [
+      "an unknown root named like an Object property",
+      "constructor",
+      { a: text() },
+      "root",
+      /not found/,
+    ],
+    [
+      "a field name read from the state",
+      "page",
+      {
+        page: page(["form"]),
+        form: form(["a"]),
+        a: checkbox({ $state: "/x" }),
+      },
+      "elements.a",
+      /name must be plain text/,
+    ],
+    [
+      "a Form inside another Form",
+      "page",
+      {
+        page: page(["form"]),
+        form: form(["group"]),
+        group: stack(["inner"]),
+        inner: form([]),
+      },
+      "elements.form",
+      /can't contain another Form/,
+    ],
+    [
+      "a field shared by two Forms",
+      "page",
+      {
+        page: page(["first", "second"]),
+        first: form(["a"]),
+        second: form(["a"]),
+        a: checkbox("urgent"),
+      },
+      "elements.a",
+      /can't belong to two Forms/,
+    ],
   ])("rejects %s", (_case, root, elements, path, message) => {
     expect(checkPage({ root, elements })).toContainEqual({
       path,
@@ -291,11 +333,40 @@ describe("checkPage", () => {
     });
   });
 
+  it.each(["constructor", "toString", "__proto__"])(
+    "rejects a missing child named %s",
+    (name) => {
+      const issues = checkPage({
+        root: "page",
+        elements: { page: page([name]) },
+      });
+      expect(issues).toEqual([
+        {
+          path: "elements.page",
+          message: expect.stringMatching(/does not exist/),
+        },
+      ]);
+    },
+  );
+
   it("rejects elements that contain each other", () => {
     const elements = { page: page(["a"]), a: stack(["b"]), b: stack(["a"]) };
     expect(checkPage({ root: "page", elements })).toEqual([
       { path: "elements.a", message: "It contains itself." },
       { path: "elements.b", message: "It contains itself." },
+    ]);
+  });
+
+  it("doesn't call two names read from the state repeated", () => {
+    const elements = {
+      page: page(["form"]),
+      form: form(["a", "b"]),
+      a: checkbox({ $state: "/x" }),
+      b: checkbox({ $state: "/y" }),
+    };
+    expect(checkPage({ root: "page", elements })).toEqual([
+      { path: "elements.a", message: "A field's name must be plain text." },
+      { path: "elements.b", message: "A field's name must be plain text." },
     ]);
   });
 });
