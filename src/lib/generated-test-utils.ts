@@ -76,18 +76,6 @@ export const dashboard = pageOf(
         on: {
           submit: {
             action: "submit_request",
-            params: {
-              title: { $state: "/form/title" },
-              details: { $state: "/form/details" },
-              team: { $state: "/form/team" },
-              priority: null,
-              answers: [
-                {
-                  label: "Vendor contact",
-                  value: { $state: "/form/contact" },
-                },
-              ],
-            },
           },
         },
       },

@@ -242,21 +242,10 @@ export const catalog = defineCatalog(pageSchema, {
   },
   actions: {
     submit_request: {
-      // Only for the model: a request is filed from the form's own fields, so it
-      // never holds anything the user didn't see.
-      params: z.object({
-        title: z.string().nullable(),
-        details: z.string().nullable(),
-        team: z.string().nullable(),
-        priority: z.string().nullable(),
-        answers: z.array(
-          z.object({
-            label: z.string(),
-            value: z.union([scalar, z.boolean()]).nullable(),
-          }),
-        ),
-      }),
-      description: `File the form's answers as a request. Use it only on a Form's submit event. Params: { title, details, team, priority, answers }. Read each one from the state the fields are bound to, such as { "$state": "/form/title" }, and use null for one the form doesn't ask for. title has 3 to 70 characters, and title and details are required, so every form asks for both. Name their fields title, details, team and priority. A value without a field is ignored, so a form for one team has a team Select with that team set in the state. team is one of: ${teams}. priority is one of: ${priorities}. answers holds every other field as [{ "label": "<field label>", "value": { "$state": "/form/<name>" } }], or [] when there is none.`,
+      // No params: the form's own fields are filed, so a request never holds
+      // anything the user didn't see.
+      params: z.object({}),
+      description: `File the form's answers as a request. Use it only on a Form's submit event, as { "action": "submit_request" } with no params: every field in the form is sent by itself. Title and details are required, and title has 3 to 70 characters, so every form has a field for both. Name their fields title, details, team and priority, and name any other field as you like. A value without a field isn't sent, so a form for one team has a team Select with that team set in the state. team is one of: ${teams}. priority is one of: ${priorities}.`,
     },
   },
 });

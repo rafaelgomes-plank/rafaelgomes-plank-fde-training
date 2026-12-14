@@ -66,7 +66,12 @@ describe("catalog.prompt", () => {
     const line = prompt
       .split("\n")
       .find((text) => text.startsWith("- submit_request:"));
-    for (const word of ["answers", ...REQUEST_TEAMS, ...REQUEST_PRIORITIES]) {
+    for (const word of [
+      "title",
+      "details",
+      ...REQUEST_TEAMS,
+      ...REQUEST_PRIORITIES,
+    ]) {
       expect(line).toContain(word);
     }
   });
@@ -143,15 +148,6 @@ describe("catalog.validate", () => {
         on: {
           submit: {
             action,
-            params: {
-              title: { $state: "/form/title" },
-              details: { $state: "/form/details" },
-              team: null,
-              priority: null,
-              answers: [
-                { label: "Cost center", value: { $state: "/form/costCenter" } },
-              ],
-            },
           },
         },
         children: ["title", "send"],
