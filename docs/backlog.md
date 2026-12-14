@@ -38,6 +38,7 @@ The WorkBot tickets from Linear (team WorkBot, project WB). The table lists ever
 | [WB-32](#wb-32) | [Generate pages from a prompt with `POST /api/generate`](https://linear.app/workbot-rmg/issue/WB-32/generate-pages-from-a-prompt-with-post-apigenerate)                                           |           | M    | Backlog | WB-34              |
 | [WB-33](#wb-33) | [Add a `/dashboards` page that builds and edits pages](https://linear.app/workbot-rmg/issue/WB-33/add-a-dashboards-page-that-builds-and-edits-pages)                                              |           | M    | Backlog | WB-34              |
 | [WB-34](#wb-34) | [Add the component catalog for generated pages](https://linear.app/workbot-rmg/issue/WB-34/add-the-component-catalog-for-generated-pages)                                                         |           | S    | Backlog |                    |
+| [WB-35](#wb-35) | [Remember facts about each person and let them forget them](https://linear.app/workbot-rmg/issue/WB-35/remember-facts-about-each-person-and-let-them-forget-them)                                 |           | M    | Backlog |                    |
 
 ## WB-1
 
@@ -335,13 +336,21 @@ The WorkBot tickets from Linear (team WorkBot, project WB). The table lists ever
 - [ ] **GIVEN** a Metric, **WHEN** its value is `"$1,240"` or `17`, **THEN** the catalog accepts both.
 - [ ] **GIVEN** a component with a missing prop, an unknown tone or a 5-column grid, **WHEN** it is checked against the catalog, **THEN** it is rejected.
 
+## WB-35
+
+**Remember facts about each person and let them forget them**
+
+- [ ] **GIVEN** a person with a `visitor` cookie, **WHEN** they tell WorkBot their team and the reply finishes, **THEN** that fact is stored for them once and WorkBot receives it in their next conversation.
+- [ ] **GIVEN** a caller without a valid `visitor` cookie, **WHEN** they post to `/api/chat`, **THEN** they get a normal reply and no memory is stored.
+- [ ] **GIVEN** a person with memories, **WHEN** they open `/settings` and forget one, or confirm "Forget all", **THEN** those memories disappear from the page and are no longer stored.
+- [ ] **GIVEN** two people with memories, **WHEN** one sends a forget request with the id of the other's memory, **THEN** the other's memory is still stored.
+
 ## Follow-ups
 
 Findings deferred from PR reviews, grouped by PR. None has its own Linear ticket yet.
 
 ### Request funnel (from the review of WB-19, PR #29)
 
-- [ ] **Validate the `visitor` cookie.** `track` in `src/lib/analytics.tsx` sends any `visitor` cookie value as the PostHog `distinct_id`. Anyone can set it to another visitor's id or a very long string and forge or pollute events. Fix: send events only when the value is a UUID (`z.uuid()`).
 - [ ] **Skip `public/` files in the proxy matcher.** The matcher in `src/proxy.ts` still runs the proxy for files such as `robots.txt`, `icon.svg` and `apple-icon.png`. Fix: also exclude paths with a file extension: `/((?!api|_next|.*\\..*).*)`.
 
 ### LLM providers (from the review of WB-25, PR #31)

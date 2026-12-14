@@ -1,18 +1,14 @@
 import { memo } from "react";
 
 import { Markdown } from "@/components/markdown";
+import { Notice } from "@/components/notice";
 import { ToolCall } from "@/components/tool-call";
 import {
   type ChatMessage,
   type ChatPart,
   isToolPart,
+  messageText,
 } from "@/lib/chat-message";
-
-function messageText(message: ChatMessage): string {
-  return message.parts
-    .map((part) => (part.type === "text" ? part.text : ""))
-    .join("");
-}
 
 function Part({ part, active }: { part: ChatPart; active: boolean }) {
   if (part.type === "text") {
@@ -41,6 +37,12 @@ export const Message = memo(function Message({
   }
   return (
     <div className="flex flex-col gap-4">
+      {message.metadata?.memoryUnavailable && (
+        <Notice>
+          WorkBot couldn&apos;t reach its memories. This reply doesn&apos;t use
+          them, and nothing from it will be remembered.
+        </Notice>
+      )}
       {message.parts.map((part, i) => (
         <Part key={i} part={part} active={active} />
       ))}

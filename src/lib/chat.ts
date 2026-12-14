@@ -16,7 +16,11 @@ import {
 } from "ai";
 import { z } from "zod";
 
-import { type ChatMessage, ChatMetadataSchema } from "@/lib/chat-message";
+import {
+  type ChatMessage,
+  ChatMetadataSchema,
+  messageText,
+} from "@/lib/chat-message";
 import { cliModel } from "@/lib/cli-model";
 import { getConfig } from "@/lib/config";
 import { getEnv } from "@/lib/env";
@@ -25,8 +29,8 @@ import {
   claudeCli,
   DEFAULT_MAX_TOKENS,
   MAX_ROUNDS,
-  type Model,
   openai,
+  type Provider,
   runTool,
 } from "@/lib/providers";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
@@ -42,7 +46,7 @@ export class ChatUnavailableError extends Error {}
 function localCliModel(id: string): LanguageModel {
   if (getConfig().environment !== "development") {
     throw new ChatUnavailableError(
-      `claude-cli model "${id}" only runs locally: set CHAT_MODEL to an API model`,
+      "claude-cli only runs locally: set CHAT_PROVIDER to anthropic or openai",
     );
   }
   return cliModel(id);
@@ -54,32 +58,35 @@ function requireKey(name: "ANTHROPIC_API_KEY" | "OPENAI_API_KEY"): string {
   return key;
 }
 
-// The first one's first model is the default, as in the terminal.
+// The first one is the default.
 const BACKENDS: {
-  models: Model[];
+  provider: Provider;
   model(id: string): LanguageModel;
 }[] = [
-  { models: claudeCli().models, model: localCliModel },
+  { provider: claudeCli(), model: localCliModel },
   {
-    models: anthropic().models,
+    provider: anthropic(),
     model: (id) =>
       createAnthropic({ apiKey: requireKey("ANTHROPIC_API_KEY") })(id),
   },
   {
-    models: openai().models,
+    provider: openai(),
     model: (id) => createOpenAI({ apiKey: requireKey("OPENAI_API_KEY") })(id),
   },
 ];
 
-export function chatModel(): LanguageModel {
-  const id = getEnv().CHAT_MODEL || BACKENDS[0].models[0].id;
-  const backend = BACKENDS.find(({ models }) =>
-    models.some((model) => model.id === id),
-  );
+export type ModelSize = "small" | "large";
+
+// Where each provider lists its model of that size.
+const MODEL_INDEX: Record<ModelSize, number> = { small: 0, large: 1 };
+
+export function chatModel(size: ModelSize = "small"): LanguageModel {
+  const name = getEnv().CHAT_PROVIDER || BACKENDS[0].provider.name;
+  const backend = BACKENDS.find(({ provider }) => provider.name === name);
   if (!backend) {
-    throw new ChatUnavailableError(`CHAT_MODEL "${id}" is not a known model`);
+    throw new ChatUnavailableError(`CHAT_PROVIDER "${name}" is not known`);
   }
-  return backend.model(id);
+  return backend.model(backend.provider.models[MODEL_INDEX[size]].id);
 }
 
 const ToolResultSchema = z.discriminatedUnion("ok", [
@@ -182,6 +189,12 @@ type ChatTurn = {
   model: LanguageModel;
   messages: ChatMessage[];
   tools: ToolSet;
+  // Added to the system prompt.
+  note?: string;
+  memoryUnavailable?: boolean;
+  // Gets the reply's text once it ends normally: never for a reply that
+  // failed, was stopped or was cut short.
+  onFinished?(text: string): void;
   abortSignal?: AbortSignal;
 };
 
@@ -189,11 +202,14 @@ export async function streamChat({
   model,
   messages,
   tools,
+  note,
+  memoryUnavailable,
+  onFinished,
   abortSignal,
 }: ChatTurn) {
   const result = streamText({
     model,
-    instructions: SYSTEM_PROMPT,
+    instructions: note ? `${SYSTEM_PROMPT}\n${note}` : SYSTEM_PROMPT,
     // A tool call that Stop cut off has no result to send back.
     messages: await convertToModelMessages(messages, {
       tools,
@@ -207,9 +223,17 @@ export async function streamChat({
   return toUIMessageStream<ToolSet, ChatMessage>({
     stream: result.stream,
     tools,
-    messageMetadata: ({ part }) =>
-      part.type === "finish" && isCutShort(part.finishReason)
-        ? { cutShort: true }
-        : undefined,
+    messageMetadata: ({ part }) => {
+      if (part.type === "start" && memoryUnavailable) {
+        return { memoryUnavailable };
+      }
+      if (part.type === "finish" && isCutShort(part.finishReason)) {
+        return { cutShort: true };
+      }
+    },
+    onEnd: ({ responseMessage, finishReason, isAborted, isCancelled }) => {
+      if (isAborted || isCancelled || finishReason !== "stop") return;
+      onFinished?.(messageText(responseMessage));
+    },
   });
 }

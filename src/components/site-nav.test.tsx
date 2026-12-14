@@ -5,7 +5,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SiteNav } from "@/components/site-nav";
 
-const LABELS = ["Chat", "Dashboards", "Requests", "Policies", "Admin"];
+const LABELS = [
+  "Chat",
+  "Dashboards",
+  "Requests",
+  "Policies",
+  "Settings",
+  "Admin",
+];
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/requests/42" }));
 

@@ -5,7 +5,7 @@ type Step = Awaited<ReturnType<MockLanguageModelV4["doStream"]>>;
 type Part = Step["stream"] extends ReadableStream<infer P> ? P : never;
 type Reason = Extract<Part, { type: "finish" }>["finishReason"]["unified"];
 
-function finish(reason: Reason): Part {
+function finish(reason: Reason): Extract<Part, { type: "finish" }> {
   return {
     type: "finish",
     finishReason: { unified: reason, raw: undefined },
@@ -51,6 +51,21 @@ export function mockModel(...steps: Part[][]) {
         chunks: steps[Math.min(call++, steps.length - 1)],
       }),
     }),
+  });
+}
+
+// Answers every generateText call with this value as JSON.
+export function mockObjectModel(value: unknown) {
+  return new MockLanguageModelV4({
+    doGenerate: async () => {
+      const { finishReason, usage } = finish("stop");
+      return {
+        content: [{ type: "text", text: JSON.stringify(value) }],
+        finishReason,
+        usage,
+        warnings: [],
+      };
+    },
   });
 }
 

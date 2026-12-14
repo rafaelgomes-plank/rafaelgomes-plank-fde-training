@@ -15,6 +15,7 @@ import {
   textStep,
   toolStep,
 } from "@/lib/chat-test-utils";
+import { anthropic, claudeCli, openai } from "@/lib/providers";
 import { getTools } from "@/lib/tools";
 
 const question: ChatMessage = {
@@ -26,7 +27,7 @@ const question: ChatMessage = {
 beforeEach(() => {
   vi.stubEnv("ANTHROPIC_API_KEY", "a");
   vi.stubEnv("OPENAI_API_KEY", "o");
-  vi.stubEnv("CHAT_MODEL", undefined);
+  vi.stubEnv("CHAT_PROVIDER", undefined);
   vi.stubEnv("BRAVE_SEARCH_KEY", undefined);
   vi.stubEnv("VERCEL_ENV", undefined);
 });
@@ -45,23 +46,33 @@ async function replyChunks(
 
 describe("chatModel", () => {
   it.each([
-    [undefined, "haiku", "claude-cli"],
-    ["", "haiku", "claude-cli"],
-    ["opus", "opus", "claude-cli"],
-    ["claude-haiku-5-5", "claude-haiku-5-5", "anthropic"],
-    ["claude-sonnet-5-5", "claude-sonnet-5-5", "anthropic"],
-    ["gpt-5.4-mini", "gpt-5.4-mini", "openai"],
-  ])("maps CHAT_MODEL %s to %s on %s", (value, modelId, provider) => {
-    vi.stubEnv("CHAT_MODEL", value);
+    [undefined, "claude-cli", "haiku", "sonnet"],
+    ["", "claude-cli", "haiku", "sonnet"],
+    ["claude-cli", "claude-cli", "haiku", "sonnet"],
+    ["anthropic", "anthropic", "claude-haiku-5-5", "claude-sonnet-5-5"],
+    ["openai", "openai", "gpt-5.4-mini", "gpt-5.5"],
+  ])(
+    "maps CHAT_PROVIDER %s to %s with %s and %s",
+    (value, name, small, large) => {
+      vi.stubEnv("CHAT_PROVIDER", value);
+      const provider = expect.stringContaining(name);
 
-    expect(chatModel()).toMatchObject({
-      modelId,
-      provider: expect.stringContaining(provider),
-    });
+      expect(chatModel()).toMatchObject({ modelId: small, provider });
+      expect(chatModel("small")).toMatchObject({ modelId: small, provider });
+      expect(chatModel("large")).toMatchObject({ modelId: large, provider });
+    },
+  );
+
+  it("offers no Opus model", () => {
+    const ids = [claudeCli(), anthropic(), openai()].flatMap(({ models }) =>
+      models.map(({ id }) => id),
+    );
+
+    expect(ids.join()).not.toContain("opus");
   });
 
-  it("refuses an id that no list holds", () => {
-    vi.stubEnv("CHAT_MODEL", "gpt-2");
+  it("refuses an unknown provider", () => {
+    vi.stubEnv("CHAT_PROVIDER", "gemini");
 
     expect(() => chatModel()).toThrow(ChatUnavailableError);
   });
@@ -73,10 +84,10 @@ describe("chatModel", () => {
   });
 
   it.each([
-    ["claude-haiku-5-5", "ANTHROPIC_API_KEY"],
-    ["gpt-5.4-mini", "OPENAI_API_KEY"],
-  ])("refuses %s without %s", (id, key) => {
-    vi.stubEnv("CHAT_MODEL", id);
+    ["anthropic", "ANTHROPIC_API_KEY"],
+    ["openai", "OPENAI_API_KEY"],
+  ])("refuses %s without %s", (name, key) => {
+    vi.stubEnv("CHAT_PROVIDER", name);
     vi.stubEnv(key, undefined);
 
     expect(() => chatModel()).toThrow(`${key} is not set`);
@@ -190,6 +201,54 @@ describe("streamChat", () => {
     expect(chunks.at(-1)).toMatchObject({
       messageMetadata: { cutShort: true },
     });
+  });
+
+  it("adds the note after the system prompt", async () => {
+    const model = mockModel(textStep(["Hi"]));
+    const stream = await streamChat({
+      model,
+      messages: [question],
+      tools: {},
+      note: "The note.",
+    });
+    await readChunks(createUIMessageStreamResponse({ stream }));
+
+    expect(model.doStreamCalls[0].prompt[0].content).toMatch(
+      /^You are WorkBot[^]*\nThe note\.$/,
+    );
+  });
+
+  it.each([
+    ["ends normally", textStep(["Hel", "lo"]), ["Hello"]],
+    ["hits the token limit", textStep(["Hel"], "length"), []],
+    ["fails", textStep(["Hel"], "error"), []],
+    ["hits the step limit", toolStep("calculator", { expression: "1" }), []],
+  ])("reports the text of a reply that %s", async (_, step, reported) => {
+    const onFinished = vi.fn();
+    const stream = await streamChat({
+      model: mockModel(step),
+      messages: [question],
+      tools: chatTools(),
+      onFinished,
+    });
+    await readChunks(createUIMessageStreamResponse({ stream }));
+
+    expect(onFinished.mock.calls.flat()).toEqual(reported);
+  });
+
+  it("doesn't report a reply the reader cancelled", async () => {
+    const onFinished = vi.fn();
+    const stream = await streamChat({
+      model: mockModel(textStep(["Hel", "lo"])),
+      messages: [question],
+      tools: {},
+      onFinished,
+    });
+    const reader = stream.getReader();
+    await reader.read();
+    await reader.cancel();
+
+    expect(onFinished).not.toHaveBeenCalled();
   });
 
   it("leaves out a tool call that Stop cut off", async () => {

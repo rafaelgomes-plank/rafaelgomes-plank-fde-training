@@ -22,4 +22,12 @@ export const SCHEMA_STATEMENTS = [
     content text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
+  `CREATE TABLE IF NOT EXISTS memories (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    visitor text NOT NULL,
+    kind text NOT NULL,
+    text text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (visitor, text)
+  )`,
 ] as const;

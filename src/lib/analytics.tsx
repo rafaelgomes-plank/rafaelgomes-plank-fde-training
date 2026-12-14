@@ -1,7 +1,6 @@
 import "server-only";
 
 import { io } from "next/cache";
-import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
 
@@ -11,7 +10,7 @@ import type {
   RequestStatus,
   RequestTeam,
 } from "@/lib/request-model";
-import { VISITOR_COOKIE } from "@/proxy";
+import { visitorId } from "@/lib/visitor";
 
 const POSTHOG_CAPTURE_URL = "https://us.i.posthog.com/i/v0/e/";
 const SEND_TIMEOUT_MS = 5000;
@@ -67,7 +66,7 @@ export async function track<E extends AnalyticsEvent>(
   try {
     // Read the cookie first, so a page that tracks is rendered per request
     // even when the key is only set at runtime.
-    const visitor = (await cookies()).get(VISITOR_COOKIE)?.value;
+    const visitor = await visitorId();
     const { POSTHOG_KEY } = getEnv();
     if (!POSTHOG_KEY || !visitor) return;
 

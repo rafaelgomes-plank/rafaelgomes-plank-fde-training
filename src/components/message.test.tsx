@@ -106,6 +106,15 @@ describe("Message", () => {
     );
   });
 
+  it("says when a reply was written without memories", () => {
+    const message = { parts: [text("Hi")] };
+
+    expect(render(message)).not.toContain("memories");
+    expect(
+      render({ ...message, metadata: { memoryUnavailable: true } }),
+    ).toContain("reach its memories");
+  });
+
   it.each<[string, CallState, boolean, string[]]>([
     ["a running call", { state: "input-available" }, true, ["Running"]],
     ["a stopped call", { state: "input-available" }, false, ["Stopped"]],

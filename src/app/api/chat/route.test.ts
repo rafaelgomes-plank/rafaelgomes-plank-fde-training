@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { after } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/chat/route";
@@ -5,15 +7,40 @@ import { ErrorResponseSchema } from "@/app/api/chat/types";
 import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import {
   mockModel,
+  mockObjectModel,
   readChunks,
   textStep,
   toolStep,
 } from "@/lib/chat-test-utils";
+import * as db from "@/lib/db";
+import { type Fact, listMemories, remember } from "@/lib/memory";
+import { clearMemories } from "@/lib/test-db";
+import { VISITOR_COOKIE } from "@/proxy";
 
 vi.mock("@/lib/chat", async (original) => ({
   ...(await original<typeof import("@/lib/chat")>()),
   chatModel: vi.fn(),
 }));
+vi.mock("next/headers", () => ({ cookies: vi.fn() }));
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: vi.fn(),
+}));
+
+function withVisitor(id: string | undefined) {
+  vi.mocked(cookies).mockResolvedValue({
+    get: (name: string) =>
+      name === VISITOR_COOKIE && id ? { name, value: id } : undefined,
+  } as unknown as Awaited<ReturnType<typeof cookies>>);
+}
+
+// Runs what the route scheduled with after().
+async function runScheduled() {
+  for (const [task] of vi.mocked(after).mock.calls) {
+    await (task as () => Promise<void>)();
+  }
+  vi.mocked(after).mockClear();
+}
 
 const user = (text: string) => ({
   id: "m1",
@@ -34,6 +61,8 @@ function post(body: unknown) {
 
 beforeEach(() => {
   vi.mocked(chatModel).mockReset();
+  vi.mocked(after).mockReset();
+  withVisitor(undefined);
 });
 
 describe("POST /api/chat", () => {
@@ -182,6 +211,117 @@ describe("POST /api/chat", () => {
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining("ANTHROPIC_API_KEY is not set"),
     );
+    log.mockRestore();
+  });
+});
+
+describe("POST /api/chat with memories", () => {
+  const visitor = crypto.randomUUID();
+  const finance: Fact = {
+    kind: "entity",
+    text: "The person works in finance.",
+  };
+
+  // The large model replies with these steps and the small one finds `facts`.
+  function withModels(facts: Fact[], ...steps: Parameters<typeof mockModel>) {
+    const large = mockModel(...steps);
+    const small = mockObjectModel({ memories: facts });
+    vi.mocked(chatModel).mockImplementation((size) =>
+      size === "large" ? large : small,
+    );
+    return { large, small };
+  }
+
+  const ask = (text: string) =>
+    post({ id: "c1", messages: [user(text)] }).then(readChunks);
+
+  beforeEach(async () => {
+    await clearMemories();
+    withVisitor(visitor);
+  });
+
+  it("stores a fact after the reply and uses it in the next conversation", async () => {
+    const { large, small } = withModels([finance], textStep(["Noted."]));
+
+    await ask("I work in finance.");
+    expect(small.doGenerateCalls).toHaveLength(0);
+    expect(JSON.stringify(large.doStreamCalls[0].prompt)).not.toContain(
+      finance.text,
+    );
+    await runScheduled();
+
+    expect(await listMemories(visitor)).toMatchObject([finance]);
+    expect(JSON.stringify(small.doGenerateCalls[0].prompt)).toContain(
+      "I work in finance.",
+    );
+
+    await ask("Who approves this?");
+    await runScheduled();
+
+    expect(large.doStreamCalls[1].prompt[0].content).toContain(finance.text);
+    expect(await listMemories(visitor)).toHaveLength(1);
+  });
+
+  it.each([undefined, "not-a-uuid"])(
+    "replies and stores nothing for the visitor %s",
+    async (id) => {
+      withVisitor(id);
+      const { small } = withModels([finance], textStep(["Hi"]));
+
+      const chunks = await ask("I work in finance.");
+      await runScheduled();
+
+      expect(chunks.at(-1)).toEqual({ type: "finish", finishReason: "stop" });
+      expect(small.doGenerateCalls).toHaveLength(0);
+      expect(await db.query("SELECT id FROM memories")).toEqual([]);
+    },
+  );
+
+  it("keeps all 8 steps for the reply, apart from extraction", async () => {
+    const call = toolStep("calculator", { expression: "1" });
+    const { large } = withModels(
+      [finance],
+      ...Array.from({ length: 7 }, () => call),
+      textStep(["1"]),
+    );
+
+    const chunks = await ask("I work in finance.");
+    await runScheduled();
+
+    expect(large.doStreamCalls).toHaveLength(8);
+    expect(chunks.at(-1)).not.toHaveProperty("messageMetadata");
+    expect(await listMemories(visitor)).toMatchObject([finance]);
+  });
+
+  it("stores nothing from a reply that was cut short", async () => {
+    withModels([finance], textStep(["Hel"], "length"));
+
+    await ask("I work in finance.");
+
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it("replies without memories and says so when they can't be read", async () => {
+    await remember(visitor, [finance]);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const query = vi.spyOn(db, "query").mockRejectedValue(new Error("down"));
+    const { large } = withModels([], textStep(["Hi"]));
+
+    const chunks = await ask("Hi");
+    query.mockRestore();
+
+    expect(chunks[0]).toMatchObject({
+      type: "start",
+      messageMetadata: { memoryUnavailable: true },
+    });
+    expect(chunks).toContainEqual(
+      expect.objectContaining({ type: "text-delta", delta: "Hi" }),
+    );
+    expect(large.doStreamCalls[0].prompt[0].content).not.toContain(
+      finance.text,
+    );
+    expect(after).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledOnce();
     log.mockRestore();
   });
 });

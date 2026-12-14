@@ -20,11 +20,11 @@ function pageRoutes(dir = appDir): string[] {
 }
 
 describe("app routes", () => {
-  it("serves Settings at /admin/settings and sends the old /settings link to the 404 page", () => {
+  it("serves the personal settings and the admin settings on their own pages", () => {
     const routes = pageRoutes();
 
     expect(routes).toContain("/admin/settings");
-    expect(routes).not.toContain("/settings");
+    expect(routes).toContain("/settings");
     expect(existsSync(join(appDir, "not-found.tsx"))).toBe(true);
   });
 });

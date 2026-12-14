@@ -8,8 +8,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createUIMessageStreamResponse } from "ai";
+import { createUIMessageStreamResponse, generateText, Output } from "ai";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { streamChat } from "@/lib/chat";
 import type { ChatMessage } from "@/lib/chat-message";
@@ -124,6 +125,37 @@ describe("cliModel", () => {
     await new Promise((resolve) => setTimeout(resolve, 1200));
 
     expect(existsSync(join(dir, "finished"))).toBe(false);
+  });
+
+  it("returns the CLI's structured output, without its other text", async () => {
+    const result = { ...JSON.parse(done), structured_output: { ok: "yes" } };
+    const { command, dir } = fakeClaude(
+      `printf '%s\\n' "$@" > "$(dirname "$0")/args"\n${say(delta("Let me see"), JSON.stringify(result))}`,
+    );
+
+    const { output } = await generateText({
+      model: cliModel("haiku", command),
+      prompt: "Hi",
+      output: Output.object({ schema: z.object({ ok: z.string() }) }),
+    });
+
+    expect(output).toEqual({ ok: "yes" });
+    const args = readFileSync(join(dir, "args"), "utf8").split("\n");
+    const schema = args[args.indexOf("--json-schema") + 1];
+    expect(JSON.parse(schema)).toMatchObject({ required: ["ok"] });
+  });
+
+  it("fails when the CLI returns no structured output", async () => {
+    const { command } = fakeClaude(say(delta("Sorry"), done));
+
+    await expect(
+      generateText({
+        model: cliModel("haiku", command),
+        prompt: "Hi",
+        output: Output.object({ schema: z.object({ ok: z.string() }) }),
+        maxRetries: 0,
+      }),
+    ).rejects.toThrow("no structured output");
   });
 
   it("ends the stream after an abort while it is still being read", async () => {

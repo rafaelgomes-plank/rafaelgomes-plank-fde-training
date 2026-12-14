@@ -293,9 +293,12 @@ describe("requests", () => {
   it("uses the model the completion names", async () => {
     fetchMock.mockResolvedValue(eventStream(anthropicEvents));
 
-    await collect(fakeAnthropic(), { ...completion, model: "claude-opus-5-5" });
+    await collect(fakeAnthropic(), {
+      ...completion,
+      model: "claude-sonnet-5-5",
+    });
 
-    expect(sentBody().model).toBe("claude-opus-5-5");
+    expect(sentBody().model).toBe("claude-sonnet-5-5");
   });
 });
 

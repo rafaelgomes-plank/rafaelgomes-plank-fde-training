@@ -16,6 +16,10 @@ export async function addFillerRequests(count: number) {
   );
 }
 
+export async function clearMemories() {
+  await query("DELETE FROM memories");
+}
+
 export async function clearNotes() {
   await query("DELETE FROM notes");
 }
