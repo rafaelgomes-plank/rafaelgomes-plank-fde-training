@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET, POST } from "@/app/api/requests/route";
 import {
@@ -6,6 +6,7 @@ import {
   ErrorResponseSchema,
   ListRequestsResponseSchema,
 } from "@/app/api/requests/types";
+import { track } from "@/lib/analytics";
 import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
 import {
   RequestPriority,
@@ -18,6 +19,8 @@ import {
   MAX_STORED_REQUESTS,
 } from "@/lib/requests";
 import { addFillerRequests, clearRequests } from "@/lib/test-db";
+
+vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const validInput = {
   title: "Access to the reporting dashboard",
@@ -32,7 +35,10 @@ function postRequest(body: string) {
   });
 }
 
-beforeEach(clearRequests);
+beforeEach(async () => {
+  await clearRequests();
+  vi.mocked(track).mockClear();
+});
 
 describe("GET /api/requests", () => {
   it("returns 200 with an empty list when there are no requests", async () => {
@@ -136,6 +142,37 @@ describe("POST /api/requests", () => {
       "title",
     ]);
     expect(await listRequests()).toEqual([]);
+  });
+
+  it("tracks a request that comes from /dashboards", async () => {
+    const response = await POST(
+      postRequest(JSON.stringify({ ...validInput, source: "dashboards" })),
+    );
+
+    const data = CreateRequestResponseSchema.parse(await response.json());
+    expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {
+      requestId: data.id,
+      team: RequestTeam.Support,
+      priority: RequestPriority.Normal,
+      source: "dashboards",
+    });
+  });
+
+  it("tracks nothing for other callers or a rejected request", async () => {
+    await POST(postRequest(JSON.stringify(validInput)));
+    await POST(postRequest(JSON.stringify({ source: "dashboards" })));
+
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it("returns 422 for an unknown source", async () => {
+    const response = await POST(
+      postRequest(JSON.stringify({ ...validInput, source: "elsewhere" })),
+    );
+
+    expect(response.status).toBe(422);
+    const data = ErrorResponseSchema.parse(await response.json());
+    expect(data.issues?.map((issue) => issue.path)).toEqual(["source"]);
   });
 
   it("returns 503 when the store is full", async () => {

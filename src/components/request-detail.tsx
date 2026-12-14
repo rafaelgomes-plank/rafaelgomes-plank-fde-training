@@ -6,20 +6,10 @@ import { RequestStatusButtons } from "@/components/request-status-buttons";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatRequestDate } from "@/lib/format-date";
 import { REQUEST_TEAM_LABELS, type WorkRequest } from "@/lib/request-model";
 
 const titleClass = "text-3xl font-semibold tracking-tight";
-
-// Rendered on the server, so pinned to UTC rather than the server's time zone.
-const dateFormat = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
-
-export function formatRequestDate(iso: string): string {
-  return `${dateFormat.format(new Date(iso))} UTC`;
-}
 
 function RequestDetailShell({
   title,

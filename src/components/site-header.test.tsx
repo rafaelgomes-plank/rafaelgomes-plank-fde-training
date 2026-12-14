@@ -1,17 +1,20 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { SiteHeader } from "@/components/site-header";
 import { renderedLinks } from "@/lib/test-utils";
 
+vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
+
 describe("SiteHeader", () => {
-  it("links the name home and shows Chat, Requests, Policies and Admin in that order", () => {
+  it("links the name home and shows Chat, Dashboards, Requests, Policies and Admin in that order", () => {
     const markup = renderToStaticMarkup(<SiteHeader />);
 
     expect(renderedLinks(markup).map(({ text, href }) => [text, href])).toEqual(
       [
         ["WorkBot", "/"],
         ["Chat", "/chat"],
+        ["Dashboards", "/dashboards"],
         ["Requests", "/requests"],
         ["Policies", "/policies"],
         ["Admin", "/admin"],
