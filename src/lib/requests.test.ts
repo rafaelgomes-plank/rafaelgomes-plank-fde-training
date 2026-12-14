@@ -22,6 +22,7 @@ import {
   listRequests,
   listRequestsWithTotal,
   MAX_STORED_REQUESTS,
+  requestSummary,
   updateRequest,
 } from "@/lib/requests";
 import { addFillerRequests, clearRequests } from "@/lib/test-db";
@@ -366,6 +367,48 @@ describe("countRequestsByStatus", () => {
       [RequestStatus.Open]: 2,
       [RequestStatus.InProgress]: 1,
       [RequestStatus.Done]: 2,
+    });
+  });
+});
+
+describe("requestSummary", () => {
+  it("counts 0 for every value when there are no requests", async () => {
+    expect(await requestSummary()).toEqual({
+      total: 0,
+      byStatus: { open: 0, "in-progress": 0, done: 0 },
+      byTeam: { operations: 0, finance: 0, support: 0 },
+      byPriority: { low: 0, normal: 0, high: 0 },
+      latest: [],
+    });
+  });
+
+  it("counts every request by status, team and priority", async () => {
+    await createRequest({ ...validInput, team: "finance", priority: "high" });
+    await createRequest({ ...validInput, team: "finance" });
+    const { id } = await createRequest(validInput);
+    await updateRequest(id, { status: RequestStatus.Done });
+
+    expect(await requestSummary()).toMatchObject({
+      total: 3,
+      byStatus: { open: 2, "in-progress": 0, done: 1 },
+      byTeam: { operations: 0, finance: 2, support: 1 },
+      byPriority: { low: 0, normal: 2, high: 1 },
+    });
+  });
+
+  it("holds the 10 latest requests in full, newest first", async () => {
+    await addFillerRequests(5);
+    for (let i = 1; i <= 11; i++) {
+      await createRequest({ ...validInput, title: `Request ${i}` });
+    }
+
+    const { total, latest } = await requestSummary();
+
+    expect(total).toBe(16);
+    expect(latest).toEqual(await listRequests({ limit: 10 }));
+    expect(latest[0]).toMatchObject({
+      title: "Request 11",
+      details: validInput.details,
     });
   });
 });
