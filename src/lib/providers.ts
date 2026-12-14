@@ -62,7 +62,9 @@ export type Provider = {
 type Field = keyof Omit<Completion, "model" | "messages">;
 
 const MAX_RETRIES = 3;
-const MAX_ROUNDS = 8;
+export const MAX_ROUNDS = 8;
+// Covers thinking too: a lower limit can leave no room for the answer.
+export const DEFAULT_MAX_TOKENS = 4096;
 
 // Resolves the model and warns about the fields this provider can't apply.
 function prepare(
@@ -496,7 +498,8 @@ function readOpenAIEvent(
   return event.response;
 }
 
-export type ClaudeCliOptions = { command?: string };
+// `signal` stops the command while it answers.
+export type ClaudeCliOptions = { command?: string; signal?: AbortSignal };
 
 export function claudeCli(options?: ClaudeCliOptions): Provider {
   const name = "claude-cli";
@@ -535,9 +538,10 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
       if (completion.effort) args.push("--effort", completion.effort);
 
       // No shell, and the prompt goes on stdin, so its text is never parsed as a command.
-      const child = spawn(command, args, {
+      const child = spawn(/*turbopackIgnore: true*/ command, args, {
         cwd: tmpdir(),
         env: getClaudeCliEnv(),
+        signal: options?.signal,
         stdio: ["pipe", "pipe", "pipe"],
       });
       const exited = new Promise<number | null>((resolve, reject) => {

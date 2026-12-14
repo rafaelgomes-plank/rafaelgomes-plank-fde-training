@@ -137,3 +137,23 @@
     @apply font-sans;
   }
 }
+
+/* rehype-highlight's classes, in the theme's colors. */
+@layer components {
+  .code-block :is(.hljs-comment, .hljs-quote, .hljs-meta) {
+    @apply text-muted-foreground;
+  }
+  .code-block :is(.hljs-keyword, .hljs-selector-tag, .hljs-built_in) {
+    @apply font-semibold;
+  }
+  .code-block :is(.hljs-string, .hljs-regexp, .hljs-addition) {
+    @apply text-success;
+  }
+  .code-block
+    :is(.hljs-number, .hljs-literal, .hljs-title, .hljs-attr, .hljs-type) {
+    @apply text-info;
+  }
+  .code-block .hljs-deletion {
+    @apply text-destructive;
+  }
+}

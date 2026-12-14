@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   anthropic,
   claudeCli,
+  DEFAULT_MAX_TOKENS,
   EFFORTS,
   openai,
   type Provider,
@@ -17,7 +18,6 @@ import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { getTools } from "@/lib/tools";
 
 const PROVIDERS: Provider[] = [claudeCli(), anthropic(), openai()];
-const DEFAULT_MAX_TOKENS = 1024;
 
 const HELP = `Commands:
   /model                      list providers and models

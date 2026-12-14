@@ -42,3 +42,9 @@ To be revisited later.
 
 - **Check resolved IPs before reading a page.** `readPage` in `src/lib/web.ts` checks host names as written, so a top search result whose name resolves to `169.254.169.254`, `10.x` or `127.0.0.1` gets through, and so does a redirect to one. `/research` in `src/lib/research.ts` now fetches search results with no URL typed by the user. Resolve the name, refuse private ranges, and connect to the checked IP.
 - **Truncate the model's text in the plan error.** `plan()` in `src/lib/research.ts` puts the model's full reply in the error it throws, and `cli/chat.ts` prints it. That's fine in the terminal, but behind a server route it would return model output to the caller. Cap it at about 500 characters, or log it on the server only.
+
+## Web chat (from the review of WB-30, PR #36)
+
+- **Give the Claude CLI WorkBot's tools.** `cliModel` in `src/lib/cli-model.ts` and `claudeCli()` in `src/lib/providers.ts` answer with text only, so `/chat` and `pnpm chat` show no tool calls without an API key. Serve the tools from `getTools()` to the CLI through a local MCP server, and turn its tool events into `events.tool` calls and tool parts.
+- **Keep the chat history on the server.** `/api/chat` trusts the messages the browser sends, checked only for shape in `parseMessages` in `src/lib/chat.ts`. A caller can forge earlier answers and tool results and plant instructions in them. Store conversations on the server and accept only the new question, together with sign-in (WB-21).
+- **Cap the saved conversations.** `saveConversations` in `src/lib/conversations.ts` writes the whole list after each reply, and when the browser's storage is full it retries once per dropped conversation. Keep at most 50 conversations, so each save stays small.
