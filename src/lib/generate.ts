@@ -15,6 +15,8 @@ import type { RequestSummary } from "@/lib/requests";
 // A page with many elements doesn't fit in the chat's limit.
 const MAX_PAGE_TOKENS = 8192;
 
+const CATALOG_PROMPT = catalog.prompt();
+
 const DATA_RULES = `USING THE DATA:
 These rules win over every rule above that asks for sample data.
 - <requests> holds the company's work requests as JSON. total, byStatus, byTeam and byPriority count every request. latest holds only the newest ones in full, so never count from it.
@@ -40,11 +42,7 @@ export function pageInstructions(
   summary: RequestSummary,
   currentSpec?: Spec,
 ): string {
-  const sections = [
-    catalog.prompt(),
-    DATA_RULES,
-    dataBlock("requests", summary),
-  ];
+  const sections = [CATALOG_PROMPT, DATA_RULES, dataBlock("requests", summary)];
   if (!hasPage(currentSpec)) return sections.join("\n\n");
   return [
     ...sections,
@@ -59,6 +57,7 @@ async function* replyText(parts: AsyncIterable<TextStreamPart<ToolSet>>) {
   for await (const part of parts) {
     if (part.type === "text-delta" && part.text) yield part.text;
     if (part.type === "error") throw part.error;
+    if (part.type === "abort") throw new Error("The reply was aborted");
     if (part.type === "finish" && part.finishReason !== "stop") {
       throw new Error(`The reply ended early: ${part.finishReason}`);
     }

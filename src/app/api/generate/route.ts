@@ -49,7 +49,10 @@ export async function POST(request: Request) {
       abortSignal: request.signal,
     });
     return new Response(page, {
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+      },
     });
   } catch (error) {
     if (!(error instanceof ChatUnavailableError)) throw error;

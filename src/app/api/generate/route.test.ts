@@ -53,11 +53,12 @@ const NEW_PAGE = [
   line({ op: "add", path: "/elements/main", value: page.elements.main }),
 ];
 
-function post(body: unknown) {
+function post(body: unknown, signal?: AbortSignal) {
   return POST(
     new Request("http://localhost/api/generate", {
       method: "POST",
       body: typeof body === "string" ? body : JSON.stringify(body),
+      signal,
     }),
   );
 }
@@ -110,6 +111,7 @@ describe("POST /api/generate", () => {
     expect(response.headers.get("content-type")).toBe(
       "text/plain; charset=utf-8",
     );
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(await response.text()).toBe(NEW_PAGE.join(""));
     const { instructions, user, messages, maxOutputTokens } = sent(model);
     expect(instructions).toContain("AVAILABLE COMPONENTS");
@@ -341,6 +343,32 @@ describe("POST /api/generate", () => {
 
     await expect(response.text()).rejects.toThrow("Page generation failed");
     expect(log).toHaveBeenCalledWith(expect.stringContaining("length"));
+  });
+
+  it("breaks the response off when the model call is aborted", async () => {
+    const controller = new AbortController();
+    useModel(
+      new MockLanguageModelV4({
+        doStream: async () => ({
+          // Never ends on its own.
+          stream: new ReadableStream({
+            start(parts) {
+              textStep(NEW_PAGE)
+                .slice(0, 2)
+                .forEach((part) => parts.enqueue(part));
+            },
+          }),
+        }),
+      }),
+    );
+
+    const response = await post({ prompt: "A dashboard" }, controller.signal);
+    const reader = response.body!.getReader();
+    await reader.read();
+    controller.abort();
+
+    await expect(reader.read()).rejects.toThrow("Page generation failed");
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("aborted"));
   });
 
   it("ends normally when the reply has no text", async () => {
