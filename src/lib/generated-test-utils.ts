@@ -51,7 +51,7 @@ export function patchesOf({ root, elements, state }: Spec): Patch[] {
   ];
 }
 
-const VENDOR_FIELDS = { title: "", details: "", contact: "" };
+const VENDOR_FIELDS = { title: "", details: "", contact: "", team: "finance" };
 
 const field = (name: string, label: string, required: boolean) => ({
   name,
@@ -72,14 +72,14 @@ export const dashboard = pageOf(
       "Form",
       { title: "Vendor onboarding", description: null },
       {
-        children: ["title", "contact", "details", "send"],
+        children: ["title", "team", "contact", "details", "send"],
         on: {
           submit: {
             action: "submit_request",
             params: {
               title: { $state: "/form/title" },
               details: { $state: "/form/details" },
-              team: "finance",
+              team: { $state: "/form/team" },
               priority: null,
               answers: [
                 {
@@ -95,6 +95,10 @@ export const dashboard = pageOf(
     title: element("Input", {
       ...field("title", "Request title", true),
       type: "text",
+    }),
+    team: element("Select", {
+      ...field("team", "Team", false),
+      options: [{ value: "finance", label: "Finance team" }],
     }),
     contact: element("Input", {
       ...field("contact", "Vendor contact", true),

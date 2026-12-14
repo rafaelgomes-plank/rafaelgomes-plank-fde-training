@@ -46,22 +46,6 @@ const pageSchema = {
   ],
 };
 
-// Bound params can be missing or of another type, so each one falls back to null.
-export const submitRequestParams = z.object({
-  title: z.string().nullish().catch(null),
-  details: z.string().nullish().catch(null),
-  team: z.string().nullish().catch(null),
-  priority: z.string().nullish().catch(null),
-  answers: z
-    .array(
-      z.object({
-        label: z.string(),
-        value: z.union([scalar, z.boolean()]).nullish().catch(null),
-      }),
-    )
-    .catch([]),
-});
-
 export const catalog = defineCatalog(pageSchema, {
   components: {
     // json-render builds the prompt's examples from the first two components.
@@ -258,9 +242,21 @@ export const catalog = defineCatalog(pageSchema, {
   },
   actions: {
     submit_request: {
-      // json-render doesn't check action params, so the handler parses them again.
-      params: submitRequestParams,
-      description: `File the form's answers as a request. Use it only on a Form's submit event. Params: { title, details, team, priority, answers }. Read each one from the state the fields are bound to, such as { "$state": "/form/title" }, and use null for one the form doesn't ask for. title has 3 to 70 characters, and title and details are required, so every form asks for both. Name their fields title, details, team and priority. team is one of: ${teams}. priority is one of: ${priorities}. answers holds every other field as [{ "label": "<field label>", "value": { "$state": "/form/<name>" } }], or [] when there is none.`,
+      // Only for the model: a request is filed from the form's own fields, so it
+      // never holds anything the user didn't see.
+      params: z.object({
+        title: z.string().nullable(),
+        details: z.string().nullable(),
+        team: z.string().nullable(),
+        priority: z.string().nullable(),
+        answers: z.array(
+          z.object({
+            label: z.string(),
+            value: z.union([scalar, z.boolean()]).nullable(),
+          }),
+        ),
+      }),
+      description: `File the form's answers as a request. Use it only on a Form's submit event. Params: { title, details, team, priority, answers }. Read each one from the state the fields are bound to, such as { "$state": "/form/title" }, and use null for one the form doesn't ask for. title has 3 to 70 characters, and title and details are required, so every form asks for both. Name their fields title, details, team and priority. A value without a field is ignored, so a form for one team has a team Select with that team set in the state. team is one of: ${teams}. priority is one of: ${priorities}. answers holds every other field as [{ "label": "<field label>", "value": { "$state": "/form/<name>" } }], or [] when there is none.`,
     },
   },
 });

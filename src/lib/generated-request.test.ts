@@ -32,72 +32,62 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("toRequestInput", () => {
   it('adds the extra answers to the details as "Label: value" lines', () => {
-    const params = {
+    expect(
+      toRequestInput([
+        answer("title", " New vendor "),
+        answer("details", "Acme"),
+        answer("priority", "high"),
+        answer("Contact", "Ana"),
+        answer("Signed", false),
+        answer("Notes", " "),
+      ]),
+    ).toEqual({
       title: "New vendor",
-      details: "Acme",
-      team: "finance",
-      priority: null,
-      answers: [
-        { label: "Contact", value: "Ana" },
-        { label: "Seats", value: 0 },
-        { label: "Signed", value: false },
-        { label: "Notes", value: " " },
-        { label: "Missing" },
-      ],
-    };
-
-    expect(toRequestInput(params, [])).toEqual({
-      title: "New vendor",
-      details: "Acme\nContact: Ana\nSeats: 0\nSigned: No",
-      team: "finance",
-      priority: undefined,
-    });
-  });
-
-  it("reads from the form what the params leave out", () => {
-    const answers = [
-      answer("title", "New vendor"),
-      answer("priority", "high"),
-      answer("Contact", "Ana"),
-      answer("Seats", "4"),
-    ];
-    const params = { answers: [{ label: "Seats", value: 4 }] };
-
-    expect(toRequestInput(params, answers)).toEqual({
-      title: "New vendor",
-      details: "Seats: 4\nContact: Ana",
+      details: "Acme\nContact: Ana\nSigned: No",
       team: undefined,
       priority: "high",
     });
   });
 
-  it("ignores params of the wrong type", () => {
-    const params = { title: 3, answers: "none" };
-    expect(toRequestInput(params, [answer("title", "Laptop")]).title).toBe(
-      "Laptop",
-    );
+  it("doesn't take extra answers for the details", () => {
+    const answers = [answer("details", " "), answer("Contact", "Ana")];
+    expect(toRequestInput(answers).details).toBeUndefined();
   });
 });
 
 describe("fileRequest", () => {
-  const valid = { title: "New vendor", details: "Acme", team: "finance" };
+  const valid = [
+    answer("title", "New vendor"),
+    answer("details", "Acme"),
+    answer("team", "finance"),
+  ];
 
   it("posts the request as coming from /dashboards", async () => {
     fetchMock.mockResolvedValue(Response.json(created, { status: 201 }));
 
-    const result = await fileRequest(valid, []);
+    const result = await fileRequest(valid);
 
     expect(result).toEqual({ ok: true, request: created });
     expect(fetchMock.mock.calls[0][0]).toBe("/api/requests");
     expect(sentBody(fetchMock)).toEqual({
-      ...valid,
+      title: "New vendor",
+      details: "Acme",
+      team: "finance",
       priority: "normal",
       source: "dashboards",
     });
   });
 
+  it.each([
+    ["isn't JSON", () => new Response("", { status: 201 })],
+    ["has another shape", () => Response.json({}, { status: 201 })],
+  ])("counts a request as created when the reply %s", async (_case, reply) => {
+    fetchMock.mockResolvedValue(reply());
+    expect(await fileRequest(valid)).toEqual({ ok: true, request: null });
+  });
+
   it("returns every error at once and posts nothing", async () => {
-    const result = await fileRequest({ title: "ab" }, [
+    const result = await fileRequest([
       answer("title", "ab"),
       answer("contact", "", "Enter the contact."),
     ]);
@@ -116,8 +106,8 @@ describe("fileRequest", () => {
   });
 
   it("counts the extra answers in the details limit", async () => {
-    const result = await fileRequest(valid, [
-      answer("details", "Acme"),
+    const result = await fileRequest([
+      ...valid,
       answer("notes", "x".repeat(5000)),
     ]);
 
@@ -130,7 +120,7 @@ describe("fileRequest", () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({ error: "Full" }, { status: 503 }),
     );
-    expect(await fileRequest(valid, [])).toMatchObject({
+    expect(await fileRequest(valid)).toMatchObject({
       errors: { form: ["Full"] },
     });
 
@@ -138,9 +128,9 @@ describe("fileRequest", () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({ error: "Invalid", issues }, { status: 422 }),
     );
-    expect(
-      await fileRequest(valid, [answer("title", "New vendor")]),
-    ).toMatchObject({ errors: { fields: { title: ["Taken."] } } });
+    expect(await fileRequest(valid)).toMatchObject({
+      errors: { fields: { title: ["Taken."] } },
+    });
   });
 
   it.each([
@@ -148,7 +138,7 @@ describe("fileRequest", () => {
     ["a reply that isn't JSON", () => Promise.resolve(new Response("<html>"))],
   ])("shows a short message after %s", async (_case, reply) => {
     fetchMock.mockImplementation(reply);
-    expect(await fileRequest(valid, [])).toMatchObject({
+    expect(await fileRequest(valid)).toMatchObject({
       errors: { form: ["The request wasn't created. Try again."] },
     });
   });

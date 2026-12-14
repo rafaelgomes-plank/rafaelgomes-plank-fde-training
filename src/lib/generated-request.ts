@@ -2,7 +2,7 @@ import {
   CreateRequestResponseSchema,
   ErrorResponseSchema,
 } from "@/app/api/requests/types";
-import { submitRequestParams } from "@/lib/catalog";
+
 import { newWorkRequestSchema, type WorkRequest } from "@/lib/request-model";
 import {
   type RequestValidationIssue,
@@ -25,45 +25,36 @@ export type FormAnswer = {
 export type FormErrors = { form: string[]; fields: Record<string, string[]> };
 
 export type FiledRequest =
-  { ok: true; request: WorkRequest } | { ok: false; errors: FormErrors };
-
-type Answer = { label: string; value?: string | number | boolean | null };
+  // Null when the request was created but the reply can't be read.
+  { ok: true; request: WorkRequest | null } | { ok: false; errors: FormErrors };
 
 function isRequestField(name: string): boolean {
   return (REQUEST_FIELDS as readonly string[]).includes(name);
 }
 
-function answerLine({ label, value }: Answer): string | null {
+function answerLine({ label, value }: FormAnswer): string {
   if (typeof value === "boolean") return `${label}: ${value ? "Yes" : "No"}`;
-  const text = String(value ?? "").trim();
-  return text && `${label}: ${text}`;
+  return value.trim() && `${label}: ${value.trim()}`;
 }
 
-// Builds a request from the page's params, and from the form's own fields for
-// anything the params leave out, so no answer is lost.
-export function toRequestInput(rawParams: unknown, answers: FormAnswer[]) {
-  const params = submitRequestParams.parse(rawParams ?? {});
-
+// Builds a request from the form's fields alone, so it holds only what the
+// user saw.
+export function toRequestInput(answers: FormAnswer[]) {
   function read(field: (typeof REQUEST_FIELDS)[number]) {
-    const typed = answers.find(({ name }) => name === field)?.value;
-    return params[field]?.trim() || String(typed ?? "").trim() || undefined;
+    const value = answers.find(({ name }) => name === field)?.value;
+    return String(value ?? "").trim() || undefined;
   }
 
-  const listed = new Set(params.answers.map(({ label }) => label));
-  const extra: Answer[] = [
-    ...params.answers,
-    ...answers.filter(
-      ({ name, label }) => !isRequestField(name) && !listed.has(label),
-    ),
-  ];
-  const details = [read("details"), extra.map(answerLine).filter(Boolean)]
-    .flat()
-    .filter(Boolean)
-    .join("\n");
+  const details = read("details");
+  const extra = answers
+    .filter(({ name }) => !isRequestField(name))
+    .map(answerLine)
+    .filter(Boolean);
 
   return {
     title: read("title"),
-    details: details || undefined,
+    // Extra answers don't stand in for missing details.
+    details: details && [details, ...extra].join("\n"),
     team: read("team"),
     priority: read("priority"),
   };
@@ -102,22 +93,22 @@ async function post(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...input, source: "dashboards" }),
   });
-  const body: unknown = await response.json();
-  if (response.ok) {
-    return { ok: true, request: CreateRequestResponseSchema.parse(body) };
+  if (response.status === 201) {
+    const created = CreateRequestResponseSchema.safeParse(
+      await response.json().catch(() => null),
+    );
+    return { ok: true, request: created.data ?? null };
   }
+  const body: unknown = await response.json();
   const { error, issues } = ErrorResponseSchema.parse(body);
   if (!issues?.length) return failure(error);
   return { ok: false, errors: toFormErrors(issues, answers) };
 }
 
 export async function fileRequest(
-  params: unknown,
   answers: FormAnswer[],
 ): Promise<FiledRequest> {
-  const result = newWorkRequestSchema.safeParse(
-    toRequestInput(params, answers),
-  );
+  const result = newWorkRequestSchema.safeParse(toRequestInput(answers));
   const issues = result.success ? [] : toRequestValidationIssues(result.error);
   if (!result.success || answers.some(({ error }) => error)) {
     return { ok: false, errors: toFormErrors(issues, answers) };

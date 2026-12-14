@@ -84,6 +84,7 @@ describe("Generator", () => {
     await screen.findByRole("button", { name: "Update page" });
     expect(title().matches(":disabled")).toBe(false);
     expect(box().value).toBe("");
+    expect(document.activeElement).toBe(box());
   });
 
   it("changes the chart, keeps the typed text and never sends it", async () => {

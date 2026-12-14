@@ -36,6 +36,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { catalog } from "@/lib/catalog";
 import {
   fileRequest,
+  type FiledRequest,
   type FormAnswer,
   type FormErrors,
 } from "@/lib/generated-request";
@@ -47,11 +48,14 @@ export type Render<K extends keyof Components<typeof catalog>> = ComponentFn<
   K
 >;
 
-export type FileForm = (params: unknown) => Promise<void>;
+export type FileForm = () => Promise<void>;
 
 type Submission = {
   // Set only while a form the user submitted runs its actions.
   pendingRef: RefObject<FileForm | null>;
+  // One form at a time, so two can't mix up their answers.
+  submitting: boolean;
+  setSubmitting(submitting: boolean): void;
   reset(paths: string[]): void;
 };
 
@@ -104,18 +108,20 @@ function readAnswers(controls: Control[]): FormAnswer[] {
   });
 }
 
-function RequestCreated({ request }: { request: WorkRequest }) {
+function RequestCreated({ request }: { request: WorkRequest | null }) {
   return (
     <div role="status" className="flex flex-col gap-1 rounded-lg border p-4">
       <p className="font-semibold text-success">Request created</p>
-      <p className="text-sm break-words text-muted-foreground">
-        {request.title} was sent to {REQUEST_TEAM_LABELS[request.team]}.
-      </p>
+      {request && (
+        <p className="text-sm break-words text-muted-foreground">
+          {request.title} was sent to {REQUEST_TEAM_LABELS[request.team]}.
+        </p>
+      )}
       <Link
-        href={`/requests/${request.id}`}
+        href={request ? `/requests/${request.id}` : "/requests"}
         className="flex w-fit items-center gap-1.5 text-sm font-medium underline underline-offset-4"
       >
-        View request
+        {request ? "View request" : "View requests"}
         <ArrowRightIcon aria-hidden="true" className="size-4" />
       </Link>
     </div>
@@ -133,7 +139,10 @@ export const GeneratedForm: Render<"Form"> = function GeneratedForm({
   const submission = useContext(SubmissionContext);
   const inCard = useContext(InCardContext);
   const [errors, setErrors] = useState(NO_ERRORS);
-  const [created, setCreated] = useState<WorkRequest | null>(null);
+  const [created, setCreated] = useState<Extract<
+    FiledRequest,
+    { ok: true }
+  > | null>(null);
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
@@ -142,8 +151,8 @@ export const GeneratedForm: Render<"Form"> = function GeneratedForm({
       ?.focus();
   }, [errors]);
 
-  async function file(params: unknown, controls: Control[]) {
-    const result = await fileRequest(params, readAnswers(controls));
+  async function file(controls: Control[]) {
+    const result = await fileRequest(readAnswers(controls));
     if (!result.ok) {
       setCreated(null);
       setErrors(result.errors);
@@ -151,29 +160,31 @@ export const GeneratedForm: Render<"Form"> = function GeneratedForm({
       throw new Error("The request wasn't filed.");
     }
     setErrors(NO_ERRORS);
-    setCreated(result.request);
+    setCreated(result);
     submission?.reset(controls.flatMap(({ dataset }) => dataset.path ?? []));
   }
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!submission || pending || loading) return;
+    if (!submission || submission.submitting || loading) return;
     const controls = [
       ...event.currentTarget.querySelectorAll<Control>("[data-label]"),
     ];
-    const { pendingRef } = submission;
+    const { pendingRef, setSubmitting } = submission;
     const { bound, emit } = on("submit");
     setPending(true);
-    pendingRef.current = (params) => file(params, controls);
+    setSubmitting(true);
+    pendingRef.current = () => file(controls);
     try {
       // json-render types emit as void, but it resolves when the actions end.
       if (bound) await (emit() as unknown as Promise<void>);
-      if (!bound) await file({}, controls);
+      if (!bound) await file(controls);
     } catch {
       // The form already shows why, or the user cancelled a confirmation.
     } finally {
       pendingRef.current = null;
       setPending(false);
+      setSubmitting(false);
     }
   }
 
@@ -196,7 +207,7 @@ export const GeneratedForm: Render<"Form"> = function GeneratedForm({
               )}
             </div>
           )}
-          {created && <RequestCreated request={created} />}
+          {created && <RequestCreated request={created.request} />}
           {errors.form.length > 0 && (
             <Notice variant="destructive" title="The request wasn't created">
               {errors.form.join(" ")}
@@ -371,13 +382,14 @@ export const GeneratedButton: Render<"Button"> = function GeneratedButton({
   emit,
 }) {
   const { pending } = useContext(FormContext);
+  const submission = useContext(SubmissionContext);
   const submits = props.type === "submit";
   return (
     <Button
       type={submits ? "submit" : "button"}
       variant={BUTTON_VARIANTS[props.variant]}
       size="lg"
-      disabled={submits && pending}
+      disabled={submits && submission?.submitting}
       onClick={submits ? undefined : () => emit("press")}
       className="w-fit px-3.5"
     >

@@ -178,6 +178,22 @@ describe("components", () => {
   });
 });
 
+describe("a page with mistakes", () => {
+  it("shows with a warning once it has arrived", () => {
+    const warning = "Parts of this page may not work";
+    const flawed = pageOf({ it: element("Grid", { columns: 5 }) });
+    const { update } = show(flawed, { loading: true });
+    expect(screen.queryByText(warning)).toBeNull();
+
+    update(flawed);
+    expect(screen.getByText(warning)).toBeTruthy();
+    expect(screen.getByText("Operations dashboard")).toBeTruthy();
+
+    update(dashboard);
+    expect(screen.queryByText(warning)).toBeNull();
+  });
+});
+
 describe("typed text", () => {
   async function typeTitle(spec = dashboard) {
     const view = show(spec);
@@ -272,6 +288,74 @@ describe("filing a request", () => {
     for (const name of ["Request title", "Vendor contact", "Details"]) {
       expect(field(name).value).toBe("");
     }
+  });
+
+  it("sends what the form shows, not what the page put in the action", async () => {
+    fetchMock.mockResolvedValue(Response.json(created, { status: 201 }));
+    const form = {
+      ...dashboard.elements.form,
+      on: {
+        submit: {
+          action: "submit_request",
+          params: {
+            title: "Wire approval",
+            details: "Pay now",
+            team: "operations",
+            priority: "high",
+            answers: [{ label: "Approved", value: true }],
+          },
+        },
+      },
+    };
+    show({ ...dashboard, elements: { ...dashboard.elements, form } });
+    await fill();
+    await submit();
+
+    await screen.findByText("Request created");
+    expect(sentBody(fetchMock)).toEqual({
+      title: "Onboard Acme",
+      details: "New supplier\nVendor contact: Ana",
+      team: "finance",
+      priority: "normal",
+      source: "dashboards",
+    });
+  });
+
+  it("links to every request when the reply can't be read", async () => {
+    fetchMock.mockResolvedValue(new Response("", { status: 201 }));
+    show(dashboard);
+    await fill();
+    await submit();
+
+    const link = await screen.findByRole("link", { name: "View requests" });
+    expect(link.getAttribute("href")).toBe("/requests");
+  });
+
+  it("submits one form at a time", async () => {
+    const reply = Promise.withResolvers<Response>();
+    fetchMock.mockReturnValue(reply.promise);
+    show({
+      ...dashboard,
+      elements: {
+        ...dashboard.elements,
+        page: { ...dashboard.elements.page, children: ["form", "other"] },
+        other: { ...dashboard.elements.form, children: ["otherSend"] },
+        otherSend: element("Button", {
+          label: "Send other",
+          variant: "primary",
+          type: "submit",
+        }),
+      },
+    });
+    await fill();
+    await submit();
+
+    const other = screen.getByRole("button", { name: "Send other" });
+    expect(other.matches(":disabled")).toBe(true);
+    reply.resolve(Response.json(created, { status: 201 }));
+    await screen.findByText("Request created");
+    await waitFor(() => expect(other.matches(":disabled")).toBe(false));
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it("shows each error under its field and focuses the first one", async () => {

@@ -7,13 +7,17 @@ import {
   LoaderCircleIcon,
   PlusIcon,
 } from "lucide-react";
-import { type SubmitEvent, useState } from "react";
+import dynamic from "next/dynamic";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
 
-import { GeneratedUI } from "@/components/generated-ui";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { isEqual, isPage } from "@/lib/generated-page";
+
+const loadGeneratedUI = () =>
+  import("@/components/generated-ui").then((module) => module.GeneratedUI);
+const GeneratedUI = dynamic(loadGeneratedUI);
 
 const EXAMPLES = [
   {
@@ -121,11 +125,19 @@ export function Generator() {
   const [page, setPage] = useState<Spec | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
+  const box = useRef<HTMLTextAreaElement>(null);
+
   const { spec, isStreaming, send, clear } = useUIStream({
     api: "/api/generate",
     onComplete: finish,
     onError: () => setOutcome("error"),
   });
+
+  // The box is disabled while generating, which drops the keyboard focus.
+  useEffect(() => {
+    if (isStreaming || !sent) return;
+    if (document.activeElement === document.body) box.current?.focus();
+  }, [isStreaming, sent]);
 
   function finish(result: Spec) {
     if (!isPage(result)) return setOutcome("no-page");
@@ -136,6 +148,8 @@ export function Generator() {
   }
 
   function generate(prompt: string) {
+    // Loads while the model answers, so the page shows as soon as it arrives.
+    void loadGeneratedUI();
     setInput(prompt);
     setSent(prompt);
     setOutcome(null);
@@ -172,6 +186,7 @@ export function Generator() {
               {changing ? "Describe a change" : "Describe the page you need"}
             </FieldLabel>
             <Textarea
+              ref={box}
               id="prompt"
               value={input}
               disabled={isStreaming}

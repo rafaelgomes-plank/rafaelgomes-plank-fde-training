@@ -24,6 +24,7 @@ import {
   type Render,
   SubmissionContext,
 } from "@/components/generated-form";
+import { Notice } from "@/components/notice";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -40,7 +41,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { catalog } from "@/lib/catalog";
+import { catalog, checkPage } from "@/lib/catalog";
 import { formatRequestDate } from "@/lib/format-date";
 import { resetPaths, restoreState, stateChanges } from "@/lib/generated-page";
 import { cn } from "@/lib/utils";
@@ -323,6 +324,15 @@ const { registry } = defineRegistry(catalog, {
   actions: { submit_request: async () => {} },
 });
 
+function hasIssues(spec: Spec): boolean {
+  try {
+    return checkPage(spec).length > 0;
+  } catch {
+    // A very deep page overflows the check.
+    return true;
+  }
+}
+
 type GeneratedUIProps = {
   spec: Spec;
   // The page is still streaming.
@@ -355,26 +365,36 @@ export function GeneratedUI({ spec, loading, failed }: GeneratedUIProps) {
     store.update(changes);
   }, [spec, failed, store]);
 
+  const [submitting, setSubmitting] = useState(false);
   const submission = useMemo(
     () => ({
       pendingRef,
+      submitting,
+      setSubmitting,
       reset: (paths: string[]) => resetPaths(store, copied.current, paths),
     }),
-    [store],
+    [store, submitting],
   );
+  const flawed = useMemo(() => !loading && hasIssues(spec), [loading, spec]);
 
   // Runs only while a submitted form waits for it, so a page can't file a
   // request from a button or a change in its state.
   const [handlers] = useState(() => ({
-    submit_request: async (params: Record<string, unknown>) => {
+    submit_request: async () => {
       const file = pendingRef.current;
       pendingRef.current = null;
-      await file?.(params);
+      await file?.();
     },
   }));
 
   return (
     <section aria-label="Generated page" className="flex flex-col gap-4">
+      {flawed && (
+        <Notice title="Parts of this page may not work">
+          WorkBot made a mistake while building it. Some parts may be missing,
+          and changes to it may fail. If they do, start a new page.
+        </Notice>
+      )}
       <SubmissionContext.Provider value={submission}>
         <JSONUIProvider registry={registry} store={store} handlers={handlers}>
           <Renderer spec={spec} registry={registry} loading={loading} />
