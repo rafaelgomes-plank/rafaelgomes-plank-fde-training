@@ -12,8 +12,20 @@ import {
 } from "@/lib/agent";
 import { getPolicy, searchPolicies } from "@/lib/policies";
 import type { Usage } from "@/lib/providers";
-import { cleanTitle, cleanUrl, label, type Source } from "@/lib/research";
-import { getTools, type Tool, tool, untrusted } from "@/lib/tools";
+import {
+  cited,
+  cleanTitle,
+  cleanUrl,
+  label,
+  type Source,
+} from "@/lib/research";
+import {
+  getTools,
+  type Tool,
+  type ToolContext,
+  tool,
+  untrusted,
+} from "@/lib/tools";
 
 export const REPORT_TOOL = "write_report";
 
@@ -22,7 +34,7 @@ const SYSTEM = `You investigate questions for WorkBot, the company's operations 
 Work in this order:
 
 1. Search the company's policies with search_knowledge_base, then read each policy that looks relevant with read_policy.
-2. Use external sources, through web_search and read_url when you have them, only for what the policies don't cover.
+2. Use external sources, through web_search and read_url when you have them, only for what the policies don't cover. Once you have used the web, you can open only addresses that web_search returned or the question names.
 3. Save a finding with save_finding for each claim you will make, as soon as you have its source. It returns the source's number.
 4. Write the report with ${REPORT_TOOL}, last.
 
@@ -46,21 +58,29 @@ function notebook() {
   return {
     sources,
     findings,
-    see(found: Found) {
-      if (!seen.has(found.location)) seen.set(found.location, found);
+    // `address` is how the model may name the source, when it isn't the location.
+    see(found: Found, address = found.location) {
+      if (!seen.has(address)) seen.set(address, found);
     },
-    save(text: string, location: string): number {
-      const found = seen.get(location);
+    save(text: string, address: string): number {
+      const found = seen.get(address);
       if (!found) {
         throw new Error(
           "this run hasn't seen that source. Use the slug of a policy you found or read, or the full address of a page you opened or found with web_search",
         );
       }
-      const known = sources.find((source) => source.location === location);
+      const known = sources.find((s) => s.location === found.location);
       const source = known ?? { ...found, number: sources.length + 1 };
       if (!known) sources.push(source);
       findings.push({ text, source: source.number });
       return source.number;
+    },
+    // The numbers a report cites that no saved source has.
+    unknown(report: string): string {
+      return [...cited(report)]
+        .filter((number) => !sources.some((s) => s.number === number))
+        .map((number) => `[${number}]`)
+        .join(", ");
     },
   };
 }
@@ -78,7 +98,7 @@ function locationOf(source: string): string {
   return `/policies/${source.replace(/^\/?policies\//, "")}`;
 }
 
-function policyTools(notes: Notebook): Tool[] {
+function policyTools(notes: Notebook, access: WebAccess): Tool[] {
   return [
     tool({
       name: "search_knowledge_base",
@@ -88,6 +108,7 @@ function policyTools(notes: Notebook): Tool[] {
         question: z.string().trim().min(1).max(400),
       }),
       run: async ({ question }) => {
+        access.searchedPolicies = true;
         const matches = searchPolicies(question);
         if (matches.length === 0) {
           return { ok: true, output: "No policy mentions these words." };
@@ -116,33 +137,58 @@ function policyTools(notes: Notebook): Tool[] {
   ];
 }
 
-// Each result is "1. title", then its address on the next line.
-const SEARCH_RESULT = /^\d+\. (.*)\n(\S+)$/gm;
-
-function seeWebPages(notes: Notebook, input: unknown, output: string) {
-  for (const [, title, address] of output.matchAll(SEARCH_RESULT)) {
-    const location = cleanUrl(address);
-    if (location) notes.see({ title: cleanTitle(title), location, web: true });
-  }
-  const { url } = input as { url?: string };
-  const location = url && cleanUrl(url);
-  if (!location) return;
-  notes.see({ title: new URL(location).hostname, location, web: true });
+function addressesIn(question: string): string[] {
+  const found = question.match(/https?:\/\/\S+/g) ?? [];
+  return found.flatMap(
+    (address) => cleanUrl(address.replace(/[.,;:!?)\]}>"']+$/, "")) ?? [],
+  );
 }
 
 const WEB_TOOLS = ["web_search", "read_url"];
 
-// The registry's web tools, noting the pages they return as sources this run has seen.
-function webTools(notes: Notebook, onUse: () => void): Tool[] {
+type WebAccess = { searchedPolicies: boolean; usedWeb: boolean };
+
+// The registry's web tools, limited to this run's rules and noting the pages they return.
+function webTools(notes: Notebook, access: WebAccess, question: string) {
+  const openable = new Set(addressesIn(question));
+
+  const guard = (name: string, input: unknown) => {
+    if (!access.searchedPolicies) {
+      throw new Error("search the policies with search_knowledge_base first");
+    }
+    // A hostile page could ask for an address that carries company text out.
+    if (name !== "read_url" || !access.usedWeb) return;
+    const location = cleanUrl((input as { url: string }).url);
+    if (location && openable.has(location)) return;
+    throw new Error(
+      "after using the web, only addresses that web_search returned or the question names can be opened",
+    );
+  };
+
+  const sawPage: ToolContext["sawPage"] = ({ url, title, requested }) => {
+    const location = cleanUrl(url);
+    if (!location) return;
+    const page = {
+      title: cleanTitle(title ?? new URL(location).hostname),
+      location,
+      web: true,
+    };
+    notes.see(page);
+    if (requested === undefined) {
+      openable.add(location);
+      return;
+    }
+    notes.see(page, cleanUrl(requested));
+  };
+
   return getTools()
     .filter(({ name }) => WEB_TOOLS.includes(name))
-    .map((definition) => ({
+    .map((definition): Tool => ({
       ...definition,
-      run: async (input) => {
-        const result = await definition.run(input);
-        if (!result.ok) return result;
-        onUse();
-        seeWebPages(notes, input, result.output);
+      run: async (input, context) => {
+        guard(definition.name, input);
+        const result = await definition.run(input, { ...context, sawPage });
+        if (result.ok) access.usedWeb = true;
         return result;
       },
     }));
@@ -172,7 +218,15 @@ function reportTools(notes: Notebook): Tool[] {
       description:
         "Delivers the finished report and ends the investigation. Call it once, after you saved every finding the report uses.",
       input: z.object({ report: z.string().trim().min(1) }),
-      run: async ({ report }) => ({ ok: true, output: report }),
+      run: async ({ report }) => {
+        const unknown = notes.unknown(report);
+        if (unknown) {
+          throw new Error(
+            `the report cites ${unknown}, which no saved finding has. Save the finding first, or remove the citation`,
+          );
+        }
+        return { ok: true, output: report };
+      },
     }),
   ];
 }
@@ -180,6 +234,13 @@ function reportTools(notes: Notebook): Tool[] {
 function sourceList({ sources }: Notebook): string {
   if (sources.length === 0) return "No sources were saved for this report.";
   return `Sources\n${sources.map(label).join("\n")}`;
+}
+
+// write_report refuses unknown citations; an answer in plain text only gets a warning.
+function fullReport(answer: string, notes: Notebook): string {
+  const unknown = notes.unknown(answer);
+  const warning = unknown ? [`Warning: no saved source for ${unknown}.`] : [];
+  return [answer, ...warning, sourceList(notes)].join("\n\n");
 }
 
 function partialReport(
@@ -223,14 +284,14 @@ export async function investigate({
 }): Promise<Investigation> {
   // Built per run, so two runs never share findings.
   const notes = notebook();
-  let usedWeb = false;
+  const access: WebAccess = { searchedPolicies: false, usedWeb: false };
   const result = await runAgent({
     model,
     system: SYSTEM,
     task: question,
     tools: [
-      ...policyTools(notes),
-      ...webTools(notes, () => (usedWeb = true)),
+      ...policyTools(notes, access),
+      ...webTools(notes, access, question),
       ...reportTools(notes),
     ],
     done: REPORT_TOOL,
@@ -240,11 +301,13 @@ export async function investigate({
   const report =
     result.answer === undefined
       ? partialReport(result, notes)
-      : `${result.answer}\n\n${sourceList(notes)}`;
+      : fullReport(result.answer, notes);
   return {
     stopped: result.stopped,
     report,
-    history: usedWeb ? untrusted("investigation report", report) : report,
+    history: access.usedWeb
+      ? untrusted("investigation report", report)
+      : report,
     usage: result.usage,
   };
 }

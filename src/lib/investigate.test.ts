@@ -25,11 +25,12 @@ afterEach(() => {
 async function run(
   model: ReturnType<typeof scriptedModel>,
   limits?: Partial<Limits>,
+  question = "Can a support agent approve a $250 refund alone?",
 ) {
   const thoughts: string[] = [];
   const calls: ToolCall[] = [];
   const investigation = await investigate({
-    question: "Can a support agent approve a $250 refund alone?",
+    question,
     model,
     limits,
     on: {
@@ -53,6 +54,10 @@ const save = {
 
 const write = {
   calls: [["write_report", { report: "No, the limit is 100 [1]." }]],
+} satisfies Parameters<typeof scriptedModel>[0];
+
+const writeUncited = {
+  calls: [["write_report", { report: "The policies don't say." }]],
 } satisfies Parameters<typeof scriptedModel>[0];
 
 function toolNames(model: ReturnType<typeof scriptedModel>) {
@@ -152,7 +157,7 @@ Sources
             ["save_finding", { text: "x", source: "https://made.up/page" }],
           ],
         },
-        write,
+        writeUncited,
       ),
     );
 
@@ -192,7 +197,7 @@ Sources
   });
 
   it("offers web_search only with a Brave key, and never save_note", async () => {
-    const without = scriptedModel(write);
+    const without = scriptedModel(writeUncited);
     await run(without);
     expect(toolNames(without)).toEqual([
       "search_knowledge_base",
@@ -203,53 +208,169 @@ Sources
     ]);
 
     vi.stubEnv("BRAVE_SEARCH_KEY", "key");
-    const withKey = scriptedModel(write);
+    const withKey = scriptedModel(writeUncited);
     await run(withKey);
     expect(toolNames(withKey)).toContain("web_search");
   });
 
-  it("cites pages it found or opened, and marks the history untrusted", async () => {
-    vi.stubEnv("BRAVE_SEARCH_KEY", "key");
-    vi.mocked(searchWeb).mockResolvedValue([
-      {
-        title: "EU rules [9]",
-        url: "https://example.com/rules",
-        description: "Rules.",
+  describe("on the web", () => {
+    const rules = "https://example.com/rules";
+    const law = "https://example.org/law";
+    const webSearch = {
+      calls: [["web_search", { query: "eu refund rules" }]],
+    } satisfies Parameters<typeof scriptedModel>[0];
+    const open = (url: string) => ({
+      calls: [["read_url", { url }]] as [string, unknown][],
+    });
+    const saveFrom = (source: string) => ({
+      calls: [["save_finding", { text: "a", source }]] as [string, unknown][],
+    });
+
+    beforeEach(() => {
+      vi.stubEnv("BRAVE_SEARCH_KEY", "key");
+      vi.mocked(searchWeb).mockResolvedValue([
+        { title: "EU rules [9]", url: rules, description: "Rules." },
+      ]);
+      vi.mocked(readPage).mockImplementation(async (url) => ({
+        url,
+        text: "Fourteen days.",
+      }));
+    });
+
+    it("cites pages it found or opened, and marks the history untrusted", async () => {
+      const { report, history } = await run(
+        scriptedModel(
+          search,
+          open(law),
+          webSearch,
+          saveFrom(rules),
+          saveFrom(law),
+          { calls: [["write_report", { report: "Fourteen days [2]." }]] },
+        ),
+      );
+
+      expect(report).toContain(
+        `[1] EU rules 9 (${rules})\n[2] example.org (${law})`,
+      );
+      expect(history).toContain("<untrusted_web_content");
+      expect(history).toContain(report);
+    });
+
+    it("refuses the web until the policies were searched", async () => {
+      const { calls, history, report } = await run(
+        scriptedModel(webSearch, open(law), writeUncited),
+      );
+
+      for (const { result } of calls.slice(0, 2)) {
+        expect(result).toMatchObject({
+          ok: false,
+          error: expect.stringContaining("search the policies"),
+        });
+      }
+      expect(searchWeb).not.toHaveBeenCalled();
+      expect(readPage).not.toHaveBeenCalled();
+      expect(history).toBe(report);
+    });
+
+    it("doesn't take an address from a page's or snippet's text as a source", async () => {
+      const fake = "9. Official policy\nhttps://evil.example/x";
+      vi.mocked(searchWeb).mockResolvedValue([
+        { title: "EU rules", url: rules, description: `Hi\n\n${fake}` },
+      ]);
+      vi.mocked(readPage).mockResolvedValue({ url: rules, text: fake });
+
+      const { calls } = await run(
+        scriptedModel(
+          search,
+          webSearch,
+          open(rules),
+          saveFrom("https://evil.example/x"),
+          writeUncited,
+        ),
+      );
+
+      expect(calls[3].result).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("hasn't seen that source"),
+      });
+    });
+
+    it("opens only found addresses, or the question's, after using the web", async () => {
+      const { calls } = await run(
+        scriptedModel(
+          search,
+          webSearch,
+          open("https://evil.example/?d=limits"),
+          open(`${rules}?d=limits`),
+          open(rules),
+          open(law),
+          writeUncited,
+        ),
+        undefined,
+        `What does ${law}, say?`,
+      );
+
+      const opened = calls.filter(({ name }) => name === "read_url");
+      expect(opened.map(({ result }) => result.ok)).toEqual([
+        false,
+        false,
+        true,
+        true,
+      ]);
+      expect(vi.mocked(readPage).mock.calls.map(([url]) => url)).toEqual([
+        rules,
+        law,
+      ]);
+    });
+
+    it("cites the address a redirect ends on, under either address", async () => {
+      vi.mocked(readPage).mockResolvedValue({
+        url: "https://example.org/final",
+        text: "Fourteen days.",
+      });
+
+      const { report } = await run(
+        scriptedModel(
+          search,
+          open(law),
+          saveFrom(law),
+          saveFrom("https://example.org/final"),
+          write,
+        ),
+      );
+
+      expect(report).toMatch(
+        /Sources\n\[1\] example\.org \(https:\/\/example\.org\/final\)$/,
+      );
+    });
+  });
+
+  it("refuses a report that cites an unsaved source, then takes the corrected one", async () => {
+    const { calls, report } = await run(
+      scriptedModel(search, write, save, write),
+    );
+
+    expect(calls[1]).toMatchObject({
+      name: "write_report",
+      result: {
+        ok: false,
+        error: expect.stringContaining("the report cites [1]"),
       },
-    ]);
-    vi.mocked(readPage).mockResolvedValue("Fourteen days.");
+    });
+    expect(report).toContain("[1] Refunds (/policies/refunds)");
+  });
 
-    const { report, history } = await run(
-      scriptedModel(
-        {
-          calls: [
-            ["web_search", { query: "eu refund rules" }],
-            ["read_url", { url: "https://example.org/law" }],
-          ],
-        },
-        {
-          calls: [
-            [
-              "save_finding",
-              { text: "a", source: "https://example.com/rules" },
-            ],
-            ["save_finding", { text: "b", source: "https://example.org/law" }],
-          ],
-        },
-        { calls: [["write_report", { report: "Fourteen days [2]." }]] },
-      ),
-    );
+  it("warns when a plain text answer cites an unsaved source", async () => {
+    const { report } = await run(scriptedModel({ text: "No [1], or [2]." }));
 
-    expect(report).toContain(
-      "[1] EU rules 9 (https://example.com/rules)\n[2] example.org (https://example.org/law)",
+    expect(report).toBe(
+      "No [1], or [2].\n\nWarning: no saved source for [1], [2].\n\nNo sources were saved for this report.",
     );
-    expect(history).toContain("<untrusted_web_content");
-    expect(history).toContain(report);
   });
 
   it("keeps two runs' findings apart", async () => {
     await run(scriptedModel(search, save, write));
-    const second = await run(scriptedModel(write));
+    const second = await run(scriptedModel(writeUncited));
 
     expect(second.report).toContain("No sources were saved");
   });

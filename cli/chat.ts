@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { investigate, REPORT_TOOL } from "@/lib/investigate";
 import { languageModel } from "@/lib/models";
+import { printable } from "@/lib/printable";
 import {
   anthropic,
   claudeCli,
@@ -187,7 +188,7 @@ function system(text: string): string {
 
 function toolLine(name: string, input?: unknown): string {
   const shown = input === undefined ? "" : ` ${JSON.stringify(input)}`;
-  return styleText("dim", `↳ ${name}${shown}`);
+  return styleText("dim", `↳ ${printable(name + shown)}`);
 }
 
 async function ask(text: string) {
@@ -204,7 +205,7 @@ async function ask(text: string) {
       text: (delta) => {
         if (afterTool && delta === "\n\n") return;
         afterTool = false;
-        write(delta);
+        write(printable(delta));
       },
       tool: ({ name, input }) => {
         if (!lineStart) write("\n");
@@ -228,8 +229,9 @@ async function runResearch(question: string) {
   try {
     const { provider } = session;
     const { history } = await research(question, provider, {
-      step: (message) => console.log(styleText("dim", `↳ ${message}`)),
-      text: (delta) => stdout.write(delta),
+      step: (message) =>
+        console.log(styleText("dim", `↳ ${printable(message)}`)),
+      text: (delta) => stdout.write(printable(delta)),
       spend: (model, usage) => session.record(model, usage, provider),
     });
     stdout.write("\n");
@@ -243,7 +245,8 @@ async function runResearch(question: string) {
 function printAgentTool({ name, input, result }: ToolCall) {
   // The report is printed in full right after its call.
   console.log(toolLine(name, name === REPORT_TOOL ? undefined : input));
-  if (!result.ok) console.log(styleText("red", `  ✗ ${result.error}`));
+  if (!result.ok)
+    console.log(styleText("red", `  ✗ ${printable(result.error)}`));
 }
 
 // Keeps stopped runs too, so the person can ask about the findings.
@@ -263,11 +266,14 @@ async function runInvestigate(question: string) {
     const { report, history, usage } = await investigate({
       question,
       model: languageModel(provider.name, model),
-      on: { thought: (text) => console.log(text), tool: printAgentTool },
+      on: {
+        thought: (text) => console.log(printable(text)),
+        tool: printAgentTool,
+      },
     });
     session.record(model, usage, provider);
     session.remember(question, history);
-    console.log(`\n${report}`);
+    console.log(`\n${printable(report)}`);
   } catch (error) {
     console.error(`Error: ${(error as Error).message}`);
   }

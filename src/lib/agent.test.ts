@@ -4,9 +4,11 @@ import { z } from "zod";
 import { type AgentRun, runAgent } from "@/lib/agent";
 import { scriptedModel } from "@/lib/chat-test-utils";
 import type { ToolCall } from "@/lib/providers";
-import { tool } from "@/lib/tools";
+import { tool, type ToolContext } from "@/lib/tools";
 
 const never = () => new Promise<never>(() => {});
+
+let stuckSignal: ToolContext["signal"];
 
 const echo = tool({
   name: "echo",
@@ -28,7 +30,10 @@ const stuck = tool({
   name: "stuck",
   description: "Never answers.",
   input: z.object({}),
-  run: never,
+  run: (_, context) => {
+    stuckSignal = context?.signal;
+    return never();
+  },
 });
 
 const finish = tool({
@@ -245,11 +250,12 @@ describe("runAgent", () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  it("stops waiting for a slow tool at the time limit", async () => {
+  it("stops waiting for a slow tool at the time limit and tells it to stop", async () => {
     const model = scriptedModel({ calls: [["stuck", {}]] });
     const { result, calls } = run(model, { seconds: 0.05 });
 
     expect(await result).toMatchObject({ stopped: "time" });
+    expect(stuckSignal?.aborted).toBe(true);
     expect(calls).toEqual([
       {
         name: "stuck",

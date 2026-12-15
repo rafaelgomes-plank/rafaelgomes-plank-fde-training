@@ -12,6 +12,13 @@ export type ToolResult =
 
 type InputSchema = z.ZodObject;
 
+export type ToolContext = {
+  // Stops the tool's work, such as a page download.
+  signal?: AbortSignal;
+  // Called for each web page the tool returns; `requested` is the address before redirects.
+  sawPage?(page: { url: string; title?: string; requested?: string }): void;
+};
+
 export type Tool<S extends InputSchema = InputSchema> = {
   name: string;
   // The model picks tools from this text: say when to call it.
@@ -20,7 +27,7 @@ export type Tool<S extends InputSchema = InputSchema> = {
   input: S;
   // JSON Schema of `input`, as the Anthropic and OpenAI APIs take it.
   inputSchema: Record<string, unknown>;
-  run(input: z.output<S>): Promise<ToolResult>;
+  run(input: z.output<S>, context?: ToolContext): Promise<ToolResult>;
 };
 
 export function tool<S extends InputSchema>(
@@ -89,8 +96,12 @@ Examples: "Summarize https://example.com/pricing". "What does this changelog say
   input: z.object({
     url: z.string().min(1).describe("An http or https URL"),
   }),
-  run: ({ url }) =>
-    refusing(WebError, async () => untrusted(url, await readPage(url))),
+  run: ({ url }, context) =>
+    refusing(WebError, async () => {
+      const page = await readPage(url, context?.signal);
+      context?.sawPage?.({ url: page.url, requested: url });
+      return untrusted(page.url, page.text);
+    }),
 });
 
 function formatResults(results: Awaited<ReturnType<typeof searchWeb>>) {
@@ -115,13 +126,14 @@ Examples: "What's the current EUR to USD rate?" "When does the new EU AI Act rul
         .default(5)
         .describe("How many results, 1 to 10"),
     }),
-    run: async ({ query, count }) =>
-      refusing(WebError, async () =>
-        untrusted(
-          `Brave Search: ${query}`,
-          formatResults(await searchWeb(query, count, key)),
-        ),
-      ),
+    run: async ({ query, count }, context) =>
+      refusing(WebError, async () => {
+        const results = await searchWeb(query, count, key, context?.signal);
+        for (const { url, title } of results) {
+          context?.sawPage?.({ url, title });
+        }
+        return untrusted(`Brave Search: ${query}`, formatResults(results));
+      }),
   });
 }
 

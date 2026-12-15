@@ -97,7 +97,9 @@ function runCalls(
 ): Promise<Answered[]> {
   return Promise.all(
     calls.map(async ({ toolCallId, toolName, input }) => {
-      const raced = await clock.race(runTool(tools, toolName, input));
+      const raced = await clock.race(
+        runTool(tools, toolName, input, { signal: clock.signal }),
+      );
       const result: ToolResult =
         raced === EXPIRED
           ? { ok: false, error: `${toolName} ran past the time limit` }
@@ -191,7 +193,7 @@ export async function runAgent({
 
       // The SDK answers invalid calls itself; runTool already did, so its message would repeat them.
       messages.push(
-        ...reply.response.messages.filter(({ role }) => role !== "tool"),
+        ...reply.responseMessages.filter(({ role }) => role !== "tool"),
         toolMessage(answered),
       );
     }

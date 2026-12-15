@@ -230,12 +230,20 @@ async function readSearch(
     on.step(`Skipping the search "${query}": the result isn't a web page`);
     return undefined;
   }
-  const text = await readPage(location).catch(() => result.description);
+  const { url, text } = await readPage(location).catch(() => ({
+    url: location,
+    text: result.description,
+  }));
   if (!text.trim()) {
     on.step(`Skipping the search "${query}": the page has no text`);
     return undefined;
   }
-  return { title: cleanTitle(result.title), location, text, web: true };
+  return {
+    title: cleanTitle(result.title),
+    location: cleanUrl(url) ?? location,
+    text,
+    web: true,
+  };
 }
 
 // Shown to the person; prompts name a web source by number only.
@@ -358,7 +366,7 @@ function writePrompt(question: string, { sources, notes }: Gathered) {
 // Matches [2] and [1, 3].
 const CITATION = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
 
-function cited(answer: string): Set<number> {
+export function cited(answer: string): Set<number> {
   const groups = [...answer.matchAll(CITATION)].map((match) => match[1]);
   return new Set(groups.flatMap((group) => group.split(",").map(Number)));
 }

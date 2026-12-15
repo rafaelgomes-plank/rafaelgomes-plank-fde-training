@@ -127,9 +127,11 @@ function searchTerms(question: string): string[] {
   return [...new Set(terms)];
 }
 
-// By prefix, so "refund" also finds "refunds".
-function mentions(text: string, term: string): boolean {
-  return words(text).some((word) => word.startsWith(term));
+// How many terms the text mentions, by prefix, so "refund" also finds "refunds".
+function countTerms(text: string, terms: string[]): number {
+  const found = words(text);
+  return terms.filter((term) => found.some((word) => word.startsWith(term)))
+    .length;
 }
 
 export type PolicyMatch = { policy: Policy; lines: string[]; score: number };
@@ -140,12 +142,11 @@ function matchPolicy(policy: Policy, terms: string[]): PolicyMatch {
   const lines = policy.body
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => terms.some((term) => mentions(line, term)));
-  const inTitle = terms.filter((term) => mentions(policy.title, term));
+    .filter((line) => countTerms(line, terms) > 0);
   return {
     policy,
     lines,
-    score: lines.length + TITLE_WEIGHT * inTitle.length,
+    score: lines.length + TITLE_WEIGHT * countTerms(policy.title, terms),
   };
 }
 
