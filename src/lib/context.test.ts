@@ -73,7 +73,7 @@ describe("compact", () => {
     const model = mockTextModel("They asked about travel.", prompts);
     const messages = history(10);
 
-    const result = await compact(model, messages, 1000);
+    const result = await compact(model, messages, { budget: 1000 });
 
     expect(result.summary).toBe("They asked about travel.");
     expect(prompts).toHaveLength(1);

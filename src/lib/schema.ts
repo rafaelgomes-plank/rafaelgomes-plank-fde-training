@@ -30,4 +30,12 @@ export const SCHEMA_STATEMENTS = [
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (visitor, text)
   )`,
+  `CREATE TABLE IF NOT EXISTS conversation_summaries (
+    visitor text NOT NULL,
+    chat text NOT NULL,
+    through text NOT NULL,
+    summary text NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (visitor, chat)
+  )`,
 ] as const;

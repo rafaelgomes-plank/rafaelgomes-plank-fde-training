@@ -321,7 +321,9 @@ describe("POST /api/chat with memories", () => {
       finance.text,
     );
     expect(after).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("couldn't read memories"),
+    );
     log.mockRestore();
   });
 });
