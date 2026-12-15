@@ -28,12 +28,12 @@ const requestFields = {
     .string({ error: "Enter a title." })
     .trim()
     .min(3, { error: "Title must be at least 3 characters." })
-    .max(70, { error: "Title must be 70 characters or fewer." }),
+    .max(120, { error: "Title must be 120 characters or fewer." }),
   details: z
     .string({ error: "Enter the details." })
     .trim()
     .min(1, { error: "Enter the details." })
-    .max(5000, { error: "Details must be 5,000 characters or fewer." }),
+    .max(10_000, { error: "Details must be 10,000 characters or fewer." }),
   team: z.enum(RequestTeam, { error: "Choose a team from the list." }),
   priority: z.enum(RequestPriority, {
     error: "Choose a priority from the list.",

@@ -49,15 +49,15 @@ export async function POST(request: Request) {
     );
   }
 
-  const { source, ...input } = result.data;
+  const { channel, ...input } = result.data;
   try {
     const created = await createRequest(input);
-    if (source) {
+    if (channel) {
       await track("request_submitted", {
         requestId: created.id,
         team: created.team,
         priority: created.priority,
-        source,
+        channel,
       });
     }
     return Response.json(created satisfies CreateRequestResponse, {

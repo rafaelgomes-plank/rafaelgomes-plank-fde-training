@@ -99,7 +99,7 @@ export function NewRequestForm({
             placeholder="e.g., Access to the reporting dashboard"
             required
             minLength={3}
-            maxLength={70}
+            maxLength={120}
             className={controlClass}
             aria-invalid={invalid("title")}
             aria-describedby={describedBy("title")}
@@ -165,7 +165,7 @@ export function NewRequestForm({
             defaultValue={values.details}
             placeholder="Include the outcome you need and any useful context."
             required
-            maxLength={5000}
+            maxLength={10_000}
             className="min-h-36 rounded-md bg-card px-3.5 py-3.5"
             aria-invalid={invalid("details")}
             aria-describedby={describedBy("details")}

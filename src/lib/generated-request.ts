@@ -91,7 +91,7 @@ async function post(
   const response = await fetch("/api/requests", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...input, source: "dashboards" }),
+    body: JSON.stringify({ ...input, channel: "dashboards" }),
   });
   if (response.status === 201) {
     const created = CreateRequestResponseSchema.safeParse(

@@ -23,7 +23,7 @@ type AnalyticsEvents = {
     requestId: string;
     team: RequestTeam;
     priority: RequestPriority;
-    source: "new_request_form" | "dashboards";
+    channel: "new_request_form" | "dashboards" | "api";
   };
   request_viewed: {
     requestId: string;
@@ -57,8 +57,15 @@ async function send(body: Record<string, unknown>): Promise<void> {
   }
 }
 
+// API callers have no visitor cookie, so each call counts as a new visitor.
+function apiCallerId(properties: object): string | undefined {
+  if (!("channel" in properties) || properties.channel !== "api") return;
+  return crypto.randomUUID();
+}
+
 // Sends one event to PostHog after the response, as the current visitor.
-// Does nothing without a POSTHOG_KEY or a visitor cookie, and never throws.
+// Does nothing without a POSTHOG_KEY or, outside the API channel, a visitor
+// cookie, and never throws.
 export async function track<E extends AnalyticsEvent>(
   event: E,
   properties: AnalyticsEvents[E],
@@ -66,7 +73,7 @@ export async function track<E extends AnalyticsEvent>(
   try {
     // Read the cookie first, so a page that tracks is rendered per request
     // even when the key is only set at runtime.
-    const visitor = await visitorId();
+    const visitor = (await visitorId()) ?? apiCallerId(properties);
     const { POSTHOG_KEY } = getEnv();
     if (!POSTHOG_KEY || !visitor) return;
 

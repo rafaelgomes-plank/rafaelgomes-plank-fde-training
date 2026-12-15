@@ -245,7 +245,7 @@ export const catalog = defineCatalog(pageSchema, {
       // No params: the form's own fields are filed, so a request never holds
       // anything the user didn't see.
       params: z.object({}),
-      description: `File the form's answers as a request. Use it only on a Form's submit event, as { "action": "submit_request" } with no params: every field in the form is sent by itself. Title and details are required, and title has 3 to 70 characters, so every form has a field for both. Name their fields title, details, team and priority, and name any other field as you like. A value without a field isn't sent, so a form for one team has a team Select with that team set in the state. team is one of: ${teams}. priority is one of: ${priorities}.`,
+      description: `File the form's answers as a request. Use it only on a Form's submit event, as { "action": "submit_request" } with no params: every field in the form is sent by itself. Title and details are required, and title has 3 to 120 characters, so every form has a field for both. Name their fields title, details, team and priority, and name any other field as you like. A value without a field isn't sent, so a form for one team has a team Select with that team set in the state. team is one of: ${teams}. priority is one of: ${priorities}.`,
     },
   },
 });

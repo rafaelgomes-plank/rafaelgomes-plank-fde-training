@@ -146,7 +146,7 @@ describe("POST /api/requests", () => {
 
   it("tracks a request that comes from /dashboards", async () => {
     const response = await POST(
-      postRequest(JSON.stringify({ ...validInput, source: "dashboards" })),
+      postRequest(JSON.stringify({ ...validInput, channel: "dashboards" })),
     );
 
     const data = CreateRequestResponseSchema.parse(await response.json());
@@ -154,25 +154,25 @@ describe("POST /api/requests", () => {
       requestId: data.id,
       team: RequestTeam.Support,
       priority: RequestPriority.Normal,
-      source: "dashboards",
+      channel: "dashboards",
     });
   });
 
   it("tracks nothing for other callers or a rejected request", async () => {
     await POST(postRequest(JSON.stringify(validInput)));
-    await POST(postRequest(JSON.stringify({ source: "dashboards" })));
+    await POST(postRequest(JSON.stringify({ channel: "dashboards" })));
 
     expect(track).not.toHaveBeenCalled();
   });
 
-  it("returns 422 for an unknown source", async () => {
+  it("returns 422 for an unknown channel", async () => {
     const response = await POST(
-      postRequest(JSON.stringify({ ...validInput, source: "elsewhere" })),
+      postRequest(JSON.stringify({ ...validInput, channel: "elsewhere" })),
     );
 
     expect(response.status).toBe(422);
     const data = ErrorResponseSchema.parse(await response.json());
-    expect(data.issues?.map((issue) => issue.path)).toEqual(["source"]);
+    expect(data.issues?.map((issue) => issue.path)).toEqual(["channel"]);
   });
 
   it("returns 503 when the store is full", async () => {

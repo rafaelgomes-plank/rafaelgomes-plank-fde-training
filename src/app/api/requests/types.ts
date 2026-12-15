@@ -10,8 +10,8 @@ export const ListRequestsResponseSchema = z.object({
 
 export const CreateRequestBodySchema = newWorkRequestSchema.extend({
   // The page that files the request, for analytics.
-  source: z
-    .literal("dashboards", { error: 'Source must be "dashboards".' })
+  channel: z
+    .literal("dashboards", { error: 'Channel must be "dashboards".' })
     .optional(),
 });
 

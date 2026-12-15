@@ -14,7 +14,7 @@ const submitted = {
   requestId: "0b6f3c2e-6a4d-4f7e-8c1b-2a9d5e3f7c10",
   team: RequestTeam.Finance,
   priority: RequestPriority.High,
-  source: "dashboards",
+  channel: "dashboards",
 } as const;
 
 function withVisitor(id: string | undefined) {
@@ -79,6 +79,34 @@ describe("track", () => {
     await track("request_submitted", submitted);
 
     expect(after).not.toHaveBeenCalled();
+  });
+
+  it("sends an API event without a visitor cookie, with a new id each time", async () => {
+    withVisitor(undefined);
+    const fromApi = { ...submitted, channel: "api" } as const;
+
+    await track("request_submitted", fromApi);
+    await track("request_submitted", fromApi);
+    await runScheduled();
+
+    const bodies = fetchMock.mock.calls.map(([, init]) =>
+      JSON.parse(init?.body as string),
+    );
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toMatchObject({
+      event: "request_submitted",
+      distinct_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      properties: fromApi,
+    });
+    expect(bodies[0].distinct_id).not.toBe(bodies[1].distinct_id);
+  });
+
+  it("sends an API event as the visitor when there is a cookie", async () => {
+    await track("request_submitted", { ...submitted, channel: "api" });
+    await runScheduled();
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse(init?.body as string).distinct_id).toBe(VISITOR);
   });
 
   it("does nothing for a visitor cookie that isn't a UUID", async () => {
