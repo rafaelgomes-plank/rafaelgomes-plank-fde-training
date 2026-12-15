@@ -1,7 +1,5 @@
 import "server-only";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
-import { createOpenAI } from "@ai-sdk/openai";
 import {
   convertToModelMessages,
   type FinishReason,
@@ -21,18 +19,9 @@ import {
   ChatMetadataSchema,
   messageText,
 } from "@/lib/chat-message";
-import { cliModel } from "@/lib/cli-model";
-import { getConfig } from "@/lib/config";
 import { getEnv } from "@/lib/env";
-import {
-  anthropic,
-  claudeCli,
-  DEFAULT_MAX_TOKENS,
-  MAX_ROUNDS,
-  openai,
-  type Provider,
-  runTool,
-} from "@/lib/providers";
+import { BACKENDS, ChatUnavailableError } from "@/lib/models";
+import { DEFAULT_MAX_TOKENS, MAX_ROUNDS, runTool } from "@/lib/providers";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { getTools, type Tool } from "@/lib/tools";
 import {
@@ -40,40 +29,7 @@ import {
   toRequestValidationIssues,
 } from "@/lib/validation";
 
-export class ChatUnavailableError extends Error {}
-
-// The local command answers on the developer's Claude login, so deploys can't use it.
-function localCliModel(id: string): LanguageModel {
-  if (getConfig().environment !== "development") {
-    throw new ChatUnavailableError(
-      "claude-cli only runs locally: set CHAT_PROVIDER to anthropic or openai",
-    );
-  }
-  return cliModel(id);
-}
-
-function requireKey(name: "ANTHROPIC_API_KEY" | "OPENAI_API_KEY"): string {
-  const key = getEnv()[name];
-  if (!key) throw new ChatUnavailableError(`${name} is not set`);
-  return key;
-}
-
-// The first one is the default.
-const BACKENDS: {
-  provider: Provider;
-  model(id: string): LanguageModel;
-}[] = [
-  { provider: claudeCli(), model: localCliModel },
-  {
-    provider: anthropic(),
-    model: (id) =>
-      createAnthropic({ apiKey: requireKey("ANTHROPIC_API_KEY") })(id),
-  },
-  {
-    provider: openai(),
-    model: (id) => createOpenAI({ apiKey: requireKey("OPENAI_API_KEY") })(id),
-  },
-];
+export { ChatUnavailableError };
 
 export type ModelSize = "small" | "large";
 
