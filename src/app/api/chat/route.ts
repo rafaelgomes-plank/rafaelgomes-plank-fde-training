@@ -10,6 +10,7 @@ import {
   streamChat,
 } from "@/lib/chat";
 import { messageText } from "@/lib/chat-message";
+import { compact, contextNote } from "@/lib/context";
 import { learn, memoryNote, recall } from "@/lib/memory";
 import {
   type RequestValidationIssue,
@@ -61,7 +62,16 @@ export async function POST(request: Request) {
   }
 
   const visitor = await visitorId();
-  const { memories, unavailable } = await recall(visitor);
+  const conversation = visitor
+    ? { visitor, chat: envelope.data.id }
+    : undefined;
+  const [{ memories, unavailable }, compacted] = await Promise.all([
+    recall(visitor),
+    compact(chatModel("small"), parsed.messages, {
+      conversation,
+      abortSignal: request.signal,
+    }),
+  ]);
   const question = parsed.messages.findLast(({ role }) => role === "user");
 
   function onFinished(assistant: string) {
@@ -74,9 +84,11 @@ export async function POST(request: Request) {
   return createUIMessageStreamResponse({
     stream: await streamChat({
       model,
-      messages: parsed.messages,
+      messages: compacted.messages,
       tools,
-      note: memoryNote(memories),
+      note: [memoryNote(memories), contextNote(compacted)]
+        .filter(Boolean)
+        .join("\n"),
       memoryUnavailable: unavailable,
       onFinished,
       abortSignal: request.signal,

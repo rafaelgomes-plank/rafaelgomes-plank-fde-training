@@ -54,19 +54,25 @@ export function mockModel(...steps: Part[][]) {
   });
 }
 
-// Answers every generateText call with this value as JSON.
-export function mockObjectModel(value: unknown) {
+// Answers every generateText call with this text, and records each prompt.
+export function mockTextModel(text: string, prompts: string[] = []) {
   return new MockLanguageModelV4({
-    doGenerate: async () => {
+    doGenerate: async ({ prompt }) => {
+      prompts.push(JSON.stringify(prompt));
       const { finishReason, usage } = finish("stop");
       return {
-        content: [{ type: "text", text: JSON.stringify(value) }],
+        content: [{ type: "text", text }],
         finishReason,
         usage,
         warnings: [],
       };
     },
   });
+}
+
+// Answers every generateText call with this value as JSON.
+export function mockObjectModel(value: unknown) {
+  return mockTextModel(JSON.stringify(value));
 }
 
 // The chunks of a UI message stream response, without the closing [DONE].

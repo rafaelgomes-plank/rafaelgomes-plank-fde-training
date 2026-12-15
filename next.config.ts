@@ -2,8 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
-  // PGlite loads its WASM files from its own folder at runtime.
-  serverExternalPackages: ["@electric-sql/pglite"],
+  // PGlite and tiktoken load their WASM files from their own folders at runtime.
+  serverExternalPackages: ["@electric-sql/pglite", "tiktoken"],
   partialPrefetching: true,
   turbopack: {
     rules: {
