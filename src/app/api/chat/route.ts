@@ -10,6 +10,7 @@ import {
   streamChat,
 } from "@/lib/chat";
 import { messageText } from "@/lib/chat-message";
+import { compact, SummaryError, summaryNote } from "@/lib/context";
 import { learn, memoryNote, recall } from "@/lib/memory";
 import {
   type RequestValidationIssue,
@@ -21,6 +22,13 @@ import { visitorId } from "@/lib/visitor";
 export const maxDuration = 60;
 
 // TODO(auth): require an authenticated caller.
+
+function unavailable() {
+  return Response.json(
+    { error: "Chat is not available right now" } satisfies ErrorResponse,
+    { status: 503 },
+  );
+}
 
 function badRequest(issues: RequestValidationIssue[]) {
   return Response.json(
@@ -54,19 +62,28 @@ export async function POST(request: Request) {
   } catch (error) {
     if (!(error instanceof ChatUnavailableError)) throw error;
     console.error(`Chat is unavailable: ${error.message}`);
-    return Response.json(
-      { error: "Chat is not available right now" } satisfies ErrorResponse,
-      { status: 503 },
-    );
+    return unavailable();
   }
 
   const visitor = await visitorId();
-  const { memories, unavailable } = await recall(visitor);
+  const [{ memories, unavailable: memoryUnavailable }, compacted] =
+    await Promise.all([
+      recall(visitor),
+      compact(chatModel("small"), parsed.messages).catch((error: unknown) => {
+        if (error instanceof SummaryError) return error;
+        throw error;
+      }),
+    ]);
+  if (compacted instanceof SummaryError) {
+    console.error(compacted, compacted.cause);
+    return unavailable();
+  }
+  const { messages, summary } = compacted;
   const question = parsed.messages.findLast(({ role }) => role === "user");
 
   function onFinished(assistant: string) {
     // Without the known facts, extraction can't tell what is new.
-    if (!visitor || !question || unavailable) return;
+    if (!visitor || !question || memoryUnavailable) return;
     const exchange = { user: messageText(question), assistant };
     after(() => learn(visitor, exchange, memories));
   }
@@ -74,10 +91,12 @@ export async function POST(request: Request) {
   return createUIMessageStreamResponse({
     stream: await streamChat({
       model,
-      messages: parsed.messages,
+      messages,
       tools,
-      note: memoryNote(memories),
-      memoryUnavailable: unavailable,
+      note: [memoryNote(memories), summary && summaryNote(summary)]
+        .filter(Boolean)
+        .join("\n"),
+      memoryUnavailable,
       onFinished,
       abortSignal: request.signal,
     }),
