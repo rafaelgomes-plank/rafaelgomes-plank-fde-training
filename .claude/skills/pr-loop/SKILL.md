@@ -43,9 +43,9 @@ Implementation, tests, boilerplate and refactoring are yours. Record the decisio
 
 Number the findings, then ask in one AskUserQuestion round (multiSelect) which to fix now, which to file for later and which to drop. If further clarification is requested for some of the findings, provide them with clear, coherent wording, then ask again and repeat until all decisions have been made. Fix the chosen findings, run `pnpm check`, commit as `fix(<ISSUE-ID>): ...` and push.
 
-After every round of fixes, review again: run all three `pr-review` reviewers on the fix commits (`git diff <last reviewed commit>...HEAD`), with the whole branch as context. Tell them which findings are already filed or dropped, so they don't repeat them. Bring the new findings back to this gate, numbered on from the last round, and repeat until a review finds nothing or the user picks nothing to fix. Documentation-only commits don't need a new review.
+After the first round of fixes, review once more, for two reviews at most: run all three `pr-review` reviewers on the fix commits (`git diff <last reviewed commit>...HEAD`), with the whole branch as context. Tell them which findings are already filed or dropped, so they don't repeat them. Bring the new findings back to this gate, numbered on from the first round, and fix what the user picks. Those fixes don't get a third review: say so in the final report. Documentation-only commits don't need the second review.
 
-Once the rounds are over, file the deferred findings from all of them, never as new Linear issues:
+Once the rounds are over, file the deferred findings from both, never as new Linear issues:
 
 - Add them to the end of the `## Follow-ups` section in `docs/backlog.md`, under a `### <topic> (from the review of <ISSUE-ID>, PR #<n>)` heading, one unchecked checkbox (`- [ ]`) with a bold title each with the problem, where it is and the fix. Commit it as `docs(<ISSUE-ID>): ...` and push.
 - Post one comment on the issue that opens with **Deferred review findings** (PR #<n>), says they are also in `docs/backlog.md`, lists them with the same bullets, and ends with what the PR fixed and what was dropped.
