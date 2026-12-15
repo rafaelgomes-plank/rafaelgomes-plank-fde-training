@@ -133,9 +133,13 @@ describe("createRequest", () => {
 
   it.each([
     ["a title under 3 characters after trimming", { title: "  ab  " }, "title"],
-    ["a title over 70 characters", { title: "a".repeat(71) }, "title"],
+    ["a title over 120 characters", { title: "a".repeat(121) }, "title"],
     ["empty details", { details: "   " }, "details"],
-    ["details over 5,000 characters", { details: "a".repeat(5001) }, "details"],
+    [
+      "details over 10,000 characters",
+      { details: "a".repeat(10_001) },
+      "details",
+    ],
     ["an unknown team", { team: "legal" }, "team"],
     ["an unknown priority", { priority: "urgent" }, "priority"],
   ])("rejects %s", async (_, override, path) => {
@@ -144,13 +148,13 @@ describe("createRequest", () => {
     expect(issues.map((issue) => issue.path)).toEqual([path]);
   });
 
-  it("accepts a title of exactly 3 and 70 characters", async () => {
+  it("accepts a title of exactly 3 and 120 characters", async () => {
     expect((await createRequest({ ...validInput, title: "abc" })).title).toBe(
       "abc",
     );
     expect(
-      (await createRequest({ ...validInput, title: "a".repeat(70) })).title,
-    ).toHaveLength(70);
+      (await createRequest({ ...validInput, title: "a".repeat(120) })).title,
+    ).toHaveLength(120);
   });
 
   it("lists every failing field", async () => {

@@ -280,7 +280,7 @@ describe("filing a request", () => {
       details: "New supplier\nVendor contact: Ana",
       team: "finance",
       priority: "normal",
-      source: "dashboards",
+      channel: "dashboards",
     });
     expect(
       screen.getByRole("link", { name: "View request" }).getAttribute("href"),
@@ -317,7 +317,7 @@ describe("filing a request", () => {
       details: "New supplier\nVendor contact: Ana",
       team: "finance",
       priority: "normal",
-      source: "dashboards",
+      channel: "dashboards",
     });
   });
 

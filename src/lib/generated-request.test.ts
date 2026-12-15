@@ -74,7 +74,7 @@ describe("fileRequest", () => {
       details: "Acme",
       team: "finance",
       priority: "normal",
-      source: "dashboards",
+      channel: "dashboards",
     });
   });
 
@@ -108,11 +108,11 @@ describe("fileRequest", () => {
   it("counts the extra answers in the details limit", async () => {
     const result = await fileRequest([
       ...valid,
-      answer("notes", "x".repeat(5000)),
+      answer("notes", "x".repeat(10_000)),
     ]);
 
     expect(result).toMatchObject({
-      errors: { fields: { details: [expect.stringContaining("5,000")] } },
+      errors: { fields: { details: [expect.stringContaining("10,000")] } },
     });
   });
 

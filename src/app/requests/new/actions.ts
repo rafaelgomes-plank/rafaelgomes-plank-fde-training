@@ -88,7 +88,7 @@ export async function submitNewRequest(
     requestId: request.id,
     team: request.team,
     priority: request.priority,
-    source: "new_request_form",
+    channel: "new_request_form",
   });
   redirect("/requests");
 }

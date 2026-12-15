@@ -36,8 +36,8 @@ describe("NewRequestForm", () => {
   it("adds the browser's quick checks", () => {
     const markup = render();
 
-    expect(markup).toMatch(/<input[^>]*required[^>]*maxLength="70"/);
-    expect(markup).toMatch(/<textarea[^>]*required[^>]*maxLength="5000"/);
+    expect(markup).toMatch(/<input[^>]*required[^>]*maxLength="120"/);
+    expect(markup).toMatch(/<textarea[^>]*required[^>]*maxLength="10000"/);
   });
 
   it('offers "Select a team" first, then the given teams', () => {
