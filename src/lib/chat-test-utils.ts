@@ -75,6 +75,52 @@ export function mockObjectModel(value: unknown) {
   return mockTextModel(JSON.stringify(value));
 }
 
+type Generate = Extract<
+  MockLanguageModelV4["doGenerate"],
+  (...args: never[]) => unknown
+>;
+
+export type Scripted = {
+  text?: string;
+  calls?: [name: string, input: unknown][];
+  reason?: Reason;
+  tokens?: { input: number; output: number };
+};
+
+// Plays one reply per generateText call; a function plays the call itself.
+export function scriptedModel(...replies: (Scripted | Generate)[]) {
+  let call = 0;
+  return new MockLanguageModelV4({
+    modelId: "claude-haiku-5-5",
+    doGenerate: async (options) => {
+      const reply = replies[call++];
+      if (!reply) throw new Error("no reply scripted");
+      if (typeof reply === "function") return reply(options);
+      const { text, calls = [], tokens = { input: 10, output: 5 } } = reply;
+      const { finishReason, usage } = finish(
+        reply.reason ?? (calls.length > 0 ? "tool-calls" : "stop"),
+      );
+      return {
+        content: [
+          ...(text ? [{ type: "text" as const, text }] : []),
+          ...calls.map(([toolName, input], i) => ({
+            type: "tool-call" as const,
+            toolCallId: `call_${call}_${i + 1}`,
+            toolName,
+            input: JSON.stringify(input),
+          })),
+        ],
+        finishReason,
+        usage: {
+          inputTokens: { ...usage.inputTokens, total: tokens.input },
+          outputTokens: { ...usage.outputTokens, total: tokens.output },
+        },
+        warnings: [],
+      };
+    },
+  });
+}
+
 // The chunks of a UI message stream response, without the closing [DONE].
 export async function readChunks(
   response: Response,
