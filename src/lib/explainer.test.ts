@@ -20,6 +20,7 @@ import {
 
 const FACTS = "- Support agents approve refunds up to 100. [refunds]";
 const DRAFT = "No, support agents approve refunds up to 100 [refunds].";
+const REPLY = "No, support agents approve refunds up to 100.";
 const REVISE = "REVISE\n1. Name who can approve it.";
 
 const BASE = {
@@ -80,7 +81,7 @@ describe("foreground", () => {
 describe("guardrail", () => {
   function refusal(agent: string, response: unknown) {
     const run = new Run();
-    run.policies.add("refunds").add("travel");
+    run.policies.set("refunds", "Refunds").set("travel", "Travel");
     run.facts = FACTS;
     run.draft = DRAFT;
     const prompt = `Facts:\n${FACTS}\n\nDraft:\n> ${DRAFT}`;
@@ -277,10 +278,11 @@ describe("explain", () => {
 
     expect(result).toMatchObject({
       approved: true,
-      reply: DRAFT,
+      reply: REPLY,
+      sources: [{ title: "Refunds", location: "/policies/refunds" }],
       cost: 0.05,
       turns: 4,
-      text: `APPROVED\n\n${DRAFT}`,
+      text: REPLY,
     });
     expect(result.steps).toEqual([
       "orchestrator handoff researcher",

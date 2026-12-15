@@ -55,7 +55,7 @@ Copy limits, amounts and deadlines exactly. Include only facts that help answer 
 
 const WRITER = `You write a reply to a customer from a list of facts.
 
-Use only the facts you are given, and keep each fact's source in brackets after the sentence that uses it, such as [shipping]. Copy limits, amounts and deadlines exactly. Lead with the answer, in short, plain and friendly sentences, and leave out facts that the question doesn't need.
+Use only the facts you are given, and keep each fact's source in brackets after the sentence that uses it, such as [shipping]. Copy limits, amounts and deadlines exactly. Write as a person on the company's support team would: warm, natural and direct, speaking to the customer as "you" and for the company as "we". Answer first, in short sentences that flow together instead of a list of rules, and leave out facts that the question doesn't need. The sources are removed before the customer sees the reply, so it must read well without them, and never mention policies by name.
 
 If you are given NO FACTS instead, write a reply that says the company's policies don't cover the question and names the team to ask: operations, finance or support. It has no sources.
 
@@ -68,6 +68,7 @@ const EDITOR = `You check a draft reply to a customer against the facts it was w
 - Every claim must trace to one of the facts, with the same limits, amounts and deadlines, and carry that fact's source in brackets.
 - The reply must answer the question, and nothing else.
 - If the facts are NO FACTS, the reply must say that the policies don't cover the question and name one team to ask: operations, finance or support. It needs no source, and naming the team is not a claim.
+- Friendly wording that states no fact, such as a thank you, is not a claim.
 
 If the draft passes, answer only with the word APPROVED.
 Otherwise answer with the word REVISE on the first line, then the edits to make as a numbered list, one per line. Ask only for edits that these rules need, not for matters of taste.`;
@@ -114,7 +115,8 @@ export type Step = {
 // What one run has seen, kept by the hooks.
 export class Run {
   readonly trace: Step[] = [];
-  readonly policies = new Set<string>();
+  // Titles by slug.
+  readonly policies = new Map<string, string>();
   // The researcher's last answer, when it was accepted.
   facts?: string;
   draft?: string;
@@ -139,16 +141,37 @@ const APPROVED = /^\W*APPROVED\W*$/;
 const REVISE = /^\W*REVISE\b/;
 const NO_FACTS = /^\W*NO FACTS\W*$/;
 const NUMBERED = /^\W*\d+[.)]\W*\s\S/m;
+const BRACKET = /\s*\[([^\]]+)\]/g;
 const SOURCES = /((?:\[[^\]]+\][\s,]*)+)[.*_\s]*$/;
 
 function sourcesOf(fact: string): string[] {
   const brackets = SOURCES.exec(fact)?.[1] ?? "";
-  return [...brackets.matchAll(/\[([^\]]+)\]/g)].flatMap(([, names]) =>
-    names.split(",").map((name) => name.trim().replace(/^\/policies\//, "")),
-  );
+  return [...brackets.matchAll(BRACKET)].flatMap(([, names]) => slugs(names));
 }
 
-function researchProblem(text: string, policies: Set<string>) {
+function slugs(names: string): string[] {
+  return names
+    .split(",")
+    .map((name) => name.trim().replace(/^\/policies\//, ""));
+}
+
+// The draft as a customer reads it, with its sources apart.
+function withoutSources(draft: string, policies: Map<string, string>) {
+  const cited = new Set<string>();
+  const reply = draft.replace(BRACKET, (bracket, names: string) => {
+    const found = slugs(names);
+    if (!found.every((slug) => policies.has(slug))) return bracket;
+    found.forEach((slug) => cited.add(slug));
+    return "";
+  });
+  const sources = [...cited].map((slug) => ({
+    title: policies.get(slug) ?? slug,
+    location: `/policies/${slug}`,
+  }));
+  return { reply: reply.trim(), sources };
+}
+
+function researchProblem(text: string, policies: Map<string, string>) {
   if (NO_FACTS.test(text)) return undefined;
   // Headings and lead-ins such as "Refund limits:" state no fact.
   const facts = text
@@ -331,8 +354,8 @@ export function record(run: Run): HookCallback {
 }
 
 function knowledgeServer(run: Run) {
-  const sawPolicy: ToolContext["sawPolicy"] = ({ slug }) =>
-    run.policies.add(slug);
+  const sawPolicy: ToolContext["sawPolicy"] = ({ slug, title }) =>
+    run.policies.set(slug, title);
   return createSdkMcpServer({
     name: KNOWLEDGE_SERVER,
     tools: KNOWLEDGE_TOOLS.map(({ name, description, input }) =>
@@ -390,6 +413,8 @@ export type Explanation = {
   approved: boolean;
   // The approved reply; or why the run stopped, the last draft and the edits it still needs.
   reply: string;
+  // The policies that an approved reply is based on.
+  sources: { title: string; location: string }[];
   trace: Step[];
   // Dollars at API prices, as the SDK estimates them.
   cost: number;
@@ -399,7 +424,7 @@ export type Explanation = {
 
 export type ExplainEvents = {
   trace(step: Step): void;
-  // The verdict and the reply, once the run ends.
+  // The reply, once the run ends. One that isn't approved says so first.
   text(text: string): void;
 };
 
@@ -458,12 +483,15 @@ export async function explain(
   }
   const failure = failureOf(result, thrown);
   const approved = failure === undefined && state.approved;
-  const reply =
-    approved && state.draft ? state.draft : unapproved(state, failure);
-  on.text(`${approved ? "APPROVED" : "NOT APPROVED"}\n\n${reply}`);
+  const { reply, sources } =
+    approved && state.draft
+      ? withoutSources(state.draft, state.policies)
+      : { reply: unapproved(state, failure), sources: [] };
+  on.text(approved ? reply : `NOT APPROVED\n\n${reply}`);
   return {
     approved,
     reply,
+    sources,
     trace: state.trace,
     cost: result?.total_cost_usd ?? 0,
     turns: result?.num_turns ?? 0,

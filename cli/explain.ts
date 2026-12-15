@@ -22,12 +22,16 @@ async function main() {
     console.error('Usage: pnpm explain "<question>"');
     process.exit(1);
   }
-  const { approved, cost, turns } = await explain(question, {
+  const { approved, sources, cost, turns } = await explain(question, {
     trace: printStep,
-    text: (text) => console.log(`\n${printable(text)}`),
+    text: (text) => console.log(`\n${printable(text)}\n`),
   });
+  const cited = sources.map(({ title, location }) => `${title} (${location})`);
+  if (cited.length > 0) {
+    console.log(styleText("dim", `Based on: ${cited.join(", ")}`));
+  }
   const spent = `${turns} turns, $${cost.toFixed(4)} at API prices, not billed`;
-  console.log(styleText("dim", `\n${spent}`));
+  console.log(styleText("dim", spent));
   if (!approved) process.exitCode = 1;
 }
 
