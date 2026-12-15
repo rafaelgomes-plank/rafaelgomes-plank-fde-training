@@ -34,7 +34,8 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui (`base
 - `pnpm lint`: Runs ESLint
 - `pnpm format`: Formats all files with Prettier
 - `pnpm chat`: Chats with WorkBot in the terminal (`--provider`, `--model`; `/help` lists commands)
-- `pnpm test:live`: Runs the tests that call the real Anthropic API and Claude CLI, for an estimated $0.11 with both API keys. Run it after changing `src/lib/providers.ts`, `src/lib/models.ts`, `src/lib/chat.ts`, `src/lib/agent.ts`, `src/lib/investigate.ts`, `src/lib/generate.ts`, `src/lib/memory.ts`, `src/lib/context.ts` or `src/lib/intake.ts`; CI never runs it
+- `pnpm explain "<question>"`: Researches, writes and reviews a reply from the policies, and prints each step. It runs on the machine's Claude Code sign-in, so its usage counts toward that account
+- `pnpm test:live`: Runs the tests that call the real Anthropic API and Claude CLI, for an estimated $0.11 with both API keys. Run it after changing `src/lib/providers.ts`, `src/lib/models.ts`, `src/lib/chat.ts`, `src/lib/agent.ts`, `src/lib/investigate.ts`, `src/lib/generate.ts`, `src/lib/memory.ts`, `src/lib/context.ts`, `src/lib/intake.ts`, `src/lib/explainer.ts` or `src/lib/knowledge-tools.ts`; CI never runs it. The explainer's test uses the Claude Code sign-in, outside that estimate
 - `pnpm check`: Runs lint, Prettier check, typegen, typecheck, tests and build. CI runs the same command.
 
 ## Project structure

@@ -104,8 +104,11 @@ export const listPolicies = cache((): Policy[] =>
 );
 
 // Matched in memory, so a slug never becomes a file path.
-export function getPolicy(slug: string): Policy | undefined {
-  return listPolicies().find((policy) => policy.slug === slug);
+export function getPolicy(
+  slug: string,
+  policies = listPolicies(),
+): Policy | undefined {
+  return policies.find((policy) => policy.slug === slug);
 }
 
 // Words too common to tell one policy from another.
@@ -151,9 +154,12 @@ function matchPolicy(policy: Policy, terms: string[]): PolicyMatch {
 }
 
 // Best match first; equal scores keep the title order.
-export function searchPolicies(question: string): PolicyMatch[] {
+export function searchPolicies(
+  question: string,
+  policies = listPolicies(),
+): PolicyMatch[] {
   const terms = searchTerms(question);
-  return listPolicies()
+  return policies
     .map((policy) => matchPolicy(policy, terms))
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score);

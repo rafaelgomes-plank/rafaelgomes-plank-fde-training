@@ -17,6 +17,8 @@ export type ToolContext = {
   signal?: AbortSignal;
   // Called for each web page the tool returns; `requested` is the address before redirects.
   sawPage?(page: { url: string; title?: string; requested?: string }): void;
+  // Called for each policy the tool returns, in part or in full.
+  sawPolicy?(policy: { slug: string; title: string }): void;
 };
 
 export type Tool<S extends InputSchema = InputSchema> = {

@@ -10,7 +10,7 @@ import {
   runAgent,
   type Stopped,
 } from "@/lib/agent";
-import { getPolicy, searchPolicies } from "@/lib/policies";
+import { KNOWLEDGE_TOOLS, searchKnowledgeBase } from "@/lib/knowledge-tools";
 import type { Usage } from "@/lib/providers";
 import {
   cited,
@@ -98,43 +98,19 @@ function locationOf(source: string): string {
   return `/policies/${source.replace(/^\/?policies\//, "")}`;
 }
 
+// The shared policy tools, noting what they show.
 function policyTools(notes: Notebook, access: WebAccess): Tool[] {
-  return [
-    tool({
-      name: "search_knowledge_base",
-      description:
-        "Searches the company's policies for the question's words and returns each matching policy's slug, title and matching lines, best match first. Call it first for any question. If nothing matches, try other words.",
-      input: z.object({
-        question: z.string().trim().min(1).max(400),
-      }),
-      run: async ({ question }) => {
+  const sawPolicy: ToolContext["sawPolicy"] = ({ slug, title }) =>
+    notes.see(policySource(slug, title));
+  return KNOWLEDGE_TOOLS.map((definition) => ({
+    ...definition,
+    run: async (input, context) => {
+      if (definition.name === searchKnowledgeBase.name) {
         access.searchedPolicies = true;
-        const matches = searchPolicies(question);
-        if (matches.length === 0) {
-          return { ok: true, output: "No policy mentions these words." };
-        }
-        const sections = matches.map(({ policy, lines }) => {
-          notes.see(policySource(policy.slug, policy.title));
-          return [`${policy.slug}: ${policy.title}`, ...lines].join("\n");
-        });
-        return { ok: true, output: sections.join("\n\n") };
-      },
-    }),
-    tool({
-      name: "read_policy",
-      description:
-        "Returns a policy's full text. Call it before you rely on a policy, because the search shows only the matching lines.",
-      input: z.object({
-        slug: z.string().trim().min(1).describe("For example: refunds"),
-      }),
-      run: async ({ slug }) => {
-        const policy = getPolicy(slug);
-        if (!policy) throw new Error(`there is no policy "${slug}"`);
-        notes.see(policySource(slug, policy.title));
-        return { ok: true, output: `# ${policy.title}\n\n${policy.body}` };
-      },
-    }),
-  ];
+      }
+      return definition.run(input, { ...context, sawPolicy });
+    },
+  }));
 }
 
 function addressesIn(question: string): string[] {
