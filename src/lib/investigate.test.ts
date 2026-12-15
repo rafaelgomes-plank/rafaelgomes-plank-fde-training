@@ -1,0 +1,256 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Limits } from "@/lib/agent";
+import { scriptedModel } from "@/lib/chat-test-utils";
+import { investigate } from "@/lib/investigate";
+import type { ToolCall } from "@/lib/providers";
+import { readPage, searchWeb } from "@/lib/web";
+
+vi.mock("@/lib/web", async (original) => ({
+  ...(await original<typeof import("@/lib/web")>()),
+  searchWeb: vi.fn(),
+  readPage: vi.fn(),
+}));
+
+beforeEach(() => {
+  vi.stubEnv("BRAVE_SEARCH_KEY", "");
+  vi.mocked(searchWeb).mockReset();
+  vi.mocked(readPage).mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+async function run(
+  model: ReturnType<typeof scriptedModel>,
+  limits?: Partial<Limits>,
+) {
+  const thoughts: string[] = [];
+  const calls: ToolCall[] = [];
+  const investigation = await investigate({
+    question: "Can a support agent approve a $250 refund alone?",
+    model,
+    limits,
+    on: {
+      thought: (text) => thoughts.push(text),
+      tool: (call) => calls.push(call),
+    },
+  });
+  return { ...investigation, thoughts, calls };
+}
+
+const LIMIT = "Support agents approve refunds up to 100.";
+
+const search = {
+  text: "I'll search the policies first.",
+  calls: [["search_knowledge_base", { question: "support refund" }]],
+} satisfies Parameters<typeof scriptedModel>[0];
+
+const save = {
+  calls: [["save_finding", { text: LIMIT, source: "refunds" }]],
+} satisfies Parameters<typeof scriptedModel>[0];
+
+const write = {
+  calls: [["write_report", { report: "No, the limit is 100 [1]." }]],
+} satisfies Parameters<typeof scriptedModel>[0];
+
+function toolNames(model: ReturnType<typeof scriptedModel>) {
+  return model.doGenerateCalls[0].tools?.map(({ name }) => name);
+}
+
+describe("investigate", () => {
+  it("searches, reads, saves a finding and returns the report with its sources", async () => {
+    const result = await run(
+      scriptedModel(
+        search,
+        { calls: [["read_policy", { slug: "refunds" }]] },
+        save,
+        write,
+      ),
+    );
+
+    expect(result.stopped).toBe("answered");
+    expect(result.report).toBe(
+      "No, the limit is 100 [1].\n\nSources\n[1] Refunds (/policies/refunds)",
+    );
+    expect(result.history).toBe(result.report);
+    expect(result.usage).toEqual({ input_tokens: 40, output_tokens: 20 });
+    expect(result.thoughts).toEqual(["I'll search the policies first."]);
+    expect(result.calls[0].result).toMatchObject({
+      output: expect.stringMatching(/^refunds: Refunds\n/),
+    });
+    expect(result.calls[1].result).toMatchObject({
+      output: expect.stringContaining("**Support agents:**"),
+    });
+    expect(result.calls[2].result).toMatchObject({
+      output: "Saved. Cite it as [1].",
+    });
+  });
+
+  it("goes on after an unknown policy", async () => {
+    const result = await run(
+      scriptedModel(
+        { calls: [["read_policy", { slug: "refund-rules" }]] },
+        search,
+        save,
+        write,
+      ),
+    );
+
+    expect(result.calls[0].result).toEqual({
+      ok: false,
+      error: 'read_policy failed: there is no policy "refund-rules"',
+    });
+    expect(result.stopped).toBe("answered");
+  });
+
+  it("returns the findings so far when it's cut off", async () => {
+    const { stopped, report, history } = await run(
+      scriptedModel(search, save, search),
+      { steps: 2 },
+    );
+
+    expect(stopped).toBe("steps");
+    expect(report).toBe(
+      `The investigation stopped (steps) before a report was written.
+
+Findings so far
+- ${LIMIT} [1]
+
+Sources
+[1] Refunds (/policies/refunds)`,
+    );
+    expect(history).toBe(report);
+  });
+
+  it("shows the error of a run whose model call failed", async () => {
+    const { report } = await run(
+      scriptedModel(() => {
+        throw new Error("overloaded");
+      }),
+    );
+
+    expect(report).toBe(
+      "The investigation stopped (error) before a report was written.\n\nError: overloaded\n\nNo findings were saved.",
+    );
+  });
+
+  it("takes a plain text answer as the report and says when no sources were saved", async () => {
+    const { stopped, report } = await run(scriptedModel({ text: "No." }));
+
+    expect(stopped).toBe("answered");
+    expect(report).toBe("No.\n\nNo sources were saved for this report.");
+  });
+
+  it("refuses a finding whose source the run hasn't seen", async () => {
+    const { calls, report } = await run(
+      scriptedModel(
+        save,
+        {
+          calls: [
+            ["save_finding", { text: "x", source: "https://made.up/page" }],
+          ],
+        },
+        write,
+      ),
+    );
+
+    expect(calls.slice(0, 2).map(({ result }) => result)).toEqual([
+      {
+        ok: false,
+        error: expect.stringContaining("hasn't seen that source"),
+      },
+      {
+        ok: false,
+        error: expect.stringContaining("hasn't seen that source"),
+      },
+    ]);
+    expect(report).toContain("No sources were saved");
+  });
+
+  it("numbers each source once, however many findings cite it", async () => {
+    const { report, calls } = await run(
+      scriptedModel(
+        search,
+        save,
+        {
+          calls: [
+            ["save_finding", { text: "b", source: "/policies/refunds" }],
+            ["search_knowledge_base", { question: "expenses" }],
+          ],
+        },
+        { calls: [["save_finding", { text: "c", source: "expenses" }]] },
+        write,
+      ),
+    );
+
+    expect(calls[2].result).toMatchObject({ output: "Saved. Cite it as [1]." });
+    expect(report).toMatch(
+      /Sources\n\[1\] Refunds \(\/policies\/refunds\)\n\[2\] Expenses \(\/policies\/expenses\)$/,
+    );
+  });
+
+  it("offers web_search only with a Brave key, and never save_note", async () => {
+    const without = scriptedModel(write);
+    await run(without);
+    expect(toolNames(without)).toEqual([
+      "search_knowledge_base",
+      "read_policy",
+      "read_url",
+      "save_finding",
+      "write_report",
+    ]);
+
+    vi.stubEnv("BRAVE_SEARCH_KEY", "key");
+    const withKey = scriptedModel(write);
+    await run(withKey);
+    expect(toolNames(withKey)).toContain("web_search");
+  });
+
+  it("cites pages it found or opened, and marks the history untrusted", async () => {
+    vi.stubEnv("BRAVE_SEARCH_KEY", "key");
+    vi.mocked(searchWeb).mockResolvedValue([
+      {
+        title: "EU rules [9]",
+        url: "https://example.com/rules",
+        description: "Rules.",
+      },
+    ]);
+    vi.mocked(readPage).mockResolvedValue("Fourteen days.");
+
+    const { report, history } = await run(
+      scriptedModel(
+        {
+          calls: [
+            ["web_search", { query: "eu refund rules" }],
+            ["read_url", { url: "https://example.org/law" }],
+          ],
+        },
+        {
+          calls: [
+            [
+              "save_finding",
+              { text: "a", source: "https://example.com/rules" },
+            ],
+            ["save_finding", { text: "b", source: "https://example.org/law" }],
+          ],
+        },
+        { calls: [["write_report", { report: "Fourteen days [2]." }]] },
+      ),
+    );
+
+    expect(report).toContain(
+      "[1] EU rules 9 (https://example.com/rules)\n[2] example.org (https://example.org/law)",
+    );
+    expect(history).toContain("<untrusted_web_content");
+    expect(history).toContain(report);
+  });
+
+  it("keeps two runs' findings apart", async () => {
+    await run(scriptedModel(search, save, write));
+    const second = await run(scriptedModel(write));
+
+    expect(second.report).toContain("No sources were saved");
+  });
+});

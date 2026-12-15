@@ -191,12 +191,12 @@ function readPolicies(slugs: string[]): Collected[] {
 // Control characters could rewrite the terminal; brackets could fake a citation.
 const UNSAFE = /[\u0000-\u001f\u007f-\u009f[\]]/g;
 
-function cleanTitle(title: string): string {
+export function cleanTitle(title: string): string {
   const line = title.replace(UNSAFE, " ").replace(/\s+/g, " ").trim();
   return line.slice(0, 120) || "Untitled page";
 }
 
-function cleanUrl(raw: string): string | undefined {
+export function cleanUrl(raw: string): string | undefined {
   let url: URL;
   try {
     url = new URL(raw);
@@ -239,7 +239,7 @@ async function readSearch(
 }
 
 // Shown to the person; prompts name a web source by number only.
-function label(source: Source): string {
+export function label(source: Omit<Source, "text">): string {
   return `[${source.number}] ${source.title} (${source.location})`;
 }
 

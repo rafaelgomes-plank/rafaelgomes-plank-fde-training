@@ -6,6 +6,7 @@ import {
   parsePolicy,
   parsePolicies,
   PolicyFileError,
+  searchPolicies,
 } from "@/lib/policies";
 
 const validSource = `---
@@ -131,5 +132,45 @@ describe("company policies", () => {
 
     expect(linked.length).toBeGreaterThan(0);
     expect(linked.filter((slug) => !slugs.has(slug))).toEqual([]);
+  });
+});
+
+describe("searchPolicies", () => {
+  const slugs = (question: string) =>
+    searchPolicies(question).map(({ policy }) => policy.slug);
+
+  it("ranks the refunds policy first and returns the lines that match", () => {
+    const [first] = searchPolicies(
+      "Can a support agent approve a $250 refund alone?",
+    );
+
+    expect(first.policy.slug).toBe("refunds");
+    expect(first.lines).toContain(
+      "- **Support agents:** approve refunds up to 100.",
+    );
+  });
+
+  it("counts each matching line once and each title word 3 times", () => {
+    const [first] = searchPolicies("refund refund REFUND");
+    const body = getPolicy("refunds")!.body;
+    const lines = body.split("\n").filter((l) => /\brefund/i.test(l));
+
+    expect(first.policy.slug).toBe("refunds");
+    expect(first.lines).toHaveLength(lines.length);
+    expect(first.score).toBe(lines.length + 3);
+  });
+
+  it("orders matches by score", () => {
+    const scores = searchPolicies("travel expenses").map((m) => m.score);
+
+    expect(scores.length).toBeGreaterThan(1);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+  });
+
+  it("ignores common words and the one-letter words an apostrophe leaves", () => {
+    expect(slugs("What's the hotel limit?")).toEqual(slugs("hotel limit"));
+    expect(slugs("What's the hotel limit?")).not.toContain("code-of-conduct");
+    expect(slugs("what is a the")).toEqual([]);
+    expect(slugs("")).toEqual([]);
   });
 });

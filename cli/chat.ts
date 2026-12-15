@@ -4,6 +4,8 @@ import { parseArgs, styleText } from "node:util";
 
 import { z } from "zod";
 
+import { investigate, REPORT_TOOL } from "@/lib/investigate";
+import { languageModel } from "@/lib/models";
 import {
   anthropic,
   claudeCli,
@@ -11,6 +13,7 @@ import {
   EFFORTS,
   openai,
   type Provider,
+  type ToolCall,
 } from "@/lib/providers";
 import { research } from "@/lib/research";
 import { type ModelCost, Session } from "@/lib/session";
@@ -24,6 +27,7 @@ const HELP = `Commands:
   /model <provider> [model]   switch models, keeping the conversation
   /system [text]              show or replace the system prompt
   /research <question>        answer from policies and the web, with citations
+  /investigate <question>     let an agent look for the answer step by step
   /cost                       tokens and dollars so far
   /help                       this list
   /exit                       quit`;
@@ -181,6 +185,11 @@ function system(text: string): string {
   return "System prompt replaced.";
 }
 
+function toolLine(name: string, input?: unknown): string {
+  const shown = input === undefined ? "" : ` ${JSON.stringify(input)}`;
+  return styleText("dim", `↳ ${name}${shown}`);
+}
+
 async function ask(text: string) {
   let lineStart = true;
   let afterTool = false;
@@ -199,7 +208,7 @@ async function ask(text: string) {
       },
       tool: ({ name, input }) => {
         if (!lineStart) write("\n");
-        write(styleText("dim", `↳ ${name} ${JSON.stringify(input)}`) + "\n");
+        write(toolLine(name, input) + "\n");
         afterTool = true;
       },
     });
@@ -231,6 +240,39 @@ async function runResearch(question: string) {
   }
 }
 
+function printAgentTool({ name, input, result }: ToolCall) {
+  // The report is printed in full right after its call.
+  console.log(toolLine(name, name === REPORT_TOOL ? undefined : input));
+  if (!result.ok) console.log(styleText("red", `  ✗ ${result.error}`));
+}
+
+// Keeps stopped runs too, so the person can ask about the findings.
+async function runInvestigate(question: string) {
+  if (!question) {
+    console.log("Usage: /investigate <question>");
+    return;
+  }
+  const { provider, model } = session;
+  if (provider.name === "claude-cli") {
+    console.log(
+      "/investigate needs a model that can call tools, and claude-cli can't yet. Switch with /model anthropic or /model openai.",
+    );
+    return;
+  }
+  try {
+    const { report, history, usage } = await investigate({
+      question,
+      model: languageModel(provider.name, model),
+      on: { thought: (text) => console.log(text), tool: printAgentTool },
+    });
+    session.record(model, usage, provider);
+    session.remember(question, history);
+    console.log(`\n${report}`);
+  } catch (error) {
+    console.error(`Error: ${(error as Error).message}`);
+  }
+}
+
 // Runs one line; returns false to quit.
 async function handle(line: string): Promise<boolean> {
   if (!line.startsWith("/")) {
@@ -249,6 +291,9 @@ async function handle(line: string): Promise<boolean> {
       return true;
     case "/research":
       await runResearch(line.slice(command.length).trim());
+      return true;
+    case "/investigate":
+      await runInvestigate(line.slice(command.length).trim());
       return true;
     case "/cost":
       console.log(report());

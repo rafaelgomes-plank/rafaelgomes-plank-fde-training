@@ -107,3 +107,53 @@ export const listPolicies = cache((): Policy[] =>
 export function getPolicy(slug: string): Policy | undefined {
   return listPolicies().find((policy) => policy.slug === slug);
 }
+
+// Words too common to tell one policy from another.
+const STOP_WORDS = new Set(
+  "a an the and or of to for in on at by from with as is are was be been do does did has have had can could will would should may my me we our us you your they their it its this that there what when where which who how why many much any some if not no i get about".split(
+    " ",
+  ),
+);
+
+function words(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+// One-letter words go too: the "s" of "what's" would match almost every line.
+function searchTerms(question: string): string[] {
+  const terms = words(question).filter(
+    (word) => word.length > 1 && !STOP_WORDS.has(word),
+  );
+  return [...new Set(terms)];
+}
+
+// By prefix, so "refund" also finds "refunds".
+function mentions(text: string, term: string): boolean {
+  return words(text).some((word) => word.startsWith(term));
+}
+
+export type PolicyMatch = { policy: Policy; lines: string[]; score: number };
+
+const TITLE_WEIGHT = 3;
+
+function matchPolicy(policy: Policy, terms: string[]): PolicyMatch {
+  const lines = policy.body
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => terms.some((term) => mentions(line, term)));
+  const inTitle = terms.filter((term) => mentions(policy.title, term));
+  return {
+    policy,
+    lines,
+    score: lines.length + TITLE_WEIGHT * inTitle.length,
+  };
+}
+
+// Best match first; equal scores keep the title order.
+export function searchPolicies(question: string): PolicyMatch[] {
+  const terms = searchTerms(question);
+  return listPolicies()
+    .map((policy) => matchPolicy(policy, terms))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score);
+}
