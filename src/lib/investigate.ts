@@ -34,7 +34,7 @@ const SYSTEM = `You investigate questions for WorkBot, the company's operations 
 Work in this order:
 
 1. Search the company's policies with search_knowledge_base, then read each policy that looks relevant with read_policy.
-2. Use external sources, through web_search and read_url when you have them, only for what the policies don't cover. Once you have used the web, you can open only addresses that web_search returned or the question names.
+2. Use external sources, through web_search and read_url when you have them, only for what the policies don't cover. You can open only addresses that web_search returned or the question names, and you must open a page before you can save a finding from it.
 3. Save a finding with save_finding for each claim you will make, as soon as you have its source. It returns the source's number.
 4. Write the report with ${REPORT_TOOL}, last.
 
@@ -66,7 +66,7 @@ function notebook() {
       const found = seen.get(address);
       if (!found) {
         throw new Error(
-          "this run hasn't seen that source. Use the slug of a policy you found or read, or the full address of a page you opened or found with web_search",
+          "this run hasn't seen that source. Use the slug of a policy you found or read, or the full address of a page you opened with read_url",
         );
       }
       const known = sources.find((s) => s.location === found.location);
@@ -148,37 +148,41 @@ const WEB_TOOLS = ["web_search", "read_url"];
 
 type WebAccess = { searchedPolicies: boolean; usedWeb: boolean };
 
-// The registry's web tools, limited to this run's rules and noting the pages they return.
+// The registry's web tools, limited to this run's rules and noting the pages they open.
 function webTools(notes: Notebook, access: WebAccess, question: string) {
   const openable = new Set(addressesIn(question));
+  const titles = new Map<string, string>();
 
   const guard = (name: string, input: unknown) => {
     if (!access.searchedPolicies) {
       throw new Error("search the policies with search_knowledge_base first");
     }
+    if (name !== "read_url") return;
     // A hostile page could ask for an address that carries company text out.
-    if (name !== "read_url" || !access.usedWeb) return;
     const location = cleanUrl((input as { url: string }).url);
     if (location && openable.has(location)) return;
     throw new Error(
-      "after using the web, only addresses that web_search returned or the question names can be opened",
+      "only addresses that web_search returned or the question names can be opened",
     );
   };
 
   const sawPage: ToolContext["sawPage"] = ({ url, title, requested }) => {
     const location = cleanUrl(url);
     if (!location) return;
+    // A search result can be opened, but only an opened page can be cited.
+    if (requested === undefined) {
+      openable.add(location);
+      if (title) titles.set(location, title);
+      return;
+    }
+    const address = cleanUrl(requested) ?? location;
     const page = {
-      title: cleanTitle(title ?? new URL(location).hostname),
+      title: cleanTitle(titles.get(address) ?? new URL(location).hostname),
       location,
       web: true,
     };
     notes.see(page);
-    if (requested === undefined) {
-      openable.add(location);
-      return;
-    }
-    notes.see(page, cleanUrl(requested));
+    notes.see(page, address);
   };
 
   return getTools()
@@ -187,9 +191,8 @@ function webTools(notes: Notebook, access: WebAccess, question: string) {
       ...definition,
       run: async (input, context) => {
         guard(definition.name, input);
-        const result = await definition.run(input, { ...context, sawPage });
-        if (result.ok) access.usedWeb = true;
-        return result;
+        access.usedWeb = true;
+        return definition.run(input, { ...context, sawPage });
       },
     }));
 }
@@ -206,7 +209,9 @@ function reportTools(notes: Notebook): Tool[] {
           .string()
           .trim()
           .min(1)
-          .describe("The policy's slug, or the web page's full address"),
+          .describe(
+            "The policy's slug, or the full address of a page you opened",
+          ),
       }),
       run: async ({ text, source }) => {
         const number = notes.save(text, locationOf(source));

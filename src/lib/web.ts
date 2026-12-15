@@ -227,7 +227,7 @@ export async function readPage(
   const type = response.headers.get("content-type") ?? "text/html";
   if (!TEXT_TYPE.test(type)) {
     await response.body?.cancel();
-    throw new WebError(`Can't read ${type.split(";")[0]} content`);
+    throw new WebError(`The page from ${final.host} isn't text`);
   }
   const body = await readCapped(response, final.host);
   const text = /html/.test(type) ? extractText(body) : cap(body.trim());

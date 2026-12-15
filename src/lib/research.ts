@@ -363,12 +363,23 @@ function writePrompt(question: string, { sources, notes }: Gathered) {
   return `Question: ${question}\n\nNotes:\n\n${sections.join("\n\n")}`;
 }
 
-// Matches [2] and [1, 3].
-const CITATION = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
+// Matches [2], [1, 3], [1; 3], [1-3] and [^2].
+const CITATION = /\[\s*\^?(\d+(?:\s*[,;–-]\s*\d+)*)\s*\]/g;
+const MAX_RANGE = 50;
+
+// "1-3" stands for 1, 2 and 3; a huge range keeps only its ends.
+function numbersIn(part: string): number[] {
+  const ends = part.split(/[–-]/).map(Number);
+  const [first, last] = [ends[0], ends[ends.length - 1]];
+  if (last <= first || last - first > MAX_RANGE) return ends;
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+}
 
 export function cited(answer: string): Set<number> {
   const groups = [...answer.matchAll(CITATION)].map((match) => match[1]);
-  return new Set(groups.flatMap((group) => group.split(",").map(Number)));
+  return new Set(
+    groups.flatMap((group) => group.split(/[,;]/).flatMap(numbersIn)),
+  );
 }
 
 // Built from the sources read, so the model can't add a link of its own.

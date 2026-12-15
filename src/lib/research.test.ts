@@ -8,7 +8,12 @@ import {
   type Provider,
   type Usage,
 } from "@/lib/providers";
-import { parsePlan, research, type ResearchEvents } from "@/lib/research";
+import {
+  cited,
+  parsePlan,
+  research,
+  type ResearchEvents,
+} from "@/lib/research";
 import { Session } from "@/lib/session";
 import { readPage, searchWeb, WebError, type WebPage } from "@/lib/web";
 
@@ -547,5 +552,21 @@ describe("parsePlan", () => {
   it("rejects more than 3 searches", () => {
     const result = parsePlan(plan([], ["a", "b", "c", "d"]), slugs);
     expect(result).toHaveProperty("error");
+  });
+});
+
+describe("cited", () => {
+  it.each([
+    ["[2]", [2]],
+    ["[1, 3]", [1, 3]],
+    ["[1; 2]", [1, 2]],
+    ["[ 1 ]", [1]],
+    ["[^1]", [1]],
+    ["[1-3]", [1, 2, 3]],
+    ["[1–2, 5]", [1, 2, 5]],
+    ["[1-999999999]", [1, 999999999]],
+    ["[a] (1)", []],
+  ])("reads %s", (text, numbers) => {
+    expect([...cited(text)]).toEqual(numbers);
   });
 });

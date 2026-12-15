@@ -216,7 +216,7 @@ async function ask(text: string) {
     write("\n");
   } catch (error) {
     write("\n");
-    console.error(`Error: ${(error as Error).message}`);
+    console.error(`Error: ${printable((error as Error).message)}`);
   }
 }
 
@@ -238,7 +238,7 @@ async function runResearch(question: string) {
     session.remember(question, history);
   } catch (error) {
     stdout.write("\n");
-    console.error(`Error: ${(error as Error).message}`);
+    console.error(`Error: ${printable((error as Error).message)}`);
   }
 }
 
@@ -275,7 +275,7 @@ async function runInvestigate(question: string) {
     session.remember(question, history);
     console.log(`\n${printable(report)}`);
   } catch (error) {
-    console.error(`Error: ${(error as Error).message}`);
+    console.error(`Error: ${printable((error as Error).message)}`);
   }
 }
 

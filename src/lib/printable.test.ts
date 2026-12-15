@@ -7,3 +7,9 @@ it("drops control characters and keeps tabs, newlines and other text", () => {
     "[2J]0;titlea\tb\nç 31m",
   );
 });
+
+it("drops characters that hide or reorder text, and keeps joined emoji", () => {
+  expect(printable("a\u202egpj\u2066b\u200b\u2028c\ufeff 👩\u200d💻")).toBe(
+    "agpjbc 👩\u200d💻",
+  );
+});

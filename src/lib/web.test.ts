@@ -179,7 +179,7 @@ describe("readPage", () => {
     );
 
     await expect(readPage("https://example.com/a.pdf")).rejects.toThrow(
-      "Can't read application/pdf content",
+      "The page from example.com isn't text",
     );
   });
 

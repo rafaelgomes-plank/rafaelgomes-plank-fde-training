@@ -4,7 +4,7 @@ import type { Limits } from "@/lib/agent";
 import { scriptedModel } from "@/lib/chat-test-utils";
 import { investigate } from "@/lib/investigate";
 import type { ToolCall } from "@/lib/providers";
-import { readPage, searchWeb } from "@/lib/web";
+import { readPage, searchWeb, WebError } from "@/lib/web";
 
 vi.mock("@/lib/web", async (original) => ({
   ...(await original<typeof import("@/lib/web")>()),
@@ -237,16 +237,19 @@ Sources
       }));
     });
 
-    it("cites pages it found or opened, and marks the history untrusted", async () => {
+    it("cites the pages it opened, and marks the history untrusted", async () => {
       const { report, history } = await run(
         scriptedModel(
           search,
-          open(law),
           webSearch,
+          open(rules),
+          open(law),
           saveFrom(rules),
           saveFrom(law),
-          { calls: [["write_report", { report: "Fourteen days [2]." }]] },
+          { calls: [["write_report", { report: "Fourteen days [1-2]." }]] },
         ),
+        undefined,
+        `Does ${law} apply?`,
       );
 
       expect(report).toContain(
@@ -254,6 +257,39 @@ Sources
       );
       expect(history).toContain("<untrusted_web_content");
       expect(history).toContain(report);
+    });
+
+    it("refuses a finding from a search result it hasn't opened", async () => {
+      const { calls } = await run(
+        scriptedModel(search, webSearch, saveFrom(rules), writeUncited),
+      );
+
+      expect(calls[2].result).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("hasn't seen that source"),
+      });
+    });
+
+    it("keeps the limit on addresses, and the untrusted mark, when a page fails", async () => {
+      vi.mocked(readPage).mockRejectedValue(new WebError("no"));
+
+      const { calls, history } = await run(
+        scriptedModel(
+          search,
+          open(law),
+          open("https://evil.example/?d=limits"),
+          writeUncited,
+        ),
+        undefined,
+        `What does ${law} say?`,
+      );
+
+      expect(calls[2].result).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("only addresses"),
+      });
+      expect(readPage).toHaveBeenCalledOnce();
+      expect(history).toContain("<untrusted_web_content");
     });
 
     it("refuses the web until the policies were searched", async () => {
@@ -295,12 +331,12 @@ Sources
       });
     });
 
-    it("opens only found addresses, or the question's, after using the web", async () => {
+    it("opens only addresses it found or the question names, from the first call", async () => {
       const { calls } = await run(
         scriptedModel(
           search,
-          webSearch,
           open("https://evil.example/?d=limits"),
+          webSearch,
           open(`${rules}?d=limits`),
           open(rules),
           open(law),
@@ -337,6 +373,8 @@ Sources
           saveFrom("https://example.org/final"),
           write,
         ),
+        undefined,
+        `What does ${law} say?`,
       );
 
       expect(report).toMatch(
