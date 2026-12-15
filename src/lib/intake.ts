@@ -1,11 +1,13 @@
 import "server-only";
 
 import {
+  APICallError,
   generateText,
   type LanguageModel,
   NoObjectGeneratedError,
   NoOutputGeneratedError,
   Output,
+  RetryError,
 } from "ai";
 import { z } from "zod";
 
@@ -68,10 +70,19 @@ const INSTRUCTIONS = `You turn a message to WorkBot, a company's assistant, into
 
 // The model answered, but not with a valid request.
 export class InvalidTriageError extends Error {
-  constructor(cause: Error) {
-    super(cause.message, { cause });
+  constructor(reason: string, cause: Error) {
+    super(reason, { cause });
     this.name = "InvalidTriageError";
   }
+}
+
+// Leaves out the provider's message, which can repeat what the person wrote.
+function describeFailure(error: unknown): string {
+  if (RetryError.isInstance(error)) return describeFailure(error.lastError);
+  if (APICallError.isInstance(error) && error.statusCode) {
+    return `${error.name}, status ${error.statusCode}`;
+  }
+  return error instanceof Error ? error.name : "unknown";
 }
 
 function toTriageError(error: unknown): Error {
@@ -79,10 +90,12 @@ function toTriageError(error: unknown): Error {
     NoObjectGeneratedError.isInstance(error) ||
     NoOutputGeneratedError.isInstance(error)
   ) {
-    return new InvalidTriageError(error);
+    return new InvalidTriageError(error.name, error);
   }
-  const reason = error instanceof Error ? error.message : "unknown";
-  return new ChatUnavailableError(reason, { cause: error });
+  return new ChatUnavailableError(
+    `the model call failed (${describeFailure(error)})`,
+    { cause: error },
+  );
 }
 
 export async function triage(
@@ -113,6 +126,6 @@ export async function intake(
     return await createRequest(triaged);
   } catch (error) {
     if (!(error instanceof RequestValidationError)) throw error;
-    throw new InvalidTriageError(error);
+    throw new InvalidTriageError(error.message, error);
   }
 }

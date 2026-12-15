@@ -1,3 +1,4 @@
+import { APICallError } from "ai";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -44,15 +45,22 @@ describe("triage", () => {
     await expect(triage(message, model)).rejects.toThrow(InvalidTriageError);
   });
 
-  it("throws ChatUnavailableError when the call fails", async () => {
+  it("throws ChatUnavailableError when the call fails, without the provider's message", async () => {
     const model = scriptedModel(() => {
-      throw new Error("overloaded");
+      throw new APICallError({
+        message: `Rejected: ${message}`,
+        url: "https://api.test",
+        requestBodyValues: {},
+        statusCode: 400,
+      });
     });
 
-    const failure = triage(message, model);
+    const error = await triage(message, model).catch((e: unknown) => e);
 
-    await expect(failure).rejects.toThrow(ChatUnavailableError);
-    await expect(failure).rejects.toThrow("overloaded");
+    expect(error).toBeInstanceOf(ChatUnavailableError);
+    expect((error as Error).message).toBe(
+      "the model call failed (AI_APICallError, status 400)",
+    );
   });
 });
 

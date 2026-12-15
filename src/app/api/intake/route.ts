@@ -10,6 +10,7 @@ import {
   REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
 } from "@/lib/request-errors";
+import type { WorkRequest } from "@/lib/request-model";
 import { toRequestValidationIssues } from "@/lib/validation";
 
 // Seconds an intake may take, the model call included.
@@ -43,6 +44,21 @@ function toErrorResponse(error: unknown): Response {
   throw error;
 }
 
+// The request is already stored, so a failure here must not fail the call: the
+// caller would send it again.
+async function trackFiled({ id, team, priority }: WorkRequest) {
+  try {
+    await track("request_submitted", {
+      requestId: id,
+      team,
+      priority,
+      channel: "api",
+    });
+  } catch {
+    console.error(`Intake couldn't track request ${id}.`);
+  }
+}
+
 export async function POST(request: Request) {
   let body: unknown;
   try {
@@ -72,16 +88,12 @@ export async function POST(request: Request) {
     );
   }
 
+  let created: WorkRequest;
   try {
-    const created = await intake(result.data.message, chatModel("small"));
-    await track("request_submitted", {
-      requestId: created.id,
-      team: created.team,
-      priority: created.priority,
-      channel: "api",
-    });
-    return Response.json(created satisfies IntakeResponse, { status: 201 });
+    created = await intake(result.data.message, chatModel("small"));
   } catch (error) {
     return toErrorResponse(error);
   }
+  await trackFiled(created);
+  return Response.json(created satisfies IntakeResponse, { status: 201 });
 }

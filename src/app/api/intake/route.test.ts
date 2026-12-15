@@ -72,6 +72,15 @@ describe("POST /api/intake", () => {
     });
   });
 
+  it("still returns 201 when tracking fails", async () => {
+    vi.mocked(track).mockRejectedValueOnce(new Error("down"));
+
+    const response = await send(message);
+
+    expect(response.status).toBe(201);
+    expect(await listRequests()).toHaveLength(1);
+  });
+
   it.each([
     ["isn't valid JSON", "{ not json"],
     ["is a string", '"hello"'],
@@ -141,6 +150,9 @@ describe("POST /api/intake", () => {
 
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain("overloaded");
+    expect(vi.mocked(console.error).mock.calls.join()).not.toContain(
+      "overloaded",
+    );
     await expectNothingFiled();
   });
 
