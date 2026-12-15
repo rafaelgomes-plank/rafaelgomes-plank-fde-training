@@ -34,7 +34,7 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui (`base
 - `pnpm lint`: Runs ESLint
 - `pnpm format`: Formats all files with Prettier
 - `pnpm chat`: Chats with WorkBot in the terminal (`--provider`, `--model`; `/help` lists commands)
-- `pnpm test:live`: Runs the tests that call the real Anthropic API and Claude CLI, for an estimated $0.11 with both API keys. Run it after changing `src/lib/providers.ts`, `src/lib/models.ts`, `src/lib/chat.ts`, `src/lib/agent.ts`, `src/lib/investigate.ts`, `src/lib/generate.ts`, `src/lib/memory.ts` or `src/lib/context.ts`; CI never runs it
+- `pnpm test:live`: Runs the tests that call the real Anthropic API and Claude CLI, for an estimated $0.11 with both API keys. Run it after changing `src/lib/providers.ts`, `src/lib/models.ts`, `src/lib/chat.ts`, `src/lib/agent.ts`, `src/lib/investigate.ts`, `src/lib/generate.ts`, `src/lib/memory.ts`, `src/lib/context.ts` or `src/lib/intake.ts`; CI never runs it
 - `pnpm check`: Runs lint, Prettier check, typegen, typecheck, tests and build. CI runs the same command.
 
 ## Project structure
