@@ -115,7 +115,10 @@ describe("readPage", () => {
       .mockResolvedValueOnce(redirect("https://other.example.org/final"))
       .mockResolvedValueOnce(html("<p>Arrived</p>"));
 
-    expect(await readPage("https://example.com/start")).toBe("Arrived");
+    expect(await readPage("https://example.com/start")).toEqual({
+      url: "https://other.example.org/final",
+      text: "Arrived",
+    });
     expect(requestedUrls()).toEqual([
       "https://example.com/start",
       "https://example.com/moved",
@@ -176,7 +179,7 @@ describe("readPage", () => {
     );
 
     await expect(readPage("https://example.com/a.pdf")).rejects.toThrow(
-      "Can't read application/pdf content",
+      "The page from example.com isn't text",
     );
   });
 
@@ -187,9 +190,8 @@ describe("readPage", () => {
       }),
     );
 
-    expect(await readPage("https://example.com/a.txt")).toBe(
-      "line one\nline two",
-    );
+    const { text } = await readPage("https://example.com/a.txt");
+    expect(text).toBe("line one\nline two");
   });
 
   it("reads at most 512 KB of a body", async () => {
@@ -198,7 +200,7 @@ describe("readPage", () => {
       html(`<p>start</p><script>${filler}</script><p>end</p>`),
     );
 
-    const text = await readPage("https://example.com/");
+    const { text } = await readPage("https://example.com/");
     expect(text).toContain("start");
     expect(text).not.toContain("end");
   });
@@ -209,7 +211,7 @@ describe("readPage", () => {
       new Response(body, { headers: { "content-type": "text/plain" } }),
     );
 
-    const text = await readPage("https://example.com/");
+    const { text } = await readPage("https://example.com/");
     expect(text).not.toContain("\uFFFD");
   });
 
@@ -249,9 +251,31 @@ describe("readPage", () => {
       new Response(endless, { headers: { "content-type": "text/plain" } }),
     );
 
-    const text = await readPage("https://example.com/stream");
+    const { text } = await readPage("https://example.com/stream");
     expect(text.length).toBeLessThanOrEqual(MAX_PAGE_CHARS + 40);
     expect(pulled).toBeLessThan(MAX_BODY_BYTES * 2);
+  });
+});
+
+describe("an abort signal", () => {
+  it.each([
+    ["readPage", (s: AbortSignal) => readPage("https://example.com/", s)],
+    ["searchWeb", (s: AbortSignal) => searchWeb("q", 5, "k", s)],
+  ])("stops a %s request that is under way", async (_, start) => {
+    fetchMock.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init!.signal!.addEventListener("abort", () =>
+            reject(init!.signal!.reason),
+          );
+        }),
+    );
+    const controller = new AbortController();
+
+    const pending = start(controller.signal);
+    controller.abort(new Error("time is up"));
+
+    await expect(pending).rejects.toThrow(/time is up/);
   });
 });
 

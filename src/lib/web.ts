@@ -74,11 +74,16 @@ function reasonOf(error: unknown) {
   return error instanceof Error ? error.message : "unknown error";
 }
 
-async function request(url: URL | string, init: RequestInit = {}) {
+async function request(
+  url: URL | string,
+  init: RequestInit = {},
+  signal?: AbortSignal,
+) {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
   try {
     return await fetch(url, {
       ...init,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch (error) {
     throw new WebError(
@@ -93,10 +98,11 @@ function isRedirect(status: number) {
 
 async function fetchChecked(
   raw: string,
+  signal?: AbortSignal,
 ): Promise<{ response: Response; url: URL }> {
   let url = checkUrl(raw);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const response = await request(url, { redirect: "manual" });
+    const response = await request(url, { redirect: "manual" }, signal);
     if (!isRedirect(response.status)) return { response, url };
     const location = response.headers.get("location");
     await response.body?.cancel();
@@ -206,8 +212,14 @@ export function extractText(html: string): string {
 
 const TEXT_TYPE = /^(text\/|application\/(json|xml|xhtml\+xml))/;
 
-export async function readPage(url: string): Promise<string> {
-  const { response, url: final } = await fetchChecked(url);
+// `url` is the address the page was read from, after any redirects.
+export type WebPage = { url: string; text: string };
+
+export async function readPage(
+  url: string,
+  signal?: AbortSignal,
+): Promise<WebPage> {
+  const { response, url: final } = await fetchChecked(url, signal);
   if (!response.ok) {
     await response.body?.cancel();
     throw new WebError(`${final.host} answered HTTP ${response.status}`);
@@ -215,11 +227,11 @@ export async function readPage(url: string): Promise<string> {
   const type = response.headers.get("content-type") ?? "text/html";
   if (!TEXT_TYPE.test(type)) {
     await response.body?.cancel();
-    throw new WebError(`Can't read ${type.split(";")[0]} content`);
+    throw new WebError(`The page from ${final.host} isn't text`);
   }
   const body = await readCapped(response, final.host);
-  if (/html/.test(type)) return extractText(body);
-  return cap(body.trim());
+  const text = /html/.test(type) ? extractText(body) : cap(body.trim());
+  return { url: final.href, text };
 }
 
 export const BRAVE_SEARCH_URL =
@@ -245,13 +257,16 @@ export async function searchWeb(
   query: string,
   count: number,
   key: string,
+  signal?: AbortSignal,
 ): Promise<SearchResult[]> {
   const url = new URL(BRAVE_SEARCH_URL);
   url.searchParams.set("q", query);
   url.searchParams.set("count", String(count));
-  const response = await request(url, {
-    headers: { Accept: "application/json", "X-Subscription-Token": key },
-  });
+  const response = await request(
+    url,
+    { headers: { Accept: "application/json", "X-Subscription-Token": key } },
+    signal,
+  );
   if (!response.ok) {
     await response.body?.cancel();
     throw new WebError(`Brave Search answered HTTP ${response.status}`);

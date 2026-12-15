@@ -8,7 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 
 import { getClaudeCliEnv, getEnv } from "@/lib/env";
-import type { Tool, ToolResult } from "@/lib/tools";
+import type { Tool, ToolContext, ToolResult } from "@/lib/tools";
 
 // USD per million tokens, as published by the vendor.
 export type Price = { input: number; output: number };
@@ -110,6 +110,7 @@ export async function runTool(
   tools: Tool[],
   name: string,
   input: unknown,
+  context?: ToolContext,
 ): Promise<ToolResult> {
   const tool = tools.find((t) => t.name === name);
   if (!tool) return { ok: false, error: `Unknown tool "${name}"` };
@@ -118,7 +119,7 @@ export async function runTool(
     return { ok: false, error: `Invalid input: ${parsed.error.message}` };
   }
   try {
-    return await tool.run(parsed.data);
+    return await tool.run(parsed.data, context);
   } catch (error) {
     return { ok: false, error: `${name} failed: ${(error as Error).message}` };
   }

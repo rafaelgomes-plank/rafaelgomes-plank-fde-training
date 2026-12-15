@@ -8,9 +8,14 @@ import {
   type Provider,
   type Usage,
 } from "@/lib/providers";
-import { parsePlan, research, type ResearchEvents } from "@/lib/research";
+import {
+  cited,
+  parsePlan,
+  research,
+  type ResearchEvents,
+} from "@/lib/research";
 import { Session } from "@/lib/session";
-import { readPage, searchWeb, WebError } from "@/lib/web";
+import { readPage, searchWeb, WebError, type WebPage } from "@/lib/web";
 
 vi.mock("@/lib/web", async (original) => ({
   ...(await original<typeof import("@/lib/web")>()),
@@ -238,7 +243,7 @@ describe("research", () => {
     vi.mocked(readPage).mockImplementation(async (url) => {
       if (url.endsWith("/down"))
         throw new WebError("example.com answered HTTP 503");
-      return `Page at ${url}`;
+      return { url, text: `Page at ${url}` };
     });
     const { provider, calls } = scriptedProvider({
       plan: [plan(["refunds"], ["law", "down", "broken"])],
@@ -295,9 +300,10 @@ describe("research", () => {
         "https://example.com/a[2]",
       );
     });
-    vi.mocked(readPage).mockImplementation(async (url) =>
-      url.endsWith("/blank") ? "  " : "Page text",
-    );
+    vi.mocked(readPage).mockImplementation(async (url) => ({
+      url,
+      text: url.endsWith("/blank") ? "  " : "Page text",
+    }));
     const { provider, calls } = scriptedProvider({
       plan: [plan([], ["law", "blank", "file"])],
       extract: ["- a"],
@@ -320,21 +326,29 @@ describe("research", () => {
     );
   });
 
-  it("skips a repeated address", async () => {
+  it("skips a repeated address and cites the one a redirect ends on", async () => {
     vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
     vi.mocked(searchWeb).mockResolvedValue([
       { title: "Law", url: "https://example.com/law", description: "" },
     ]);
-    vi.mocked(readPage).mockResolvedValue("Page text");
+    vi.mocked(readPage).mockResolvedValue({
+      url: "https://example.com/laws/final",
+      text: "Page text",
+    });
     const { provider, calls } = scriptedProvider({
       plan: [plan([], ["law", "law again"])],
       extract: ["- a"],
       write: ["Answer [1]."],
     });
 
-    await research("How do refunds work?", provider, recorder().on);
+    const { answer } = await research(
+      "How do refunds work?",
+      provider,
+      recorder().on,
+    );
 
     expect(calls.filter((c) => c.stage === "extract")).toHaveLength(1);
+    expect(answer).toContain("[1] Law (https://example.com/laws/final)");
   });
 
   it("starts extracting each page as soon as it loads", async () => {
@@ -342,11 +356,11 @@ describe("research", () => {
     vi.mocked(searchWeb).mockImplementation(async (query) => [
       { title: query, url: `https://example.com/${query}`, description: "" },
     ]);
-    let loadSlow: (text: string) => void = () => {};
+    let loadSlow: (page: WebPage) => void = () => {};
     vi.mocked(readPage).mockImplementation((url) =>
       url.endsWith("/slow")
         ? new Promise((resolve) => (loadSlow = resolve))
-        : Promise.resolve("Fast page"),
+        : Promise.resolve({ url, text: "Fast page" }),
     );
     const { provider, calls } = scriptedProvider({
       plan: [plan([], ["slow", "fast"])],
@@ -359,7 +373,7 @@ describe("research", () => {
       expect(calls.filter((c) => c.stage === "extract")).toHaveLength(1),
     );
     expect(calls.at(-1)!.messages[0].content).toContain("Fast page");
-    loadSlow("Slow page");
+    loadSlow({ url: "https://example.com/slow", text: "Slow page" });
     await run;
 
     expect(calls.filter((c) => c.stage === "extract")).toHaveLength(2);
@@ -538,5 +552,22 @@ describe("parsePlan", () => {
   it("rejects more than 3 searches", () => {
     const result = parsePlan(plan([], ["a", "b", "c", "d"]), slugs);
     expect(result).toHaveProperty("error");
+  });
+});
+
+describe("cited", () => {
+  it.each([
+    ["[2]", [2]],
+    ["[1, 3]", [1, 3]],
+    ["[1; 2]", [1, 2]],
+    ["[ 1 ]", [1]],
+    ["[^1]", [1]],
+    ["[1-3]", [1, 2, 3]],
+    ["[1–2, 5]", [1, 2, 5]],
+    ["[2020-2021]", []],
+    ["[1-999999999]", []],
+    ["[a] (1)", []],
+  ])("reads %s", (text, numbers) => {
+    expect([...cited(text)]).toEqual(numbers);
   });
 });

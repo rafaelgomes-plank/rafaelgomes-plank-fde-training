@@ -191,12 +191,12 @@ function readPolicies(slugs: string[]): Collected[] {
 // Control characters could rewrite the terminal; brackets could fake a citation.
 const UNSAFE = /[\u0000-\u001f\u007f-\u009f[\]]/g;
 
-function cleanTitle(title: string): string {
+export function cleanTitle(title: string): string {
   const line = title.replace(UNSAFE, " ").replace(/\s+/g, " ").trim();
   return line.slice(0, 120) || "Untitled page";
 }
 
-function cleanUrl(raw: string): string | undefined {
+export function cleanUrl(raw: string): string | undefined {
   let url: URL;
   try {
     url = new URL(raw);
@@ -230,16 +230,24 @@ async function readSearch(
     on.step(`Skipping the search "${query}": the result isn't a web page`);
     return undefined;
   }
-  const text = await readPage(location).catch(() => result.description);
+  const { url, text } = await readPage(location).catch(() => ({
+    url: location,
+    text: result.description,
+  }));
   if (!text.trim()) {
     on.step(`Skipping the search "${query}": the page has no text`);
     return undefined;
   }
-  return { title: cleanTitle(result.title), location, text, web: true };
+  return {
+    title: cleanTitle(result.title),
+    location: cleanUrl(url) ?? location,
+    text,
+    web: true,
+  };
 }
 
 // Shown to the person; prompts name a web source by number only.
-function label(source: Source): string {
+export function label(source: Omit<Source, "text">): string {
   return `[${source.number}] ${source.title} (${source.location})`;
 }
 
@@ -355,12 +363,25 @@ function writePrompt(question: string, { sources, notes }: Gathered) {
   return `Question: ${question}\n\nNotes:\n\n${sections.join("\n\n")}`;
 }
 
-// Matches [2] and [1, 3].
-const CITATION = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
+// Matches [2], [1, 3], [1; 3], [1-3] and [^2].
+const CITATION = /\[\s*\^?(\d+(?:\s*[,;–-]\s*\d+)*)\s*\]/g;
+const MAX_RANGE_END = 99;
 
-function cited(answer: string): Set<number> {
+// "1-3" stands for 1, 2 and 3; a range of larger numbers, such as years, isn't a citation.
+function numbersIn(part: string): number[] {
+  const ends = part.split(/[–-]/).map(Number);
+  const [first, last] = [ends[0], ends[ends.length - 1]];
+  if (ends.length === 1) return ends;
+  if (Math.max(first, last) > MAX_RANGE_END) return [];
+  if (last <= first) return ends;
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+}
+
+export function cited(answer: string): Set<number> {
   const groups = [...answer.matchAll(CITATION)].map((match) => match[1]);
-  return new Set(groups.flatMap((group) => group.split(",").map(Number)));
+  return new Set(
+    groups.flatMap((group) => group.split(/[,;]/).flatMap(numbersIn)),
+  );
 }
 
 // Built from the sources read, so the model can't add a link of its own.

@@ -4,6 +4,9 @@ import { parseArgs, styleText } from "node:util";
 
 import { z } from "zod";
 
+import { investigate, REPORT_TOOL } from "@/lib/investigate";
+import { languageModel } from "@/lib/models";
+import { printable } from "@/lib/printable";
 import {
   anthropic,
   claudeCli,
@@ -11,6 +14,7 @@ import {
   EFFORTS,
   openai,
   type Provider,
+  type ToolCall,
 } from "@/lib/providers";
 import { research } from "@/lib/research";
 import { type ModelCost, Session } from "@/lib/session";
@@ -24,6 +28,7 @@ const HELP = `Commands:
   /model <provider> [model]   switch models, keeping the conversation
   /system [text]              show or replace the system prompt
   /research <question>        answer from policies and the web, with citations
+  /investigate <question>     let an agent look for the answer step by step
   /cost                       tokens and dollars so far
   /help                       this list
   /exit                       quit`;
@@ -181,6 +186,11 @@ function system(text: string): string {
   return "System prompt replaced.";
 }
 
+function toolLine(name: string, input?: unknown): string {
+  const shown = input === undefined ? "" : ` ${JSON.stringify(input)}`;
+  return styleText("dim", `↳ ${printable(name + shown)}`);
+}
+
 async function ask(text: string) {
   let lineStart = true;
   let afterTool = false;
@@ -195,18 +205,18 @@ async function ask(text: string) {
       text: (delta) => {
         if (afterTool && delta === "\n\n") return;
         afterTool = false;
-        write(delta);
+        write(printable(delta));
       },
       tool: ({ name, input }) => {
         if (!lineStart) write("\n");
-        write(styleText("dim", `↳ ${name} ${JSON.stringify(input)}`) + "\n");
+        write(toolLine(name, input) + "\n");
         afterTool = true;
       },
     });
     write("\n");
   } catch (error) {
     write("\n");
-    console.error(`Error: ${(error as Error).message}`);
+    console.error(`Error: ${printable((error as Error).message)}`);
   }
 }
 
@@ -219,15 +229,53 @@ async function runResearch(question: string) {
   try {
     const { provider } = session;
     const { history } = await research(question, provider, {
-      step: (message) => console.log(styleText("dim", `↳ ${message}`)),
-      text: (delta) => stdout.write(delta),
+      step: (message) =>
+        console.log(styleText("dim", `↳ ${printable(message)}`)),
+      text: (delta) => stdout.write(printable(delta)),
       spend: (model, usage) => session.record(model, usage, provider),
     });
     stdout.write("\n");
     session.remember(question, history);
   } catch (error) {
     stdout.write("\n");
-    console.error(`Error: ${(error as Error).message}`);
+    console.error(`Error: ${printable((error as Error).message)}`);
+  }
+}
+
+function printAgentTool({ name, input, result }: ToolCall) {
+  // The report is printed in full right after its call.
+  console.log(toolLine(name, name === REPORT_TOOL ? undefined : input));
+  if (!result.ok)
+    console.log(styleText("red", `  ✗ ${printable(result.error)}`));
+}
+
+// Keeps stopped runs too, so the person can ask about the findings.
+async function runInvestigate(question: string) {
+  if (!question) {
+    console.log("Usage: /investigate <question>");
+    return;
+  }
+  const { provider, model } = session;
+  if (provider.name === "claude-cli") {
+    console.log(
+      "/investigate needs a model that can call tools, and claude-cli can't yet. Switch with /model anthropic or /model openai.",
+    );
+    return;
+  }
+  try {
+    const { report, history, usage } = await investigate({
+      question,
+      model: languageModel(provider.name, model),
+      on: {
+        thought: (text) => console.log(printable(text)),
+        tool: printAgentTool,
+      },
+    });
+    session.record(model, usage, provider);
+    session.remember(question, history);
+    console.log(`\n${printable(report)}`);
+  } catch (error) {
+    console.error(`Error: ${printable((error as Error).message)}`);
   }
 }
 
@@ -249,6 +297,9 @@ async function handle(line: string): Promise<boolean> {
       return true;
     case "/research":
       await runResearch(line.slice(command.length).trim());
+      return true;
+    case "/investigate":
+      await runInvestigate(line.slice(command.length).trim());
       return true;
     case "/cost":
       console.log(report());

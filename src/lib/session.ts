@@ -139,7 +139,7 @@ export class Session {
 }
 
 // USD per million tokens.
-function priced(price: Price, usage: Usage): number {
+export function priced(price: Price, usage: Usage): number {
   return (
     (usage.input_tokens * price.input + usage.output_tokens * price.output) /
     1_000_000
