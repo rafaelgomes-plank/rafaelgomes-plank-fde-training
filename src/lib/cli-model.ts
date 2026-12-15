@@ -28,7 +28,7 @@ function textMessages(prompt: Prompt): Message[] {
   });
 }
 
-function finish(usage: Usage): Part {
+function finish(usage: Usage): Extract<Part, { type: "finish" }> {
   return {
     type: "finish",
     finishReason: { unified: "stop", raw: undefined },
@@ -48,15 +48,36 @@ function finish(usage: Usage): Part {
   };
 }
 
-// Lets the AI SDK stream from the local `claude` command. Text only, like `pnpm chat`.
+// Lets the AI SDK use the local `claude` command. Text only, like `pnpm chat`.
 export function cliModel(modelId: string, command?: string): Model {
   return {
     specificationVersion: "v4",
     provider: "claude-cli",
     modelId,
     supportedUrls: {},
-    async doGenerate() {
-      throw new Error("claude-cli only streams");
+    async doGenerate({ prompt, responseFormat, abortSignal }) {
+      const schema =
+        responseFormat?.type === "json" ? responseFormat.schema : undefined;
+      let text = "";
+      const cliUsage = await claudeCli({
+        command,
+        signal: abortSignal,
+        schema,
+      }).stream(
+        {
+          model: modelId,
+          system: systemPrompt(prompt),
+          messages: textMessages(prompt),
+        },
+        { text: (delta) => (text += delta) },
+      );
+      const { finishReason, usage } = finish(cliUsage);
+      return {
+        content: [{ type: "text", text }],
+        finishReason,
+        usage,
+        warnings: [],
+      };
     },
     async doStream({ prompt, abortSignal }) {
       let cancelled = false;

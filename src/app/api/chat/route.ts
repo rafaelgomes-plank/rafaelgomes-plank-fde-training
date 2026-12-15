@@ -1,4 +1,5 @@
 import { createUIMessageStreamResponse, type LanguageModel } from "ai";
+import { after } from "next/server";
 
 import { ChatRequestSchema, type ErrorResponse } from "@/app/api/chat/types";
 import {
@@ -8,10 +9,13 @@ import {
   parseMessages,
   streamChat,
 } from "@/lib/chat";
+import { messageText } from "@/lib/chat-message";
+import { learn, memoryNote, recall } from "@/lib/memory";
 import {
   type RequestValidationIssue,
   toRequestValidationIssues,
 } from "@/lib/validation";
+import { visitorId } from "@/lib/visitor";
 
 // Seconds a reply may take, tool calls included.
 export const maxDuration = 60;
@@ -46,7 +50,7 @@ export async function POST(request: Request) {
 
   let model: LanguageModel;
   try {
-    model = chatModel();
+    model = chatModel("large");
   } catch (error) {
     if (!(error instanceof ChatUnavailableError)) throw error;
     console.error(`Chat is unavailable: ${error.message}`);
@@ -56,11 +60,25 @@ export async function POST(request: Request) {
     );
   }
 
+  const visitor = await visitorId();
+  const { memories, unavailable } = await recall(visitor);
+  const question = parsed.messages.findLast(({ role }) => role === "user");
+
+  function onFinished(assistant: string) {
+    // Without the known facts, extraction can't tell what is new.
+    if (!visitor || !question || unavailable) return;
+    const exchange = { user: messageText(question), assistant };
+    after(() => learn(visitor, exchange, memories));
+  }
+
   return createUIMessageStreamResponse({
     stream: await streamChat({
       model,
       messages: parsed.messages,
       tools,
+      note: memoryNote(memories),
+      memoryUnavailable: unavailable,
+      onFinished,
       abortSignal: request.signal,
     }),
   });

@@ -54,7 +54,7 @@ export type Usage = {
 
 export type Provider = {
   name: string;
-  // The first model is the default.
+  // The small model, which is the default, then the large one.
   models: Model[];
   stream(completion: Completion, events: StreamEvents): Promise<Usage>;
 };
@@ -163,7 +163,6 @@ export function anthropic(options?: AnthropicOptions): Provider {
   const models: Model[] = [
     { id: "claude-haiku-5-5", price: { input: 0.1, output: 0.5 } },
     { id: "claude-sonnet-5-5", price: { input: 2, output: 10 } },
-    { id: "claude-opus-5-5", price: { input: 4, output: 20 } },
   ];
   let client: Anthropic | undefined;
 
@@ -498,14 +497,20 @@ function readOpenAIEvent(
   return event.response;
 }
 
-// `signal` stops the command while it answers.
-export type ClaudeCliOptions = { command?: string; signal?: AbortSignal };
+export type ClaudeCliOptions = {
+  command?: string;
+  // Stops the command while it answers.
+  signal?: AbortSignal;
+  // A JSON schema: the only text is then one JSON value that fits it.
+  schema?: object;
+};
 
 export function claudeCli(options?: ClaudeCliOptions): Provider {
   const name = "claude-cli";
   // Billed to the Claude login, not per token.
-  const models: Model[] = [{ id: "haiku" }, { id: "sonnet" }, { id: "opus" }];
+  const models: Model[] = [{ id: "haiku" }, { id: "sonnet" }];
   const command = options?.command ?? "claude";
+  const schema = options?.schema;
 
   return {
     name,
@@ -536,6 +541,7 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
       ];
       if (completion.system) args.push("--system-prompt", completion.system);
       if (completion.effort) args.push("--effort", completion.effort);
+      if (schema) args.push("--json-schema", JSON.stringify(schema));
 
       // No shell, and the prompt goes on stdin, so its text is never parsed as a command.
       const child = spawn(/*turbopackIgnore: true*/ command, args, {
@@ -555,24 +561,33 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
       child.stdin.on("error", () => {});
       child.stdin.end(cliPrompt(completion.messages));
 
+      // With a schema, any other text is the model thinking out loud.
+      const onText = schema ? () => {} : (text: string) => events.text(text);
       let result: CliResult | undefined;
       try {
         for await (const line of createInterface({ input: child.stdout })) {
-          result = readCliLine(line, (text) => events.text(text)) ?? result;
+          result = readCliLine(line, onText) ?? result;
         }
       } finally {
         if (child.exitCode === null) child.kill();
       }
 
       const code = await exited;
-      if (result?.usage && code === 0) return result.usage;
+      if (result?.usage && code === 0) {
+        if (!schema) return result.usage;
+        if (result.output === undefined) {
+          throw new Error("claude-cli failed: no structured output");
+        }
+        events.text(JSON.stringify(result.output));
+        return result.usage;
+      }
       const reason = result?.error ?? (stderr.trim() || `exit code ${code}`);
       throw new Error(`claude-cli failed: ${reason}`);
     },
   };
 }
 
-type CliResult = { usage?: Usage; error?: string };
+type CliResult = { usage?: Usage; output?: unknown; error?: string };
 
 // Returns the outcome once the CLI prints its result line.
 function readCliLine(
@@ -594,7 +609,7 @@ function readCliLine(
   if (typeof event.total_cost_usd === "number") {
     usage.cost_usd = event.total_cost_usd;
   }
-  return { usage };
+  return { usage, output: event.structured_output };
 }
 
 type CliTextDelta = {

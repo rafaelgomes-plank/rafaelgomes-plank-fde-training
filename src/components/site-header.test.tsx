@@ -7,7 +7,7 @@ import { renderedLinks } from "@/lib/test-utils";
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 
 describe("SiteHeader", () => {
-  it("links the name home and shows Chat, Dashboards, Requests, Policies and Admin in that order", () => {
+  it("links the name home and shows Chat, Dashboards, Requests, Policies, Settings and Admin in that order", () => {
     const markup = renderToStaticMarkup(<SiteHeader />);
 
     expect(renderedLinks(markup).map(({ text, href }) => [text, href])).toEqual(
@@ -17,6 +17,7 @@ describe("SiteHeader", () => {
         ["Dashboards", "/dashboards"],
         ["Requests", "/requests"],
         ["Policies", "/policies"],
+        ["Settings", "/settings"],
         ["Admin", "/admin"],
       ],
     );

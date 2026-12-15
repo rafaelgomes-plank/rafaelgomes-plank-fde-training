@@ -25,7 +25,7 @@ Then, in one AskUserQuestion round:
 - **Ask** about anything it leaves unclear or undefined.
 - **Ask** about architecture decisions: module boundaries, data flow, interfaces, new dependencies.
 
-Implementation, tests, boilerplate and refactoring are yours. Record the decisions, including any spec change, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: a small Mermaid diagram of the same flow, at the same level of detail, and its summary. Then post the plan in five lines or fewer.
+Implementation, tests, boilerplate and refactoring are yours. Record the decisions, including any spec change, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: a more detailed Mermaid `flowchart` of the same flow, and its summary. Give each step its function or component and its file path relative to `src/`, group the steps into browser and server, show external systems and the database outside the groups, and label the arrows with the data they carry. Leave out validation, error statuses and retries. Then post the plan in five lines or fewer.
 
 ## 3. Build
 

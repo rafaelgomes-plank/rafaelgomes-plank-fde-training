@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 
   try {
     const page = await streamPage({
-      model: chatModel(),
+      model: chatModel("large"),
       summary: await requestSummary(),
       ...result.data,
       abortSignal: request.signal,

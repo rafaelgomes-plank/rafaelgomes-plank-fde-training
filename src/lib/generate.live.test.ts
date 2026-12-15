@@ -16,9 +16,9 @@ import { createRequest } from "@/lib/requests";
 const hasClaude = !spawnSync("claude", ["--version"]).error;
 const title = "Replace the lobby badge reader";
 
-const MODELS = [
-  ["haiku", hasClaude],
-  ["claude-haiku-5-5", Boolean(getEnv().ANTHROPIC_API_KEY)],
+const PROVIDERS = [
+  ["claude-cli", hasClaude],
+  ["anthropic", Boolean(getEnv().ANTHROPIC_API_KEY)],
 ] as const;
 
 async function generate(prompt: string, currentSpec: Spec): Promise<Spec> {
@@ -55,11 +55,11 @@ afterAll(async () => {
 });
 
 describe("live page generation", () => {
-  for (const [model, available] of MODELS) {
+  for (const [provider, available] of PROVIDERS) {
     it.skipIf(!available)(
-      `${model} builds a dashboard and edits it`,
+      `${provider} builds a dashboard and edits it`,
       async () => {
-        vi.stubEnv("CHAT_MODEL", model);
+        vi.stubEnv("CHAT_PROVIDER", provider);
         await createRequest({ title, details: "It rejects every badge." });
 
         const page = await generate(

@@ -81,6 +81,14 @@ describe("track", () => {
     expect(after).not.toHaveBeenCalled();
   });
 
+  it("does nothing for a visitor cookie that isn't a UUID", async () => {
+    withVisitor("someone-else");
+
+    await track("request_submitted", submitted);
+
+    expect(after).not.toHaveBeenCalled();
+  });
+
   it("logs and swallows an error while reading the cookie", async () => {
     vi.mocked(cookies).mockRejectedValue(new Error("no request scope"));
     const log = vi.spyOn(console, "error").mockImplementation(() => {});

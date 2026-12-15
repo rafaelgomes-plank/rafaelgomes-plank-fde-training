@@ -18,6 +18,7 @@ const links = [
   { href: "/dashboards", label: "Dashboards" },
   { href: "/requests", label: "Requests" },
   { href: "/policies", label: "Policies" },
+  { href: "/settings", label: "Settings" },
   { href: "/admin", label: "Admin" },
 ] as const;
 

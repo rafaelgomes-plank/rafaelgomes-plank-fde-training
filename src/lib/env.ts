@@ -9,8 +9,8 @@ export function getEnv() {
     // Server-only: LLM provider keys. Unset fails only the provider that streams.
     ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-    // Server-only: the web chat's model id. Unset uses the local Claude CLI.
-    CHAT_MODEL: process.env.CHAT_MODEL,
+    // Server-only: claude-cli, anthropic or openai. Unset uses the local Claude CLI.
+    CHAT_PROVIDER: process.env.CHAT_PROVIDER,
     // Server-only: the Brave Search key. Unset leaves out the web_search tool.
     BRAVE_SEARCH_KEY: process.env.BRAVE_SEARCH_KEY,
     // PostHog MCP server only.
