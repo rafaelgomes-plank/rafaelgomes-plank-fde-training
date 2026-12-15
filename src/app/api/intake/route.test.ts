@@ -78,7 +78,10 @@ describe("POST /api/intake", () => {
     const response = await send(message);
 
     expect(response.status).toBe(201);
-    expect(await listRequests()).toHaveLength(1);
+    const [stored] = await listRequests();
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      `Intake couldn't track request ${stored.id} (Error).`,
+    );
   });
 
   it.each([

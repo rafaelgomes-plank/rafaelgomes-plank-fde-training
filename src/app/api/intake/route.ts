@@ -54,8 +54,9 @@ async function trackFiled({ id, team, priority }: WorkRequest) {
       priority,
       channel: "api",
     });
-  } catch {
-    console.error(`Intake couldn't track request ${id}.`);
+  } catch (error) {
+    const reason = error instanceof Error ? error.name : "unknown";
+    console.error(`Intake couldn't track request ${id} (${reason}).`);
   }
 }
 
