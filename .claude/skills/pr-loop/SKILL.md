@@ -9,7 +9,7 @@ Issue: `$ARGUMENTS`. Ask for it if missing.
 
 Invoking this skill is the go-ahead for every step. Stop for the user only at the two gates. Never merge: the user does.
 
-From the moment the branch is created, time each step: at its end, append `$(date +%s) <step>` to `.git/pr-loop-<ISSUE-ID>.log` (inside `.git/`, so never committed).
+Time the whole loop. Before anything else, append `$(date +%s) start` to `.git/pr-loop-<ISSUE-ID>.log` (inside `.git/`, so never committed). Then, at the end of each step, append `$(date +%s) <step>`. Steps 1 and 2 count as one step, `spec and architecture`, which ends when the branch is created.
 
 ## 1. Read
 
@@ -55,7 +55,7 @@ Once the rounds are over, file the deferred findings from both, never as new Lin
 Append this block to the PR description, below the body `--fill` wrote, using the durations in the log:
 
 ```
-## Time from branch to last commit: <total>
+## Time from start to last commit: <total>
 
 - <step>: <duration>
 ```
