@@ -241,11 +241,35 @@ function sourceList({ sources }: Notebook): string {
   return `Sources\n${sources.map(label).join("\n")}`;
 }
 
+const SOURCES_HEADING = /^[#*_\s]*(sources|references)[:*_\s]*$/i;
+const LIST_ITEM = /^\s*([-*•]|\d+[.)]|\[\d+\])/;
+
+// A line such as "[1] Refunds (/policies/refunds)", not a sentence that opens with a citation.
+function isSourceLine(line: string, { sources }: Notebook): boolean {
+  if (!/^[-*•\s]*\[\d+\]/.test(line)) return false;
+  if (sources.some(({ location }) => line.includes(location))) return true;
+  return !/[.!?]\s*$/.test(line);
+}
+
+// Drops a source list the model ended its report with, since ours follows it.
+function withoutSourceList(report: string, notes: Notebook): string {
+  const lines = report.split("\n");
+  const heading = lines.findLastIndex((line) => SOURCES_HEADING.test(line));
+  const listed = lines.slice(heading + 1).filter((line) => line.trim());
+  const headed = heading >= 0 && listed.every((line) => LIST_ITEM.test(line));
+  const last = lines.findLastIndex(
+    (line) => line.trim() && !isSourceLine(line, notes),
+  );
+  const end = headed ? heading : last + 1;
+  return lines.slice(0, end).join("\n").trimEnd() || report;
+}
+
 // write_report refuses unknown citations; an answer in plain text only gets a warning.
 function fullReport(answer: string, notes: Notebook): string {
   const unknown = notes.unknown(answer);
   const warning = unknown ? [`Warning: no saved source for ${unknown}.`] : [];
-  return [answer, ...warning, sourceList(notes)].join("\n\n");
+  const report = withoutSourceList(answer, notes);
+  return [report, ...warning, sourceList(notes)].join("\n\n");
 }
 
 function partialReport(

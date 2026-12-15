@@ -398,6 +398,33 @@ Sources
     expect(report).toContain("[1] Refunds (/policies/refunds)");
   });
 
+  describe("a source list the model wrote itself", () => {
+    const body = "No, the limit is 100 [1].\n\n[1] also covers leads.";
+    const ours = "Sources\n[1] Refunds (/policies/refunds)";
+
+    it.each([
+      ["without a heading", "[1] refunds policy (/policies/refunds)"],
+      ["under a heading", "Sources:\n[1] Refunds policy (refunds)"],
+      ["as Markdown", "## Sources\n\n- Refunds policy\n- [1] Refunds."],
+      ["in bold", "**Sources**\n1. Refunds"],
+    ])("is dropped %s", async (_, list) => {
+      const report = `${body}\n\n${list}`;
+      const calls: [string, unknown][] = [["write_report", { report }]];
+
+      for (const last of [{ calls }, { text: report }]) {
+        const result = await run(scriptedModel(search, save, last));
+        expect(result.report).toBe(`${body}\n\n${ours}`);
+      }
+    });
+
+    it("is told apart from a section about sources", async () => {
+      const text = "Sources\nThe policy is the only source [1].";
+      const { report } = await run(scriptedModel(search, save, { text }));
+
+      expect(report).toBe(`${text}\n\n${ours}`);
+    });
+  });
+
   it("warns when a plain text answer cites an unsaved source", async () => {
     const { report } = await run(scriptedModel({ text: "No [1], or [2]." }));
 
