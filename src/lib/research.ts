@@ -365,13 +365,15 @@ function writePrompt(question: string, { sources, notes }: Gathered) {
 
 // Matches [2], [1, 3], [1; 3], [1-3] and [^2].
 const CITATION = /\[\s*\^?(\d+(?:\s*[,;–-]\s*\d+)*)\s*\]/g;
-const MAX_RANGE = 50;
+const MAX_RANGE_END = 99;
 
-// "1-3" stands for 1, 2 and 3; a huge range keeps only its ends.
+// "1-3" stands for 1, 2 and 3; a range of larger numbers, such as years, isn't a citation.
 function numbersIn(part: string): number[] {
   const ends = part.split(/[–-]/).map(Number);
   const [first, last] = [ends[0], ends[ends.length - 1]];
-  if (last <= first || last - first > MAX_RANGE) return ends;
+  if (ends.length === 1) return ends;
+  if (Math.max(first, last) > MAX_RANGE_END) return [];
+  if (last <= first) return ends;
   return Array.from({ length: last - first + 1 }, (_, i) => first + i);
 }
 
