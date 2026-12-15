@@ -42,12 +42,16 @@ function agentCall(agent: string): HookInput {
   };
 }
 
-function agentResult(agent: string, response: unknown): HookInput {
+function agentResult(
+  agent: string,
+  response: unknown,
+  prompt = "go",
+): HookInput {
   return {
     ...BASE,
     hook_event_name: "PostToolUse",
     tool_name: "Agent",
-    tool_input: { subagent_type: agent, prompt: "go" },
+    tool_input: { subagent_type: agent, prompt },
     tool_response: response,
   };
 }
@@ -77,7 +81,10 @@ describe("guardrail", () => {
   function refusal(agent: string, response: unknown) {
     const run = new Run();
     run.policies.add("refunds").add("travel");
-    return call(guardrail(run), agentResult(agent, response));
+    run.facts = FACTS;
+    run.draft = DRAFT;
+    const prompt = `Facts:\n${FACTS}\n\nDraft:\n> ${DRAFT}`;
+    return call(guardrail(run), agentResult(agent, response, prompt));
   }
 
   it.each([
@@ -122,6 +129,22 @@ describe("guardrail", () => {
       expect(await refusal("editor", completed(text))).toEqual({});
     },
   );
+
+  it.each([
+    ["an older draft", `${FACTS}\nFirst draft`, "latest draft"],
+    ["other facts", `- Agents approve all.\n${DRAFT}`, "latest result"],
+  ])("refuses a review of %s", async (_, prompt, reason) => {
+    const run = new Run();
+    run.facts = FACTS;
+    run.draft = DRAFT;
+    const input = agentResult("editor", completed("APPROVED"), prompt);
+
+    expect(await call(guardrail(run), input)).toEqual({
+      decision: "block",
+      reason: expect.stringContaining(reason),
+    });
+    expect(run.approved).toBe(false);
+  });
 
   it("refuses an agent that didn't finish", async () => {
     const started = { status: "async_launched", agentId: "a" };
@@ -214,10 +237,13 @@ function scripted(
   end: object | Error = {},
 ): RunQuery {
   return async function* ({ options }) {
+    const last: Record<string, string> = {};
     for (const [agent, text] of answers) {
       await fire(options, agentCall(agent));
       if (agent === "researcher") await readRefunds(options);
-      await fire(options, agentResult(agent, completed(text)));
+      const prompt = `${last.researcher}\n\n${last.writer}`;
+      await fire(options, agentResult(agent, completed(text), prompt));
+      last[agent] = text;
     }
     if (end instanceof Error) throw end;
     yield ending(end);
@@ -251,7 +277,6 @@ describe("explain", () => {
 
     expect(result).toMatchObject({
       approved: true,
-      failed: false,
       reply: DRAFT,
       cost: 0.05,
       turns: 4,
@@ -288,7 +313,7 @@ describe("explain", () => {
       ),
     );
 
-    expect(result).toMatchObject({ approved: false, failed: false });
+    expect(result).toHaveProperty("approved", false);
     expect(result.text).toBe(
       `NOT APPROVED\n\n${DRAFT}\n\nRemaining edits:\n1. Name the lead's limit.\n2. Cite it.`,
     );
@@ -301,6 +326,19 @@ describe("explain", () => {
         ["writer", "First draft"],
         ["editor", "APPROVED"],
         ["writer", DRAFT],
+      ]),
+    );
+
+    expect(approved).toBe(false);
+  });
+
+  it("doesn't approve a draft whose facts changed after its review", async () => {
+    const { approved } = await explained(
+      scripted([
+        ["researcher", FACTS],
+        ["writer", DRAFT],
+        ["editor", "APPROVED"],
+        ["researcher", "- Leads approve refunds up to 500. [refunds]"],
       ]),
     );
 
@@ -344,8 +382,11 @@ describe("explain", () => {
       ),
     );
 
-    expect(result).toMatchObject({ approved: false, failed: true });
+    expect(result).toHaveProperty("approved", false);
     expect(result.reply).toContain(reason);
+    expect(result.reply).toContain(
+      `${DRAFT}\n\nThe editor approved this draft before the run stopped.`,
+    );
     expect(result.text).toBe(`NOT APPROVED\n\n${result.reply}`);
   });
 });

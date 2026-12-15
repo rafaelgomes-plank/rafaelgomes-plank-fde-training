@@ -115,8 +115,8 @@ export type Step = {
 export class Run {
   readonly trace: Step[] = [];
   readonly policies = new Set<string>();
-  // Whether the researcher's last result was accepted.
-  facts = false;
+  // The researcher's last answer, when it was accepted.
+  facts?: string;
   draft?: string;
   // The editor's accepted answer to `draft`.
   review?: string;
@@ -130,9 +130,7 @@ export class Run {
   }
 
   get approved(): boolean {
-    return (
-      this.facts && this.review !== undefined && APPROVED.test(this.review)
-    );
+    return this.review !== undefined && APPROVED.test(this.review);
   }
 }
 
@@ -173,6 +171,28 @@ function researchProblem(text: string, policies: Set<string>) {
   return undefined;
 }
 
+// Copies may be quoted or wrapped differently.
+function plain(text: string): string {
+  return text.replace(/^\s*>/gm, "").replace(/\s+/g, " ").trim();
+}
+
+// The orchestrator passes the texts on, so it could send the editor others.
+function inputProblem(prompt: string, { facts, draft }: Run) {
+  if (facts === undefined) {
+    return "the researcher has no accepted result yet, so run the researcher and the writer first";
+  }
+  if (draft === undefined)
+    return "there is no draft yet, so run the writer first";
+  const sent = plain(prompt);
+  if (!sent.includes(plain(draft))) {
+    return "its input didn't have the writer's latest draft, word for word";
+  }
+  if (!sent.includes(plain(facts))) {
+    return "its input didn't have the researcher's latest result, word for word";
+  }
+  return undefined;
+}
+
 function reviewProblem(text: string) {
   if (APPROVED.test(text)) return undefined;
   if (!REVISE.test(text)) {
@@ -182,25 +202,29 @@ function reviewProblem(text: string) {
   return undefined;
 }
 
-function problemWith(agent: string, text: string, run: Run) {
+function problemWith(agent: string, prompt: string, text: string, run: Run) {
   if (!text) return "it is empty";
   if (agent === "researcher") return researchProblem(text, run.policies);
-  if (agent === "editor") return reviewProblem(text);
+  if (agent === "editor") {
+    return inputProblem(prompt, run) ?? reviewProblem(text);
+  }
   return undefined;
 }
 
-// A draft needs its own review, so a new one drops the last verdict.
+// New facts or a new draft need their own review, so they drop the last one.
 function keep(agent: string, text: string | undefined, run: Run) {
-  if (agent === "researcher") run.facts = text !== undefined;
-  if (agent === "editor") run.review = text;
-  if (agent !== "writer") return;
-  run.review = undefined;
-  if (text !== undefined) run.draft = text;
+  run.review = agent === "editor" ? text : undefined;
+  if (agent === "researcher") run.facts = text;
+  if (agent === "writer" && text !== undefined) run.draft = text;
 }
 
 function agentCalled(input: unknown): string {
   const { subagent_type } = (input ?? {}) as { subagent_type?: unknown };
   return typeof subagent_type === "string" ? subagent_type : "unknown";
+}
+
+function promptOf(input: unknown): string {
+  return String((input as { prompt?: unknown } | null)?.prompt ?? "");
 }
 
 // An agent that didn't finish, such as one in the background, has no text.
@@ -264,7 +288,7 @@ export function guardrail(run: Run): HookCallback {
     if (input.tool_name !== AGENT_TOOL) return {};
     const agent = agentCalled(input.tool_input);
     const text = agentText(input.tool_response);
-    const problem = problemWith(agent, text, run);
+    const problem = problemWith(agent, promptOf(input.tool_input), text, run);
     keep(agent, problem ? undefined : text, run);
     if (!problem) return {};
     run.add({ agent, kind: "refused", target: agent, detail: problem });
@@ -364,15 +388,13 @@ function optionsFor(run: Run, model?: string): Options {
 
 export type Explanation = {
   approved: boolean;
-  // The approved reply, the last draft with the edits it still needs, or why the run stopped.
+  // The approved reply; or why the run stopped, the last draft and the edits it still needs.
   reply: string;
   trace: Step[];
   // Dollars at API prices, as the SDK estimates them.
   cost: number;
   // The orchestrator's turns.
   turns: number;
-  // The run stopped before the agents finished.
-  failed: boolean;
 };
 
 export type ExplainEvents = {
@@ -397,16 +419,20 @@ function failureOf(result: SDKResultMessage | undefined, thrown?: string) {
   return `The run failed: ${reason ?? "it ended without a result"}`;
 }
 
-function unapproved({ draft, review, facts }: Run): string {
-  if (draft === undefined) return "The agents ended without a draft.";
-  const edits = review?.replace(/^\W*REVISE\W*/, "").trim();
-  if (edits && !APPROVED.test(review ?? "")) {
-    return `${draft}\n\nRemaining edits:\n${edits}`;
+// What the last draft still needs before someone can send it.
+function remaining(run: Run): string {
+  if (run.approved)
+    return "The editor approved this draft before the run stopped.";
+  if (run.review === undefined) return "The editor didn't approve this draft.";
+  return `Remaining edits:\n${run.review.replace(/^\W*REVISE\W*/, "").trim()}`;
+}
+
+function unapproved(run: Run, failure?: string): string {
+  if (run.draft === undefined) {
+    return failure ?? "The agents ended without a draft.";
   }
-  const missing = facts
-    ? "The editor didn't review this draft."
-    : "No accepted facts support this draft.";
-  return `${draft}\n\n${missing}`;
+  const parts = [run.draft, remaining(run)];
+  return (failure ? [failure, ...parts] : parts).join("\n\n");
 }
 
 // Never throws once the run starts: a failed run is a reply that isn't approved.
@@ -432,7 +458,8 @@ export async function explain(
   }
   const failure = failureOf(result, thrown);
   const approved = failure === undefined && state.approved;
-  const reply = failure ?? (approved ? (state.draft ?? "") : unapproved(state));
+  const reply =
+    approved && state.draft ? state.draft : unapproved(state, failure);
   on.text(`${approved ? "APPROVED" : "NOT APPROVED"}\n\n${reply}`);
   return {
     approved,
@@ -440,6 +467,5 @@ export async function explain(
     trace: state.trace,
     cost: result?.total_cost_usd ?? 0,
     turns: result?.num_turns ?? 0,
-    failed: failure !== undefined,
   };
 }

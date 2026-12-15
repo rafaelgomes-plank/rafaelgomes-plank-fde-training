@@ -2,8 +2,20 @@ import "server-only";
 
 import { z } from "zod";
 
-import { getPolicy, searchPolicies } from "@/lib/policies";
+import {
+  getPolicy,
+  listPolicies,
+  type Policy,
+  searchPolicies,
+} from "@/lib/policies";
 import { type Tool, tool } from "@/lib/tools";
+
+let loaded: Policy[] | undefined;
+
+// Read once per process: `listPolicies` only caches within a web request.
+function policies(): Policy[] {
+  return (loaded ??= listPolicies());
+}
 
 export const searchKnowledgeBase = tool({
   name: "search_knowledge_base",
@@ -13,7 +25,7 @@ export const searchKnowledgeBase = tool({
     question: z.string().trim().min(1).max(400),
   }),
   run: async ({ question }, context) => {
-    const matches = searchPolicies(question);
+    const matches = searchPolicies(question, policies());
     if (matches.length === 0) {
       return { ok: true, output: "No policy mentions these words." };
     }
@@ -33,7 +45,7 @@ export const readPolicy = tool({
     slug: z.string().trim().min(1).describe("For example: refunds"),
   }),
   run: async ({ slug }, context) => {
-    const policy = getPolicy(slug);
+    const policy = getPolicy(slug, policies());
     if (!policy) throw new Error(`there is no policy "${slug}"`);
     context?.sawPolicy?.({ slug, title: policy.title });
     return { ok: true, output: `# ${policy.title}\n\n${policy.body}` };

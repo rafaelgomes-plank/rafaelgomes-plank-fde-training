@@ -22,13 +22,13 @@ async function main() {
     console.error('Usage: pnpm explain "<question>"');
     process.exit(1);
   }
-  const { cost, turns, failed } = await explain(question, {
+  const { approved, cost, turns } = await explain(question, {
     trace: printStep,
     text: (text) => console.log(`\n${printable(text)}`),
   });
   const spent = `${turns} turns, $${cost.toFixed(4)} at API prices, not billed`;
   console.log(styleText("dim", `\n${spent}`));
-  if (failed) process.exitCode = 1;
+  if (!approved) process.exitCode = 1;
 }
 
 main();
