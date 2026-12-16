@@ -8,7 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 
 import { getClaudeCliEnv, getEnv } from "@/lib/env";
-import type { Tool, ToolContext, ToolResult } from "@/lib/tools";
+import type { Tool, ToolContext, ToolResult } from "@/lib/tool";
 
 // USD per million tokens, as published by the vendor.
 export type Price = { input: number; output: number };

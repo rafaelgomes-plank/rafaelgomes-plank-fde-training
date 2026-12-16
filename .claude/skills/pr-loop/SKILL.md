@@ -17,13 +17,23 @@ The Linear issue with its comments and linked issues, any Figma links (through t
 
 ## 2. Gate: spec and architecture
 
+**Write no code and create no branch until all of these are unambiguous and the user has confirmed them:**
+
+- **Desired outcome:** what is different for the user or caller once this ships.
+- **Invariants:** what must stay true whatever the change does, including the product behavior rules in `AGENTS.md` that it touches.
+- **Acceptance criteria:** each one can be checked by a test and has only one reading.
+
+An issue with an `## Invariants` section was written with `linear-issue` and approved by the user, in this session or an earlier one. That approval counts as their confirmation of all three, so don't ask about them again. Confirm only what a later comment or linked issue changed.
+
 First show the planned data flow as a short plain-text diagram in a code block, since Mermaid doesn't render in the chat. Keep it to the main modules and the happy path in about 5–8 steps; leave out env reads, return values and minor branches. Below it, summarize the flow in 2–3 sentences of clear, cohesive, coherent prose.
 
-Then, in one AskUserQuestion round:
+Then, starting with one AskUserQuestion round:
 
-- **Confirm** the details the issue locks in: behaviour, limits, defaults, names, env vars, file locations. Skip this if the user approved the issue earlier in this session.
-- **Ask** about anything it leaves unclear or undefined.
+- **Confirm** the details the issue locks in: behaviour, limits, defaults, names, env vars, file locations, along with the three points above. Skip this for an approved issue.
+- **Ask** about any real gap, where it leaves the behavior unclear, incomplete or undefined, and anything that contradicts its comments, the designs, the code or `AGENTS.md`.
 - **Ask** about architecture decisions: module boundaries, data flow, interfaces, new dependencies.
+
+Skip the round if nothing is left to confirm or ask. If an answer opens a new question or leaves one unsettled, ask again, and repeat until the gate's conditions are met. Never fill a gap with an assumption.
 
 Implementation, tests, boilerplate and refactoring are yours. Record the decisions, including any spec change, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: a more detailed Mermaid `flowchart` of the same flow, and its summary. Give each step its function or component and its file path relative to `src/`, group the steps into browser and server, show external systems and the database outside the groups, and label the arrows with the data they carry. Leave out validation, error statuses and retries. Then post the plan in five lines or fewer.
 

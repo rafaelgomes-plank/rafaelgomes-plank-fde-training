@@ -52,8 +52,11 @@ async function openPostgres(url: string): Promise<Database> {
 }
 
 async function openPGlite(dataDir: string | undefined): Promise<Database> {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const db = await PGlite.create(dataDir);
+  const [{ PGlite }, { vector }] = await Promise.all([
+    import("@electric-sql/pglite"),
+    import("@electric-sql/pglite-pgvector"),
+  ]);
+  const db = await PGlite.create({ dataDir, extensions: { vector } });
   return {
     kind: dataDir ? "pglite-disk" : "pglite-memory",
     query: async (text, params) =>

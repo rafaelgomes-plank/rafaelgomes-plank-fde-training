@@ -14,15 +14,16 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 
 import { getClaudeCliEnv } from "@/lib/env";
-import { KNOWLEDGE_TOOLS } from "@/lib/knowledge-tools";
+import { knowledgeTools } from "@/lib/knowledge-tools";
 import { runTool } from "@/lib/providers";
-import type { ToolContext } from "@/lib/tools";
+import type { ToolContext } from "@/lib/tool";
 
 export const MAX_TURNS = 24;
 
 const AGENT_TOOL = "Agent";
 const ORCHESTRATOR_NAME = "orchestrator";
 const KNOWLEDGE_SERVER = "knowledge";
+const KNOWLEDGE_TOOLS = knowledgeTools();
 const KNOWLEDGE_TOOL_NAMES = KNOWLEDGE_TOOLS.map(
   ({ name }) => `mcp__${KNOWLEDGE_SERVER}__${name}`,
 );
@@ -43,21 +44,21 @@ The agents see only what you send them, so send nothing else: no comments, and n
 
 End with one line: APPROVED if the editor approved the last draft, otherwise NOT APPROVED. The draft and the edits are shown to the person separately, so don't repeat them.`;
 
-const RESEARCHER = `You find facts in the company's policies that answer a question.
+const RESEARCHER = `You find facts in the company's documents that answer a question.
 
-Search with search_knowledge_base, then read each policy that looks relevant with read_policy.
+Search with find, then read the paths that look right with cat. find shows only where the text is, not what it says. If it misses, use other words, ls or grep.
 
-Answer only with a list, one fact per line, and nothing before or after it. Start each line with "- " and end it with the slug of the policy it comes from, in brackets:
+Answer only with a list, one fact per line, and nothing before or after it. Start each line with "- " and end it with the path#heading of the section it comes from, in brackets:
 
-- Orders ship within 2 business days. [shipping]
+- Orders ship within 2 business days. [faq/shipping#when-orders-ship]
 
-Copy limits, amounts and deadlines exactly. Include only facts that help answer the question, and never guess. If the policies don't answer the question, answer only with NO FACTS.`;
+Copy limits, amounts and deadlines exactly. Include only facts that help answer the question, and never guess. If the documents don't answer the question, answer only with NO FACTS.`;
 
 const WRITER = `You write a reply to a customer from a list of facts.
 
-Use only the facts you are given, and keep each fact's source in brackets after the sentence that uses it, such as [shipping]. Copy limits, amounts and deadlines exactly. Write as a person on the company's support team would: warm, natural and direct, speaking to the customer as "you" and for the company as "we". Answer first, in short sentences that flow together instead of a list of rules, and leave out facts that the question doesn't need. The sources are removed before the customer sees the reply, so it must read well without them, and never mention policies by name.
+Use only the facts you are given, and keep each fact's source in brackets after the sentence that uses it, such as [faq/shipping#when-orders-ship]. Copy limits, amounts and deadlines exactly. Write as a person on the company's support team would: warm, natural and direct, speaking to the customer as "you" and for the company as "we". Answer first, in short sentences that flow together instead of a list of rules, and leave out facts that the question doesn't need. The sources are removed before the customer sees the reply, so it must read well without them, and never mention documents by name.
 
-If you are given NO FACTS instead, write a reply that says the company's policies don't cover the question and names the team to ask: operations, finance or support. It has no sources.
+If you are given NO FACTS instead, write a reply that says the company's documents don't cover the question and names the team to ask: operations, finance or support. It has no sources.
 
 If you are given a draft and numbered edits, make every edit and keep the rest.
 
@@ -67,7 +68,7 @@ const EDITOR = `You check a draft reply to a customer against the facts it was w
 
 - Every claim must trace to one of the facts, with the same limits, amounts and deadlines, and carry that fact's source in brackets.
 - The reply must answer the question, and nothing else.
-- If the facts are NO FACTS, the reply must say that the policies don't cover the question and name one team to ask: operations, finance or support. It needs no source, and naming the team is not a claim.
+- If the facts are NO FACTS, the reply must say that the documents don't cover the question and name one team to ask: operations, finance or support. It needs no source, and naming the team is not a claim.
 - Friendly wording that states no fact, such as a thank you, is not a claim.
 
 If the draft passes, answer only with the word APPROVED.
@@ -115,8 +116,8 @@ export type Step = {
 // What one run has seen, kept by the hooks.
 export class Run {
   readonly trace: Step[] = [];
-  // Titles by slug.
-  readonly policies = new Map<string, string>();
+  // The sections the researcher read: their document's title, by path#heading.
+  readonly sections = new Map<string, string>();
   // The researcher's last answer, when it was accepted.
   facts?: string;
   draft?: string;
@@ -146,32 +147,30 @@ const SOURCES = /((?:\[[^\]]+\][\s,]*)+)[.*_\s]*$/;
 
 function sourcesOf(fact: string): string[] {
   const brackets = SOURCES.exec(fact)?.[1] ?? "";
-  return [...brackets.matchAll(BRACKET)].flatMap(([, names]) => slugs(names));
+  return [...brackets.matchAll(BRACKET)].flatMap(([, names]) => paths(names));
 }
 
-function slugs(names: string): string[] {
-  return names
-    .split(",")
-    .map((name) => name.trim().replace(/^\/policies\//, ""));
+function paths(names: string): string[] {
+  return names.split(",").map((name) => name.trim().replace(/^\//, ""));
 }
 
 // The draft as a customer reads it, with its sources apart.
-function withoutSources(draft: string, policies: Map<string, string>) {
+function withoutSources(draft: string, sections: Map<string, string>) {
   const cited = new Set<string>();
   const reply = draft.replace(BRACKET, (bracket, names: string) => {
-    const found = slugs(names);
-    if (!found.every((slug) => policies.has(slug))) return bracket;
-    found.forEach((slug) => cited.add(slug));
+    const found = paths(names);
+    if (!found.every((path) => sections.has(path))) return bracket;
+    found.forEach((path) => cited.add(path));
     return "";
   });
-  const sources = [...cited].map((slug) => ({
-    title: policies.get(slug) ?? slug,
-    location: `/policies/${slug}`,
+  const sources = [...cited].map((path) => ({
+    title: sections.get(path) ?? path,
+    location: path,
   }));
   return { reply: reply.trim(), sources };
 }
 
-function researchProblem(text: string, policies: Map<string, string>) {
+function researchProblem(text: string, sections: Map<string, string>) {
   if (NO_FACTS.test(text)) return undefined;
   // Headings and lead-ins such as "Refund limits:" state no fact.
   const facts = text
@@ -186,9 +185,9 @@ function researchProblem(text: string, policies: Map<string, string>) {
     if (sources.length === 0) {
       return `this line doesn't end with its source in brackets: "${fact}"`;
     }
-    const unknown = sources.find((source) => !policies.has(source));
+    const unknown = sources.find((source) => !sections.has(source));
     if (unknown !== undefined) {
-      return `it cites [${unknown}], which is not a policy that it found in this run: "${fact}"`;
+      return `it cites [${unknown}], which is not the path#heading of a section that it read in this run: "${fact}"`;
     }
   }
   return undefined;
@@ -227,7 +226,7 @@ function reviewProblem(text: string) {
 
 function problemWith(agent: string, prompt: string, text: string, run: Run) {
   if (!text) return "it is empty";
-  if (agent === "researcher") return researchProblem(text, run.policies);
+  if (agent === "researcher") return researchProblem(text, run.sections);
   if (agent === "editor") {
     return inputProblem(prompt, run) ?? reviewProblem(text);
   }
@@ -277,7 +276,7 @@ export function permit(run: Run): HookCallback {
     if (allowed(agent, input.tool_name, input.tool_input)) return {};
     const target = toolName(input.tool_name);
     const reason =
-      "Not allowed: the orchestrator only runs the researcher, writer and editor, and only the researcher reads policies";
+      "Not allowed: the orchestrator only runs the researcher, writer and editor, and only the researcher reads documents";
     run.add({ agent, kind: "refused", target, detail: reason });
     return {
       hookSpecificOutput: {
@@ -354,8 +353,8 @@ export function record(run: Run): HookCallback {
 }
 
 function knowledgeServer(run: Run) {
-  const sawPolicy: ToolContext["sawPolicy"] = ({ slug, title }) =>
-    run.policies.set(slug, title);
+  const sawSection: ToolContext["sawSection"] = ({ path, title }) =>
+    run.sections.set(path, title);
   return createSdkMcpServer({
     name: KNOWLEDGE_SERVER,
     tools: KNOWLEDGE_TOOLS.map(({ name, description, input }) =>
@@ -365,7 +364,7 @@ function knowledgeServer(run: Run) {
         input.shape,
         async (args) => {
           const result = await runTool(KNOWLEDGE_TOOLS, name, args, {
-            sawPolicy,
+            sawSection,
           });
           const text = result.ok ? result.output : result.error;
           return { content: [{ type: "text", text }], isError: !result.ok };
@@ -413,7 +412,7 @@ export type Explanation = {
   approved: boolean;
   // The approved reply; or why the run stopped, the last draft and the edits it still needs.
   reply: string;
-  // The policies that an approved reply is based on.
+  // The sections that an approved reply is based on.
   sources: { title: string; location: string }[];
   trace: Step[];
   // Dollars at API prices, as the SDK estimates them.
@@ -485,7 +484,7 @@ export async function explain(
   const approved = failure === undefined && state.approved;
   const { reply, sources } =
     approved && state.draft
-      ? withoutSources(state.draft, state.policies)
+      ? withoutSources(state.draft, state.sections)
       : { reply: unapproved(state, failure), sources: [] };
   on.text(approved ? reply : `NOT APPROVED\n\n${reply}`);
   return {

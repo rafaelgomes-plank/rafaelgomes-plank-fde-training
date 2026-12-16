@@ -16,7 +16,8 @@ import {
   runTool,
   strictSchema,
 } from "@/lib/providers";
-import { calculatorTool, getTools, tool } from "@/lib/tools";
+import { tool } from "@/lib/tool";
+import { calculatorTool, employeeTools } from "@/lib/tools";
 
 type DeepPartial<T> = T extends object
   ? { [K in keyof T]?: DeepPartial<T[K]> }
@@ -793,7 +794,7 @@ describe("runTool", () => {
 describe("strictSchema", () => {
   it("closes web_search's schema and makes count required but nullable", () => {
     vi.stubEnv("BRAVE_SEARCH_KEY", "key");
-    const webSearch = getTools().find((t) => t.name === "web_search");
+    const webSearch = employeeTools().find((t) => t.name === "web_search");
 
     expect(strictSchema(webSearch!.inputSchema)).toMatchObject({
       required: ["query", "count"],

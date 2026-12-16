@@ -38,4 +38,15 @@ export const SCHEMA_STATEMENTS = [
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (visitor, chat)
   )`,
+  `CREATE EXTENSION IF NOT EXISTS vector`,
+  `CREATE TABLE IF NOT EXISTS chunks (
+    path text PRIMARY KEY,
+    document text NOT NULL,
+    section text NOT NULL,
+    content text NOT NULL,
+    words tsvector NOT NULL
+      GENERATED ALWAYS AS (to_tsvector('english', content)) STORED,
+    embedding vector(1024)
+  )`,
+  `CREATE INDEX IF NOT EXISTS chunks_words_idx ON chunks USING gin (words)`,
 ] as const;

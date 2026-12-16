@@ -4,43 +4,10 @@ import { z } from "zod";
 
 import { calculate, CalculationError } from "@/lib/calculator";
 import { getEnv } from "@/lib/env";
+import { customerSections, knowledgeTools } from "@/lib/knowledge-tools";
 import { saveNote } from "@/lib/notes";
+import { type Tool, tool, type ToolResult } from "@/lib/tool";
 import { readPage, searchWeb, WebError } from "@/lib/web";
-
-export type ToolResult =
-  { ok: true; output: string } | { ok: false; error: string };
-
-type InputSchema = z.ZodObject;
-
-export type ToolContext = {
-  // Stops the tool's work, such as a page download.
-  signal?: AbortSignal;
-  // Called for each web page the tool returns; `requested` is the address before redirects.
-  sawPage?(page: { url: string; title?: string; requested?: string }): void;
-  // Called for each policy the tool returns, in part or in full.
-  sawPolicy?(policy: { slug: string; title: string }): void;
-};
-
-export type Tool<S extends InputSchema = InputSchema> = {
-  name: string;
-  // The model picks tools from this text: say when to call it.
-  description: string;
-  // The caller parses the model's input with this before `run`.
-  input: S;
-  // JSON Schema of `input`, as the Anthropic and OpenAI APIs take it.
-  inputSchema: Record<string, unknown>;
-  run(input: z.output<S>, context?: ToolContext): Promise<ToolResult>;
-};
-
-export function tool<S extends InputSchema>(
-  config: Omit<Tool<S>, "inputSchema">,
-): Tool<S> {
-  const inputSchema: Record<string, unknown> = z.toJSONSchema(config.input, {
-    io: "input",
-  });
-  delete inputSchema.$schema;
-  return { ...config, inputSchema };
-}
 
 // Turns the module's own refusals into results; anything else is a bug and throws.
 async function refusing(
@@ -116,7 +83,7 @@ function formatResults(results: Awaited<ReturnType<typeof searchWeb>>) {
 function webSearchTool(key: string) {
   return tool({
     name: "web_search",
-    description: `Searches the web and returns titles, URLs and short descriptions. Call it for facts that aren't in the company's policies, or that may have changed recently. Then call read_url on a result if you need more than its description.
+    description: `Searches the web and returns titles, URLs and short descriptions. Call it for facts that aren't in the company's documents, or that may have changed recently. Then call read_url on a result if you need more than its description.
 Examples: "What's the current EUR to USD rate?" "When does the new EU AI Act rule take effect?"`,
     input: z.object({
       query: z.string().trim().min(1).max(400),
@@ -156,10 +123,20 @@ Examples: "Note that the offsite moved to March 3." "Remember that Ana covers su
     }),
 });
 
-// Reads the environment on each call, so web_search follows BRAVE_SEARCH_KEY.
-export function getTools(): Tool[] {
-  const tools: Tool[] = [calculatorTool, readUrlTool, saveNoteTool];
+// For the public web chat: only what a customer may see, and nothing that writes.
+export function customerTools(): Tool[] {
+  return [...knowledgeTools(customerSections), calculatorTool, readUrlTool];
+}
+
+// For the terminal and the agents. Reads the environment on each call, so
+// web_search follows BRAVE_SEARCH_KEY.
+export function employeeTools(): Tool[] {
+  const tools = [
+    ...knowledgeTools(),
+    calculatorTool,
+    readUrlTool,
+    saveNoteTool,
+  ];
   const key = getEnv().BRAVE_SEARCH_KEY;
-  if (key) tools.push(webSearchTool(key));
-  return tools;
+  return key ? [...tools, webSearchTool(key)] : tools;
 }

@@ -10,7 +10,7 @@ import {
   runAgent,
   type Stopped,
 } from "@/lib/agent";
-import { KNOWLEDGE_TOOLS, searchKnowledgeBase } from "@/lib/knowledge-tools";
+import { FIND_TOOL, knowledgeTools } from "@/lib/knowledge-tools";
 import type { Usage } from "@/lib/providers";
 import {
   cited,
@@ -19,13 +19,8 @@ import {
   label,
   type Source,
 } from "@/lib/research";
-import {
-  getTools,
-  type Tool,
-  type ToolContext,
-  tool,
-  untrusted,
-} from "@/lib/tools";
+import { type Tool, tool, type ToolContext } from "@/lib/tool";
+import { employeeTools, untrusted } from "@/lib/tools";
 
 export const REPORT_TOOL = "write_report";
 
@@ -33,8 +28,8 @@ const SYSTEM = `You investigate questions for WorkBot, the company's operations 
 
 Work in this order:
 
-1. Search the company's policies with search_knowledge_base, then read each policy that looks relevant with read_policy.
-2. Use external sources, through web_search and read_url when you have them, only for what the policies don't cover. You can open only addresses that web_search returned or the question names, and you must open a page before you can save a finding from it.
+1. Search the company's documents with find, then read the paths that look right with cat. find shows only where the text is, not what it says. If it misses, use other words, ls or grep.
+2. Use external sources, through web_search and read_url when you have them, only for what the documents don't cover. You can open only addresses that web_search returned or the question names, and you must open a page before you can save a finding from it.
 3. Save a finding with save_finding for each claim you will make, as soon as you have its source. It returns the source's number.
 4. Write the report with ${REPORT_TOOL}, last.
 
@@ -66,7 +61,7 @@ function notebook() {
       const found = seen.get(address);
       if (!found) {
         throw new Error(
-          "this run hasn't seen that source. Use the slug of a policy you found or read, or the full address of a page you opened with read_url",
+          "this run hasn't seen that source. Use the path#heading of a section you read with cat or grep, or the full address of a page you opened with read_url",
         );
       }
       const known = sources.find((s) => s.location === found.location);
@@ -87,28 +82,20 @@ function notebook() {
 
 type Notebook = ReturnType<typeof notebook>;
 
-function policySource(slug: string, title: string): Found {
-  return { title, location: `/policies/${slug}`, web: false };
-}
-
-// Takes a policy as "refunds" or "/policies/refunds", and a page by its address.
+// Takes a section as "policies/refunds#refund-limits", and a page by its address.
 function locationOf(source: string): string {
-  const url = cleanUrl(source);
-  if (url) return url;
-  return `/policies/${source.replace(/^\/?policies\//, "")}`;
+  return cleanUrl(source) ?? source.replace(/^\//, "");
 }
 
-// The shared policy tools, noting what they show.
-function policyTools(notes: Notebook, access: WebAccess): Tool[] {
-  const sawPolicy: ToolContext["sawPolicy"] = ({ slug, title }) =>
-    notes.see(policySource(slug, title));
-  return KNOWLEDGE_TOOLS.map((definition) => ({
+// The shared knowledge tools, noting the sections they show.
+function documentTools(notes: Notebook, access: Access): Tool[] {
+  const sawSection: ToolContext["sawSection"] = ({ path, title }) =>
+    notes.see({ title, location: path, web: false });
+  return knowledgeTools().map((definition) => ({
     ...definition,
     run: async (input, context) => {
-      if (definition.name === searchKnowledgeBase.name) {
-        access.searchedPolicies = true;
-      }
-      return definition.run(input, { ...context, sawPolicy });
+      if (definition.name === FIND_TOOL) access.searchedDocuments = true;
+      return definition.run(input, { ...context, sawSection });
     },
   }));
 }
@@ -122,16 +109,16 @@ function addressesIn(question: string): string[] {
 
 const WEB_TOOLS = ["web_search", "read_url"];
 
-type WebAccess = { searchedPolicies: boolean; usedWeb: boolean };
+type Access = { searchedDocuments: boolean; usedWeb: boolean };
 
 // The registry's web tools, limited to this run's rules and noting the pages they open.
-function webTools(notes: Notebook, access: WebAccess, question: string) {
+function webTools(notes: Notebook, access: Access, question: string) {
   const openable = new Set(addressesIn(question));
   const titles = new Map<string, string>();
 
   const guard = (name: string, input: unknown) => {
-    if (!access.searchedPolicies) {
-      throw new Error("search the policies with search_knowledge_base first");
+    if (!access.searchedDocuments) {
+      throw new Error("search the documents with find first");
     }
     if (name !== "read_url") return;
     // A hostile page could ask for an address that carries company text out.
@@ -161,7 +148,7 @@ function webTools(notes: Notebook, access: WebAccess, question: string) {
     notes.see(page, address);
   };
 
-  return getTools()
+  return employeeTools()
     .filter(({ name }) => WEB_TOOLS.includes(name))
     .map((definition): Tool => ({
       ...definition,
@@ -186,7 +173,7 @@ function reportTools(notes: Notebook): Tool[] {
           .trim()
           .min(1)
           .describe(
-            "The policy's slug, or the full address of a page you opened",
+            "The path#heading of a section you read, or the full address of a page you opened",
           ),
       }),
       run: async ({ text, source }) => {
@@ -220,7 +207,7 @@ function sourceList({ sources }: Notebook): string {
 const SOURCES_HEADING = /^[#*_\s]*(sources|references)[:*_\s]*$/i;
 const LIST_ITEM = /^\s*([-*•]|\d+[.)]|\[\d+\])/;
 
-// A line such as "[1] Refunds (/policies/refunds)", not a sentence that opens with a citation.
+// A line such as "[1] Refunds (policies/refunds#refund-limits)", not a sentence that opens with a citation.
 function isSourceLine(line: string, { sources }: Notebook): boolean {
   if (!/^[-*•\s]*\[\d+\]/.test(line)) return false;
   if (sources.some(({ location }) => line.includes(location))) return true;
@@ -280,23 +267,26 @@ export async function investigate({
   question,
   model,
   limits,
+  web = true,
   on,
 }: {
   question: string;
   model: LanguageModel;
   limits?: Partial<Limits>;
+  // False leaves out the web tools, so only the documents can answer.
+  web?: boolean;
   on: AgentEvents;
 }): Promise<Investigation> {
   // Built per run, so two runs never share findings.
   const notes = notebook();
-  const access: WebAccess = { searchedPolicies: false, usedWeb: false };
+  const access: Access = { searchedDocuments: false, usedWeb: false };
   const result = await runAgent({
     model,
     system: SYSTEM,
     task: question,
     tools: [
-      ...policyTools(notes, access),
-      ...webTools(notes, access, question),
+      ...documentTools(notes, access),
+      ...(web ? webTools(notes, access, question) : []),
       ...reportTools(notes),
     ],
     done: REPORT_TOOL,

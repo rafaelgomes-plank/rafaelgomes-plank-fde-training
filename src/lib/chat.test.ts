@@ -16,7 +16,7 @@ import {
   toolStep,
 } from "@/lib/chat-test-utils";
 import { anthropic, claudeCli, openai } from "@/lib/providers";
-import { getTools } from "@/lib/tools";
+import { customerTools } from "@/lib/tools";
 
 const question: ChatMessage = {
   id: "m1",
@@ -95,17 +95,29 @@ describe("chatModel", () => {
 });
 
 describe("chatTools", () => {
-  it("offers the registry's tools with their own schemas", () => {
+  it("offers only the customer tools, with their own schemas", () => {
+    vi.stubEnv("BRAVE_SEARCH_KEY", "b");
     const tools = chatTools();
 
-    expect(Object.keys(tools)).toEqual(getTools().map((tool) => tool.name));
-    expect(tools.calculator.inputSchema).toBe(getTools()[0].input);
+    expect(Object.keys(tools)).toEqual([
+      "find",
+      "ls",
+      "cat",
+      "grep",
+      "calculator",
+      "read_url",
+    ]);
+    const calculator = customerTools().find((t) => t.name === "calculator");
+    expect(tools.calculator.inputSchema).toBe(calculator?.input);
   });
 
-  it("offers web_search only with its key", () => {
-    expect(chatTools()).not.toHaveProperty("web_search");
-    vi.stubEnv("BRAVE_SEARCH_KEY", "b");
-    expect(chatTools()).toHaveProperty("web_search");
+  it("reads the FAQ and the policies, and hides the other sections", async () => {
+    const cat = customerTools().find((t) => t.name === "cat")!;
+
+    expect(await cat.run({ path: "faq/warranty" })).toHaveProperty("ok", true);
+    await expect(cat.run({ path: "people/payroll" })).rejects.toThrow(
+      "There is no document at people/payroll",
+    );
   });
 });
 
@@ -181,6 +193,30 @@ describe("streamChat", () => {
       { type: "text", value: "5" },
       { type: "error-text", value: expect.any(String) },
     ]);
+  });
+
+  it("leaves out Claude's signed thinking from earlier replies", async () => {
+    const model = mockModel(textStep(["Hi"]));
+    const signed = { anthropic: { signature: "s" } };
+
+    await replyChunks(model, [
+      question,
+      {
+        id: "m2",
+        role: "assistant",
+        parts: [
+          { type: "reasoning", text: "Hmm", providerMetadata: signed },
+          { type: "text", text: "Hello" },
+        ],
+      },
+      { ...question, id: "m3" },
+    ]);
+
+    const [, , reply] = model.doStreamCalls[0].prompt;
+    expect(reply).toMatchObject({
+      role: "assistant",
+      content: [{ type: "text", text: "Hello" }],
+    });
   });
 
   it("stops after 8 steps and marks the reply as cut short", async () => {

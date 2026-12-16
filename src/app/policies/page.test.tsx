@@ -16,7 +16,7 @@ describe("PoliciesPage", () => {
       "How we treat each other, customers and partners",
     );
     expect(markup).toContain(
-      '<time dateTime="2026-07-10">July 10, 2026</time>',
+      '<time dateTime="2026-12-16">December 16, 2026</time>',
     );
   });
 });

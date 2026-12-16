@@ -14,6 +14,7 @@ vi.mock("@/lib/web", async (original) => ({
 
 beforeEach(() => {
   vi.stubEnv("BRAVE_SEARCH_KEY", "");
+  vi.stubEnv("VOYAGE_API_KEY", "");
   vi.mocked(searchWeb).mockReset();
   vi.mocked(readPage).mockReset();
 });
@@ -44,12 +45,18 @@ async function run(
 const LIMIT = "Support agents approve refunds up to 100.";
 
 const search = {
-  text: "I'll search the policies first.",
-  calls: [["search_knowledge_base", { question: "support refund" }]],
+  text: "I'll search the documents first.",
+  calls: [["find", { query: "support refund" }]],
+} satisfies Parameters<typeof scriptedModel>[0];
+
+const LIMITS = "policies/refunds#refund-limits";
+
+const read = {
+  calls: [["cat", { path: LIMITS }]],
 } satisfies Parameters<typeof scriptedModel>[0];
 
 const save = {
-  calls: [["save_finding", { text: LIMIT, source: "refunds" }]],
+  calls: [["save_finding", { text: LIMIT, source: LIMITS }]],
 } satisfies Parameters<typeof scriptedModel>[0];
 
 const write = {
@@ -66,24 +73,17 @@ function toolNames(model: ReturnType<typeof scriptedModel>) {
 
 describe("investigate", () => {
   it("searches, reads, saves a finding and returns the report with its sources", async () => {
-    const result = await run(
-      scriptedModel(
-        search,
-        { calls: [["read_policy", { slug: "refunds" }]] },
-        save,
-        write,
-      ),
-    );
+    const result = await run(scriptedModel(search, read, save, write));
 
     expect(result.stopped).toBe("answered");
     expect(result.report).toBe(
-      "No, the limit is 100 [1].\n\nSources\n[1] Refunds (/policies/refunds)",
+      "No, the limit is 100 [1].\n\nSources\n[1] Refunds (policies/refunds#refund-limits)",
     );
     expect(result.history).toBe(result.report);
     expect(result.usage).toEqual({ input_tokens: 40, output_tokens: 20 });
-    expect(result.thoughts).toEqual(["I'll search the policies first."]);
+    expect(result.thoughts).toEqual(["I'll search the documents first."]);
     expect(result.calls[0].result).toMatchObject({
-      output: expect.stringMatching(/^refunds: Refunds\n/),
+      output: expect.stringMatching(/^Searched by words\.\n/),
     });
     expect(result.calls[1].result).toMatchObject({
       output: expect.stringContaining("**Support agents:**"),
@@ -93,11 +93,12 @@ describe("investigate", () => {
     });
   });
 
-  it("goes on after an unknown policy", async () => {
+  it("goes on after an unknown document", async () => {
     const result = await run(
       scriptedModel(
-        { calls: [["read_policy", { slug: "refund-rules" }]] },
+        { calls: [["cat", { path: "policies/refund-rules" }]] },
         search,
+        read,
         save,
         write,
       ),
@@ -105,15 +106,15 @@ describe("investigate", () => {
 
     expect(result.calls[0].result).toEqual({
       ok: false,
-      error: 'read_policy failed: there is no policy "refund-rules"',
+      error: "cat failed: There is no document at policies/refund-rules",
     });
     expect(result.stopped).toBe("answered");
   });
 
   it("returns the findings so far when it's cut off", async () => {
     const { stopped, report, history } = await run(
-      scriptedModel(search, save, search),
-      { steps: 2 },
+      scriptedModel(search, read, save, search),
+      { steps: 3 },
     );
 
     expect(stopped).toBe("steps");
@@ -124,7 +125,7 @@ Findings so far
 - ${LIMIT} [1]
 
 Sources
-[1] Refunds (/policies/refunds)`,
+[1] Refunds (policies/refunds#refund-limits)`,
     );
     expect(history).toBe(report);
   });
@@ -174,25 +175,63 @@ Sources
     expect(report).toContain("No sources were saved");
   });
 
+  it("refuses a section that the run only found or listed", async () => {
+    const { calls } = await run(
+      scriptedModel(
+        search,
+        { calls: [["ls", { path: "policies/refunds" }]] },
+        save,
+        writeUncited,
+      ),
+    );
+
+    expect(calls[2].result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("path#heading"),
+    });
+  });
+
+  it("leaves out the web tools when asked to", async () => {
+    vi.stubEnv("BRAVE_SEARCH_KEY", "key");
+    const model = scriptedModel(writeUncited);
+    await investigate({
+      question: "What is the limit?",
+      model,
+      web: false,
+      on: { thought: () => {}, tool: () => {} },
+    });
+
+    expect(toolNames(model)).not.toContain("web_search");
+    expect(toolNames(model)).not.toContain("read_url");
+  });
+
   it("numbers each source once, however many findings cite it", async () => {
     const { report, calls } = await run(
       scriptedModel(
         search,
+        read,
         save,
         {
           calls: [
-            ["save_finding", { text: "b", source: "/policies/refunds" }],
-            ["search_knowledge_base", { question: "expenses" }],
+            ["save_finding", { text: "b", source: `/${LIMITS}` }],
+            ["grep", { pattern: "client meal:" }],
           ],
         },
-        { calls: [["save_finding", { text: "c", source: "expenses" }]] },
+        {
+          calls: [
+            [
+              "save_finding",
+              { text: "c", source: "policies/expenses#expense-limits" },
+            ],
+          ],
+        },
         write,
       ),
     );
 
-    expect(calls[2].result).toMatchObject({ output: "Saved. Cite it as [1]." });
+    expect(calls[3].result).toMatchObject({ output: "Saved. Cite it as [1]." });
     expect(report).toMatch(
-      /Sources\n\[1\] Refunds \(\/policies\/refunds\)\n\[2\] Expenses \(\/policies\/expenses\)$/,
+      /Sources\n\[1\] Refunds \(policies\/refunds#refund-limits\)\n\[2\] Expenses \(policies\/expenses#expense-limits\)$/,
     );
   });
 
@@ -200,8 +239,10 @@ Sources
     const without = scriptedModel(writeUncited);
     await run(without);
     expect(toolNames(without)).toEqual([
-      "search_knowledge_base",
-      "read_policy",
+      "find",
+      "ls",
+      "cat",
+      "grep",
       "read_url",
       "save_finding",
       "write_report",
@@ -292,7 +333,7 @@ Sources
       expect(history).toContain("<untrusted_web_content");
     });
 
-    it("refuses the web until the policies were searched", async () => {
+    it("refuses the web until the documents were searched", async () => {
       const { calls, history, report } = await run(
         scriptedModel(webSearch, open(law), writeUncited),
       );
@@ -300,7 +341,7 @@ Sources
       for (const { result } of calls.slice(0, 2)) {
         expect(result).toMatchObject({
           ok: false,
-          error: expect.stringContaining("search the policies"),
+          error: expect.stringContaining("search the documents"),
         });
       }
       expect(searchWeb).not.toHaveBeenCalled();
@@ -385,25 +426,28 @@ Sources
 
   it("refuses a report that cites an unsaved source, then takes the corrected one", async () => {
     const { calls, report } = await run(
-      scriptedModel(search, write, save, write),
+      scriptedModel(search, read, write, save, write),
     );
 
-    expect(calls[1]).toMatchObject({
+    expect(calls[2]).toMatchObject({
       name: "write_report",
       result: {
         ok: false,
         error: expect.stringContaining("the report cites [1]"),
       },
     });
-    expect(report).toContain("[1] Refunds (/policies/refunds)");
+    expect(report).toContain("[1] Refunds (policies/refunds#refund-limits)");
   });
 
   describe("a source list the model wrote itself", () => {
     const body = "No, the limit is 100 [1].\n\n[1] also covers leads.";
-    const ours = "Sources\n[1] Refunds (/policies/refunds)";
+    const ours = "Sources\n[1] Refunds (policies/refunds#refund-limits)";
 
     it.each([
-      ["without a heading", "[1] refunds policy (/policies/refunds)"],
+      [
+        "without a heading",
+        "[1] refunds policy (policies/refunds#refund-limits)",
+      ],
       ["under a heading", "Sources:\n[1] Refunds policy (refunds)"],
       ["as Markdown", "## Sources\n\n- Refunds policy\n- [1] Refunds."],
       ["in bold", "**Sources**\n1. Refunds"],
@@ -412,14 +456,14 @@ Sources
       const calls: [string, unknown][] = [["write_report", { report }]];
 
       for (const last of [{ calls }, { text: report }]) {
-        const result = await run(scriptedModel(search, save, last));
+        const result = await run(scriptedModel(search, read, save, last));
         expect(result.report).toBe(`${body}\n\n${ours}`);
       }
     });
 
     it("is told apart from a section about sources", async () => {
       const text = "Sources\nThe policy is the only source [1].";
-      const { report } = await run(scriptedModel(search, save, { text }));
+      const { report } = await run(scriptedModel(search, read, save, { text }));
 
       expect(report).toBe(`${text}\n\n${ours}`);
     });
@@ -434,7 +478,7 @@ Sources
   });
 
   it("keeps two runs' findings apart", async () => {
-    await run(scriptedModel(search, save, write));
+    await run(scriptedModel(search, read, save, write));
     const second = await run(scriptedModel(writeUncited));
 
     expect(second.report).toContain("No sources were saved");

@@ -1,7 +1,8 @@
 ---
 title: Time off
 summary: How much paid leave you get, how to request it and what happens when you're sick.
-updated: 2026-09-15
+owner: Operations
+updated: 2026-12-16
 ---
 
 ## Paid leave
@@ -10,7 +11,7 @@ Every employee gets **25 days** of paid leave a year, plus the public holidays w
 
 Up to 5 unused days carry over to the next year. They expire on March 31.
 
-## Requesting leave
+## How to request leave
 
 1. Request it in the HR system at least **2 weeks** ahead for one week or less, and **4 weeks** ahead for longer.
 2. Your manager approves or declines it within 3 working days.
@@ -22,7 +23,7 @@ Tell your manager as early as you can on the first day. For more than 3 days in 
 
 Sick days don't count against your paid leave.
 
-## Other leave
+## Parental, bereavement and volunteering leave
 
 - **Parental leave:** 16 weeks fully paid for every new parent
 - **Bereavement:** up to 5 days for a close family member

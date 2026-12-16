@@ -17,7 +17,9 @@ describe("live investigation", () => {
 
       expect(stopped, report).toBe("answered");
       expect(report).toMatch(/\b100\b/);
-      expect(report).toContain("/policies/refunds");
+      expect(report).toMatch(
+        /\(policies\/refunds#refund-limits\)|\(manuals\/processing-refunds#/,
+      );
     },
   );
 });

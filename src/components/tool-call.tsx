@@ -9,7 +9,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import type { ToolPart } from "@/lib/chat-message";
-import type { ToolResult } from "@/lib/tools";
+import type { ToolResult } from "@/lib/tool";
 import { cn } from "@/lib/utils";
 
 type Outcome = {

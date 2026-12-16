@@ -16,7 +16,7 @@ import {
   type Usage,
 } from "@/lib/providers";
 import { priced } from "@/lib/session";
-import type { Tool, ToolResult } from "@/lib/tools";
+import type { Tool, ToolResult } from "@/lib/tool";
 
 export type Limits = { steps: number; dollars: number; seconds: number };
 
