@@ -391,7 +391,7 @@ function byMeaning(vector: number[], sections: string, limit: number) {
   return query<Match>(
     `SELECT path, content, 1 - (embedding <=> $1::text::vector) AS score
      FROM chunks
-     WHERE ${IN_SECTIONS}
+     WHERE embedding IS NOT NULL AND ${IN_SECTIONS}
      ORDER BY embedding <=> $1::text::vector, path
      LIMIT $3::int`,
     [JSON.stringify(vector), sections, limit],

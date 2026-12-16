@@ -382,6 +382,19 @@ describe("find", () => {
     }
   });
 
+  it("skips chunks that lost their embedding since the last count", async () => {
+    await indexKnowledge(fakeEmbedder);
+    await find("refund", fakeEmbedder);
+    // Another process edits most of the index without a key.
+    await query("UPDATE chunks SET embedding = NULL WHERE section <> 'faq'");
+
+    const { mode, matches } = await find("refund", fakeEmbedder, SECTIONS, 200);
+
+    expect(mode).toBe("meaning");
+    expect(matches.length).toBeGreaterThan(0);
+    expect(matches.every(({ path }) => path.startsWith("faq/"))).toBe(true);
+  });
+
   it("builds the index once for searches that start together", async () => {
     const embedder = vi.fn<Embedder>(fakeEmbedder);
 
