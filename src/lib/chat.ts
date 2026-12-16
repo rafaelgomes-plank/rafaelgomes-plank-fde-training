@@ -145,8 +145,6 @@ function isCutShort(reason: FinishReason): boolean {
   return reason === "length" || reason === "tool-calls";
 }
 
-// Claude signs its thinking for one exact list of tools, so a saved chat would
-// fail after any change to them. Earlier turns don't need their thinking.
 function withoutSignedThinking(message: ChatMessage): ChatMessage {
   const parts = message.parts.filter(
     (part) => part.type !== "reasoning" || !part.providerMetadata?.anthropic,
