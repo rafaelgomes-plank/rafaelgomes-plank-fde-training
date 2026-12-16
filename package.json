@@ -10,6 +10,7 @@
     "explain": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/explain.ts",
     "knowledge:index": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/index-knowledge.ts",
     "compare:retrieval": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/compare-retrieval.ts",
+    "scrape": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/scrape.ts",
     "lint": "eslint",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
@@ -42,8 +43,10 @@
     "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",
     "rehype-highlight": "^7.0.2",
+    "robots-parser": "^3.1.2",
     "server-only": "^0.0.1",
     "tiktoken": "^1.0.22",
+    "undici": "^8.14.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

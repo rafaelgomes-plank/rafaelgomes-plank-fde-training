@@ -4,6 +4,7 @@ import {
   BRAVE_SEARCH_URL,
   checkUrl,
   extractText,
+  fetchPage,
   MAX_BODY_BYTES,
   MAX_PAGE_CHARS,
   MAX_REDIRECTS,
@@ -11,6 +12,12 @@ import {
   searchWeb,
   WebError,
 } from "@/lib/web";
+
+// web.ts fetches with undici, so this sends its requests to the stub.
+vi.mock("undici", async (original) => ({
+  ...(await original<typeof import("undici")>()),
+  fetch: (...args: Parameters<typeof fetch>) => fetch(...args),
+}));
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -160,9 +167,9 @@ describe("readPage", () => {
   it("reports an error status", async () => {
     fetchMock.mockResolvedValueOnce(html("Not here", { status: 404 }));
 
-    await expect(readPage("https://example.com/gone")).rejects.toThrow(
-      "example.com answered HTTP 404",
-    );
+    const error = await readPage("https://example.com/gone").catch((e) => e);
+    expect(error).toEqual(new WebError("example.com answered HTTP 404", 404));
+    expect(error.status).toBe(404);
   });
 
   it("reports a host it can't reach", async () => {
@@ -254,6 +261,33 @@ describe("readPage", () => {
     const { text } = await readPage("https://example.com/stream");
     expect(text.length).toBeLessThanOrEqual(MAX_PAGE_CHARS + 40);
     expect(pulled).toBeLessThan(MAX_BODY_BYTES * 2);
+  });
+});
+
+describe("fetchPage", () => {
+  it("returns the HTML as sent and the final address, and names WorkBot", async () => {
+    const page = "<nav>Menu</nav><p>Hello</p>";
+    fetchMock
+      .mockResolvedValueOnce(redirect("/moved"))
+      .mockResolvedValueOnce(html(page));
+
+    expect(await fetchPage("https://example.com/start")).toEqual({
+      url: "https://example.com/moved",
+      html: page,
+      type: "text/html; charset=utf-8",
+      cut: false,
+    });
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init?.headers).toEqual({ "User-Agent": "WorkBot/0.1" });
+    }
+  });
+
+  it("says when the page was cut", async () => {
+    fetchMock.mockResolvedValueOnce(html("x".repeat(MAX_BODY_BYTES + 1)));
+
+    const { cut, html: body } = await fetchPage("https://example.com/");
+    expect(cut).toBe(true);
+    expect(body).toHaveLength(MAX_BODY_BYTES);
   });
 });
 

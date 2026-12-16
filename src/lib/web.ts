@@ -1,23 +1,30 @@
 import "server-only";
 
-import { BlockList, isIP } from "node:net";
+import { lookup } from "node:dns";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 
 import { HTMLElement, NodeType, parse, type Node } from "node-html-parser";
+import { Agent, fetch, type RequestInit, type Response } from "undici";
 import { z } from "zod";
 
 export class WebError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    // The HTTP status, when the site answered with an error.
+    readonly status?: number,
+  ) {
     super(message);
     this.name = "WebError";
   }
 }
+
+export const USER_AGENT = "WorkBot/0.1";
 
 export const MAX_BODY_BYTES = 512 * 1024;
 export const MAX_PAGE_CHARS = 8000;
 export const MAX_REDIRECTS = 5;
 export const TIMEOUT_MS = 10_000;
 
-// Hosts are checked as written, not what a name resolves to.
 const BLOCKED = new BlockList();
 for (const [address, prefix] of [
   ["0.0.0.0", 8],
@@ -51,9 +58,17 @@ function isBlockedHost(hostname: string): boolean {
   const host = hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (host === "localhost" || host.endsWith(".localhost")) return true;
   if (host.endsWith(".internal")) return true;
-  const version = isIP(host);
+  return isBlockedAddress(host);
+}
+
+function isBlockedAddress(address: string): boolean {
+  const version = isIP(address);
   if (version === 0) return false;
-  return BLOCKED.check(host, version === 4 ? "ipv4" : "ipv6");
+  return BLOCKED.check(address, version === 4 ? "ipv4" : "ipv6");
+}
+
+function privateAddress(host: string) {
+  return new WebError(`${host} is a private or internal address`);
 }
 
 export function checkUrl(raw: string): URL {
@@ -65,8 +80,37 @@ export function checkUrl(raw: string): URL {
     );
   }
   if (isBlockedHost(url.hostname)) {
-    throw new WebError(`${url.hostname} is a private or internal address`);
+    throw privateAddress(url.hostname);
   }
+  return url;
+}
+
+// Refuses a name that points to a private address, even next to a public one.
+const publicLookup: LookupFunction = (hostname, options, callback) => {
+  lookup(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) return callback(error, "", 0);
+    if (addresses.some(({ address }) => isBlockedAddress(address))) {
+      return callback(privateAddress(hostname), "", 0);
+    }
+    if (options.all) return callback(null, addresses);
+    callback(null, addresses[0].address, addresses[0].family);
+  });
+};
+
+// Connects only to the addresses that publicLookup checked, so a name can't change in between.
+const publicOnly = new Agent({ connect: { lookup: publicLookup } });
+
+// For a page that another service fetches: checkUrl, and what the name points to.
+export async function checkPublic(raw: string): Promise<URL> {
+  const url = checkUrl(raw);
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  await new Promise<void>((resolve, reject) => {
+    publicLookup(host, { all: true }, (error) => {
+      if (!error) return resolve();
+      if (error instanceof WebError) return reject(error);
+      reject(new WebError(`Couldn't reach ${url.host}: ${error.message}`));
+    });
+  });
   return url;
 }
 
@@ -83,9 +127,12 @@ async function request(
   try {
     return await fetch(url, {
       ...init,
+      dispatcher: publicOnly,
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch (error) {
+    const cause = error instanceof Error ? error.cause : undefined;
+    if (cause instanceof WebError) throw cause;
     throw new WebError(
       `Couldn't reach ${new URL(url).host}: ${reasonOf(error)}`,
     );
@@ -102,7 +149,11 @@ async function fetchChecked(
 ): Promise<{ response: Response; url: URL }> {
   let url = checkUrl(raw);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const response = await request(url, { redirect: "manual" }, signal);
+    const response = await request(
+      url,
+      { redirect: "manual", headers: { "User-Agent": USER_AGENT } },
+      signal,
+    );
     if (!isRedirect(response.status)) return { response, url };
     const location = response.headers.get("location");
     await response.body?.cancel();
@@ -114,8 +165,10 @@ async function fetchChecked(
   throw new WebError(`More than ${MAX_REDIRECTS} redirects`);
 }
 
-async function readCapped(response: Response, host: string): Promise<string> {
-  if (!response.body) return "";
+type Body = { text: string; cut: boolean };
+
+async function readCapped(response: Response, host: string): Promise<Body> {
+  if (!response.body) return { text: "", cut: false };
   const reader = response.body.getReader();
   // Streaming drops a character cut in half at the cap instead of decoding it as U+FFFD.
   const decoder = new TextDecoder();
@@ -124,12 +177,12 @@ async function readCapped(response: Response, host: string): Promise<string> {
   try {
     while (size < MAX_BODY_BYTES) {
       const { done, value } = await reader.read();
-      if (done) return text + decoder.decode();
+      if (done) return { text: text + decoder.decode(), cut: false };
       const room = MAX_BODY_BYTES - size;
       text += decoder.decode(value.subarray(0, room), { stream: true });
       size += value.byteLength;
     }
-    return text;
+    return { text, cut: true };
   } catch (error) {
     throw new WebError(
       `Couldn't read the page from ${host}: ${reasonOf(error)}`,
@@ -195,11 +248,13 @@ function cap(text: string): string {
   return `${text.slice(0, MAX_PAGE_CHARS)}\n[cut at ${MAX_PAGE_CHARS} characters]`;
 }
 
-export function extractText(html: string): string {
+// `without` is a selector for what else to leave out.
+export function htmlToText(html: string, without?: string): string {
   // The parser keeps these as text.
   const markup = html.replace(/<!doctype[^>]*>|<\?xml[^>]*>/gi, "");
   const root = parse(markup, { comment: false });
-  for (const element of root.querySelectorAll(DROPPED)) element.remove();
+  const dropped = without ? `${DROPPED}, ${without}` : DROPPED;
+  for (const element of root.querySelectorAll(dropped)) element.remove();
   const parts: string[] = [];
   collectText(root, parts);
   const lines = parts
@@ -207,10 +262,53 @@ export function extractText(html: string): string {
     .split("\n")
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter(Boolean);
-  return cap(lines.join("\n"));
+  return lines.join("\n");
+}
+
+export function extractText(html: string): string {
+  return cap(htmlToText(html));
 }
 
 const TEXT_TYPE = /^(text\/|application\/(json|xml|xhtml\+xml))/;
+
+export function isText(type: string): boolean {
+  return TEXT_TYPE.test(type);
+}
+
+export type FetchedPage = {
+  // The address the page was read from, after any redirects.
+  url: string;
+  // As the site sent it. Plain text when `type` isn't HTML.
+  html: string;
+  type: string;
+  // True when the page was longer than MAX_BODY_BYTES.
+  cut: boolean;
+};
+
+export async function fetchPage(
+  url: string,
+  signal?: AbortSignal,
+): Promise<FetchedPage> {
+  const { response, url: final } = await fetchChecked(url, signal);
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new WebError(
+      `${final.host} answered HTTP ${response.status}`,
+      response.status,
+    );
+  }
+  const type = response.headers.get("content-type") ?? "text/html";
+  if (!isText(type)) {
+    await response.body?.cancel();
+    throw new WebError(`The page from ${final.host} isn't text`);
+  }
+  const { text, cut } = await readCapped(response, final.host);
+  return { url: final.href, html: text, type, cut };
+}
+
+export function isHtml({ type }: FetchedPage): boolean {
+  return /html/.test(type);
+}
 
 // `url` is the address the page was read from, after any redirects.
 export type WebPage = { url: string; text: string };
@@ -219,19 +317,9 @@ export async function readPage(
   url: string,
   signal?: AbortSignal,
 ): Promise<WebPage> {
-  const { response, url: final } = await fetchChecked(url, signal);
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new WebError(`${final.host} answered HTTP ${response.status}`);
-  }
-  const type = response.headers.get("content-type") ?? "text/html";
-  if (!TEXT_TYPE.test(type)) {
-    await response.body?.cancel();
-    throw new WebError(`The page from ${final.host} isn't text`);
-  }
-  const body = await readCapped(response, final.host);
-  const text = /html/.test(type) ? extractText(body) : cap(body.trim());
-  return { url: final.href, text };
+  const page = await fetchPage(url, signal);
+  const text = isHtml(page) ? extractText(page.html) : cap(page.html.trim());
+  return { url: page.url, text };
 }
 
 export const BRAVE_SEARCH_URL =
