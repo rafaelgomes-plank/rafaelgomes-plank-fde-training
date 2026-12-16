@@ -1,7 +1,7 @@
 ---
 title: Cancellations
 owner: Support
-updated: 2026-12-04
+updated: 2026-12-16
 ---
 
 ## Cancelling an order before it ships
@@ -14,4 +14,4 @@ A shipped order can't be cancelled. When it arrives, you can exchange it or get 
 
 ## What happens to your payment when you cancel
 
-You're charged only when an order ships. Your bank may show a pending payment for up to **5 business days**.
+You're charged only when an order ships. Until then, your bank may show a hold, which isn't a charge. After you cancel, it disappears within **5 business days**.

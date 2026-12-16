@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  customerSections,
-  knowledgeTools,
-  MAX_GREP_LINES,
-} from "@/lib/knowledge-tools";
+import { grep } from "@/lib/knowledge";
+import { customerSections, knowledgeTools } from "@/lib/knowledge-tools";
 import { runTool } from "@/lib/providers";
 import { clearChunks } from "@/lib/test-db";
 
@@ -157,12 +154,12 @@ describe("grep", () => {
     expect(seen).toContain(`Refunds: ${LIMITS}`);
   });
 
-  it("caps a broad pattern and says how many lines are left", async () => {
+  it("returns every matching line in full, however many there are", async () => {
     const { text } = await call("grep", { pattern: "." });
-    const lines = text.split("\n");
+    const lines = grep(".").map(({ chunk, line }) => `${chunk.path}: ${line}`);
 
-    expect(lines).toHaveLength(MAX_GREP_LINES + 1);
-    expect(lines.at(-1)).toMatch(/^\d+ more lines match/);
+    expect(lines.length).toBeGreaterThan(300);
+    expect(text.split("\n")).toEqual(lines);
   });
 
   it("searches only the allowed sections", async () => {

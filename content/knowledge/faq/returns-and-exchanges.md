@@ -1,12 +1,12 @@
 ---
 title: Returns and exchanges
 owner: Support
-updated: 2026-12-02
+updated: 2026-12-16
 ---
 
 ## Returning a faulty or wrong item
 
-We collect it for free. You choose an exchange or a refund under the [Refunds](/policies/refunds) policy.
+We collect it for free, or tell you to keep it if it's worth 50 or less. You choose an exchange or a refund under the [Refunds](/policies/refunds) policy.
 
 ## Returning an item you changed your mind about
 

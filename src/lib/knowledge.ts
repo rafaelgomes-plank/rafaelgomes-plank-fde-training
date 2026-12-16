@@ -291,6 +291,7 @@ export async function indexKnowledge(
     })),
     changed,
   );
+  forgetIndexSize();
   return report;
 }
 
@@ -313,7 +314,24 @@ function warnEmbedding(error: unknown) {
 
 type IndexSize = { chunks: number; embedded: number };
 
+// Short, because `pnpm knowledge:index` changes the index from another process.
+const SIZE_TTL_MS = 60_000;
+
+let remembered: { size: IndexSize; until: number } | undefined;
+
+export function forgetIndexSize() {
+  remembered = undefined;
+}
+
 async function indexSize(): Promise<IndexSize> {
+  if (remembered && Date.now() < remembered.until) return remembered.size;
+  const size = await countChunks();
+  // An empty index is about to be built.
+  if (size.chunks > 0) remembered = { size, until: Date.now() + SIZE_TTL_MS };
+  return size;
+}
+
+async function countChunks(): Promise<IndexSize> {
   const [size] = await query<IndexSize>(
     `SELECT count(*)::int AS chunks, count(embedding)::int AS embedded
      FROM chunks`,

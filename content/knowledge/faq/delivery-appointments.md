@@ -1,12 +1,12 @@
 ---
 title: Delivery appointments
 owner: Support
-updated: 2026-11-27
+updated: 2026-12-16
 ---
 
 ## Which orders need a delivery appointment
 
-Orders that weigh more than **30 kg** or need two people to carry.
+Orders that weigh more than **25 kg** or need two people to carry.
 
 ## Choosing a delivery window
 

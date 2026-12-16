@@ -1,7 +1,7 @@
 ---
 title: Payment methods and invoices
 owner: Finance
-updated: 2026-10-29
+updated: 2026-12-16
 ---
 
 ## Payment methods we accept
@@ -14,4 +14,4 @@ Download it from your account once the order ships. To add a company name, conta
 
 ## Why a payment was declined
 
-Ask your bank, because it doesn't tell us why. We keep an unpaid order for **48 hours**.
+Ask your bank, because it doesn't tell us why. We keep the order for **48 hours**, so you can use another payment method.

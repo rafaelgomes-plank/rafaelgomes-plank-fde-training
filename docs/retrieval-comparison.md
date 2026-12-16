@@ -25,7 +25,7 @@ Run on 2026-12-16 over 52 documents and 159 chunks, with search by meaning. Toke
 | 10  | 6 weeks in Portugal, and the VPN on hotel Wi-Fi | Correct | 620 / 784     | Correct | 21,824 / 1,603  |
 |     | **Total**                                       | **10**  | 5,611 / 3,677 | **10**  | 121,288 / 9,109 |
 
-Question 9 was run again after a correction to `people/leaving-the-company`, so its row comes from the second run.
+Question 9 was run again after a correction to `people/leaving-the-company`, so its row comes from the second run. Later edits to the documents aren't part of this run.
 
 ## What it shows
 

@@ -361,6 +361,27 @@ describe("find", () => {
     expect(matches.length).toBeGreaterThan(0);
   });
 
+  it("counts the chunks at most once a minute, and again after a rebuild", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await indexKnowledge();
+      expect((await find("refund", fakeEmbedder)).mode).toBe("words");
+      // As `pnpm knowledge:index` does, from another process.
+      await query("UPDATE chunks SET embedding = $1::text::vector", [
+        JSON.stringify((await fakeEmbedder(["refund"], "query"))[0]),
+      ]);
+      expect((await find("refund", fakeEmbedder)).mode).toBe("words");
+      vi.advanceTimersByTime(60_000);
+      expect((await find("refund", fakeEmbedder)).mode).toBe("meaning");
+
+      await clearChunks();
+      await indexKnowledge();
+      expect((await find("refund", fakeEmbedder)).mode).toBe("words");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("builds the index once for searches that start together", async () => {
     const embedder = vi.fn<Embedder>(fakeEmbedder);
 

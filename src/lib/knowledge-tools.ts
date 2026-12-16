@@ -21,9 +21,6 @@ export const customerSections: readonly Section[] = ["faq", "policies"];
 
 export const FIND_TOOL = "find";
 
-export const MAX_GREP_LINES = 50;
-const MAX_LINE_CHARS = 300;
-
 let loaded: KnowledgeDocument[] | undefined;
 
 // Read once per process, so an edit needs a restart.
@@ -136,7 +133,7 @@ Examples: "policies/refunds#refund-limits". "policies/refunds".`,
     }),
     tool({
       name: "grep",
-      description: `Returns the lines that match a pattern, with their path#heading, in every document or in one. Call it for an exact word, name or number that find misses. The pattern is a regular expression and ignores case.
+      description: `Returns every line that matches a pattern, with its path#heading, in every document or in one. A broad pattern returns a lot of text, so keep it narrow. Call it for an exact word, name or number that find misses. The pattern is a regular expression and ignores case.
 Examples: "store credit". "\\\\b30 days\\\\b" in "policies/refunds".`,
       input: z.object({
         pattern: z.string().min(1).max(200),
@@ -148,18 +145,10 @@ Examples: "store credit". "\\\\b30 days\\\\b" in "policies/refunds".`,
         if (path) read(path);
         const found = grep(pattern, path, documents());
         if (found.length === 0) return { ok: true, output: "No line matches." };
-        const shown = found.slice(0, MAX_GREP_LINES);
-        for (const { chunk } of shown) {
+        for (const { chunk } of found) {
           saw(context, read(chunk.document).title, chunk);
         }
-        const lines = shown.map(
-          ({ chunk, line }) =>
-            `${chunk.path}: ${line.slice(0, MAX_LINE_CHARS)}`,
-        );
-        const rest = found.length - shown.length;
-        if (rest > 0) {
-          lines.push(`${rest} more lines match. Use a narrower pattern.`);
-        }
+        const lines = found.map(({ chunk, line }) => `${chunk.path}: ${line}`);
         return { ok: true, output: lines.join("\n") };
       },
     }),

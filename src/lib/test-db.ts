@@ -1,4 +1,5 @@
 import { query } from "@/lib/db";
+import { forgetIndexSize } from "@/lib/knowledge";
 
 export async function clearRequests() {
   await query("DELETE FROM requests");
@@ -37,4 +38,5 @@ export async function addFillerNotes(count: number) {
 
 export async function clearChunks() {
   await query("DELETE FROM chunks");
+  forgetIndexSize();
 }
