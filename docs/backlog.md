@@ -435,3 +435,8 @@ To be revisited: decide for each one whether to fix it or drop it.
 
 - [ ] **Limit how often one caller can use intake.** `POST` in `src/app/api/intake/route.ts` lets anyone call it in a loop. Each call pays for a model reply and fills one of the 1,000 request slots, and once they are full nobody can file a request. Fix: limit calls per caller before the model call. WB-24 limits requests per user, but only once sign-in exists.
 - [ ] **Mark requests filed through intake as unreviewed.** A message can try to steer the team and priority that `triage` in `src/lib/intake.ts` picks, and only the instructions tell the model to ignore that. Fix: store that the request came from intake and that nobody has reviewed it, and show it on the request pages. Treating the request's text as data is WB-23.
+
+### Knowledge base search (from the review of WB-40, PR #48)
+
+- [ ] **Build the search index at deploy time.** The first `find` on an empty index builds it while the person waits: `hasEmbeddings` in `src/lib/knowledge.ts` reads the 52 documents, embeds 159 chunks with Voyage and stores them. A server without a persistent database repeats this each time it starts. Fix: run `pnpm knowledge:index` as a deploy step against the app's database, and keep the first-search build only for local use.
+- [ ] **Keep recent question vectors in memory.** Every `find` calls Voyage, even for a repeated question, which adds latency and uses the rate limit. Fix: in `src/lib/embeddings.ts`, keep the last 200 question vectors, keyed by the question without extra spaces or case. Remove the oldest when it's full, and never keep a failed call. Keep only the vector and not the results, so edited documents show up at once.
