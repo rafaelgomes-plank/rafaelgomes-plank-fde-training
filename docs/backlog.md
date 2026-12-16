@@ -440,3 +440,7 @@ To be revisited: decide for each one whether to fix it or drop it.
 
 - [ ] **Build the search index at deploy time.** The first `find` on an empty index builds it while the person waits: `hasEmbeddings` in `src/lib/knowledge.ts` reads the 52 documents, embeds 159 chunks with Voyage and stores them. A server without a persistent database repeats this each time it starts. Fix: run `pnpm knowledge:index` as a deploy step against the app's database, and keep the first-search build only for local use.
 - [ ] **Keep recent question vectors in memory.** Every `find` calls Voyage, even for a repeated question, which adds latency and uses the rate limit. Fix: in `src/lib/embeddings.ts`, keep the last 200 question vectors, keyed by the question without extra spaces or case. Remove the oldest when it's full, and never keep a failed call. Keep only the vector and not the results, so edited documents show up at once.
+
+### Web scraper (from the review of WB-41, PR #49)
+
+- [ ] **Don't cache pages read without Firecrawl after it failed.** When Firecrawl fails, `fetchHtml` in `src/lib/scrape.ts` reads the page with a plain fetch, which misses content drawn by JavaScript. `save` then caches those records as if Firecrawl had read the page, so the same command returns them for 24 hours even once Firecrawl works again. Until then, `--fresh` reads the page again. Fix: skip `save` for a page that came from the fallback.
