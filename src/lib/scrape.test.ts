@@ -271,6 +271,11 @@ describe("scrape", () => {
       expect(usage).toEqual({ input_tokens: 20, output_tokens: 10 });
     });
 
+    it.each([0, -1, 1.5, NaN])("refuses to read %s pages", async (pages) => {
+      await expect(run({}, { pages })).rejects.toThrow(RangeError);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it("refuses a private address before any request", async () => {
       await expect(run({}, {}, "http://localhost/")).rejects.toThrow(
         /private or internal address/,
@@ -313,6 +318,7 @@ describe("scrape", () => {
       expect(names).toEqual(["Ana"]);
       expect(failed).toBeUndefined();
       expect(notes).toContain(`${SECOND} redirects`);
+      expect(pagesRead()).not.toContain("https://other.example.com/");
     });
 
     it("treats www as the same site, from where page 1 was read", async () => {
@@ -358,6 +364,7 @@ describe("scrape", () => {
       };
 
       await expect(run({})).rejects.toThrow(/doesn't allow reading/);
+      expect(pagesRead()).toEqual([FIRST]);
     });
 
     it.each([
@@ -426,6 +433,15 @@ describe("scrape", () => {
       expect(records).toEqual([{ record: { title: "T" }, source: FIRST }]);
     });
 
+    it("reads a page again once there is a Firecrawl key", async () => {
+      web = { [FIRST]: listing() };
+      const { cache } = memoryCache();
+      await run({ [FIRST]: ["Ana"] }, { cache });
+
+      vi.stubEnv("FIRECRAWL_API_KEY", "fc-key");
+      expect((await run({ [FIRST]: ["Bo"] }, { cache })).names).toEqual(["Bo"]);
+    });
+
     it("doesn't keep failed or empty pages", async () => {
       web = { [FIRST]: listing("?p=2") };
       const { cache, saved } = memoryCache();
@@ -483,6 +499,33 @@ describe("scrape", () => {
       expect(notes).toContain(
         "Firecrawl answered HTTP 429. Reading the page without Firecrawl",
       );
+    });
+
+    it.each([
+      ["once when it can't be reached", () => Response.error(), 1],
+      [
+        "on each page after a rate limit",
+        () => new Response("", { status: 429 }),
+        2,
+      ],
+    ])("is asked %s", async (_, answer, times) => {
+      web = {
+        [FIRECRAWL_URL]: () => {
+          const response = answer();
+          if (response.type === "error") throw new TypeError("fetch failed");
+          return response;
+        },
+        [FIRST]: listing("?p=2"),
+        [SECOND]: listing(),
+      };
+
+      const { names } = await run(
+        { [FIRST]: ["Ana"], [SECOND]: ["Bo"] },
+        { pages: 2 },
+      );
+      expect(names).toEqual(["Ana", "Bo"]);
+      const asked = pagesRead().filter((url) => url === FIRECRAWL_URL);
+      expect(asked).toHaveLength(times);
     });
 
     it("doesn't fall back for a missing page", async () => {

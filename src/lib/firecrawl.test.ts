@@ -98,22 +98,28 @@ describe("fetchRendered", () => {
       "is out of credits",
       () => Response.json({ error: "Insufficient credits" }, { status: 402 }),
       "Firecrawl answered HTTP 402: Insufficient credits",
+      false,
     ],
     [
       "sends something else",
       () => new Response("<html>oops</html>"),
       "Firecrawl sent an unexpected reply",
+      false,
     ],
     [
       "can't be reached",
       () => Promise.reject(new TypeError("fetch failed")),
       "Couldn't reach Firecrawl: fetch failed",
+      true,
     ],
-  ])("throws a FirecrawlError when it %s", async (_, answer, message) => {
-    fetchMock.mockImplementationOnce(async () => answer());
+  ])(
+    "throws a FirecrawlError when it %s",
+    async (_, answer, message, unreachable) => {
+      fetchMock.mockImplementationOnce(async () => answer());
 
-    await expect(fetchRendered(url, "k")).rejects.toThrow(
-      new FirecrawlError(message),
-    );
-  });
+      const error = await fetchRendered(url, "k").catch((e) => e);
+      expect(error).toBeInstanceOf(FirecrawlError);
+      expect(error).toMatchObject({ message, unreachable });
+    },
+  );
 });

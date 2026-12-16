@@ -24,14 +24,11 @@ function delayOf(seconds: number | undefined): number {
 
 // RFC 9309: a missing robots.txt allows everything, and one that can't be read
 // refuses the whole site.
-export async function siteRules(
-  origin: string,
-  signal?: AbortSignal,
-): Promise<SiteRules> {
+export async function siteRules(origin: string): Promise<SiteRules> {
   const address = `${origin}/robots.txt`;
   let text: string;
   try {
-    text = (await fetchPage(address, signal)).html;
+    text = (await fetchPage(address)).html;
   } catch (error) {
     if (!(error instanceof WebError)) throw error;
     const { status = 0 } = error;

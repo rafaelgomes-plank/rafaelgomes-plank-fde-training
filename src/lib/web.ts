@@ -44,8 +44,11 @@ for (const [address, prefix] of [
 for (const [address, prefix] of [
   // Also IPv4-compatible addresses such as ::7f00:1.
   ["::", 96],
-  // NAT64 and 6to4 embed an IPv4 address.
+  // SIIT, NAT64, Teredo and 6to4 embed an IPv4 address.
+  ["::ffff:0:0:0", 96],
   ["64:ff9b::", 96],
+  ["64:ff9b:1::", 48],
+  ["2001::", 32],
   ["2002::", 16],
   ["fc00::", 7],
   ["fe80::", 10],
@@ -143,9 +146,15 @@ function isRedirect(status: number) {
   return status >= 300 && status < 400;
 }
 
+type FetchOptions = {
+  signal?: AbortSignal;
+  // Called with each redirect's address before it is followed. Throws to refuse it.
+  beforeRedirect?(url: URL): Promise<void>;
+};
+
 async function fetchChecked(
   raw: string,
-  signal?: AbortSignal,
+  { signal, beforeRedirect }: FetchOptions,
 ): Promise<{ response: Response; url: URL }> {
   let url = checkUrl(raw);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -161,6 +170,7 @@ async function fetchChecked(
       throw new WebError(`${url.host} redirected without a location`);
     }
     url = checkUrl(new URL(location, url).href);
+    await beforeRedirect?.(url);
   }
   throw new WebError(`More than ${MAX_REDIRECTS} redirects`);
 }
@@ -248,11 +258,14 @@ function cap(text: string): string {
   return `${text.slice(0, MAX_PAGE_CHARS)}\n[cut at ${MAX_PAGE_CHARS} characters]`;
 }
 
-// `without` is a selector for what else to leave out.
-export function htmlToText(html: string, without?: string): string {
+export function parseHtml(html: string): HTMLElement {
   // The parser keeps these as text.
   const markup = html.replace(/<!doctype[^>]*>|<\?xml[^>]*>/gi, "");
-  const root = parse(markup, { comment: false });
+  return parse(markup, { comment: false });
+}
+
+// Removes what it leaves out from `root`. `without` is a selector for more to leave out.
+export function pageText(root: HTMLElement, without?: string): string {
   const dropped = without ? `${DROPPED}, ${without}` : DROPPED;
   for (const element of root.querySelectorAll(dropped)) element.remove();
   const parts: string[] = [];
@@ -266,7 +279,7 @@ export function htmlToText(html: string, without?: string): string {
 }
 
 export function extractText(html: string): string {
-  return cap(htmlToText(html));
+  return cap(pageText(parseHtml(html)));
 }
 
 const TEXT_TYPE = /^(text\/|application\/(json|xml|xhtml\+xml))/;
@@ -287,9 +300,9 @@ export type FetchedPage = {
 
 export async function fetchPage(
   url: string,
-  signal?: AbortSignal,
+  options: FetchOptions = {},
 ): Promise<FetchedPage> {
-  const { response, url: final } = await fetchChecked(url, signal);
+  const { response, url: final } = await fetchChecked(url, options);
   if (!response.ok) {
     await response.body?.cancel();
     throw new WebError(
@@ -317,7 +330,7 @@ export async function readPage(
   url: string,
   signal?: AbortSignal,
 ): Promise<WebPage> {
-  const page = await fetchPage(url, signal);
+  const page = await fetchPage(url, { signal });
   const text = isHtml(page) ? extractText(page.html) : cap(page.html.trim());
   return { url: page.url, text };
 }

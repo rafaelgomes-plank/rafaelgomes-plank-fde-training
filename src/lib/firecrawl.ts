@@ -19,7 +19,11 @@ const TIMEOUT_MS = 60_000;
 
 // Firecrawl itself failed, so the page may still be readable without it.
 export class FirecrawlError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    // True when it didn't answer at all, so asking again would only wait again.
+    readonly unreachable = false,
+  ) {
     super(message);
     this.name = "FirecrawlError";
   }
@@ -68,6 +72,7 @@ async function post(
   } catch (error) {
     throw new FirecrawlError(
       `Couldn't reach Firecrawl: ${(error as Error).message}`,
+      true,
     );
   }
 }

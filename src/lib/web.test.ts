@@ -66,6 +66,9 @@ describe("checkUrl", () => {
     "http://[::127.0.0.1]/",
     "http://[64:ff9b::7f00:1]/",
     "http://[2002:7f00:1::]/",
+    "http://[::ffff:0:169.254.169.254]/",
+    "http://[64:ff9b:1::a9fe:a9fe]/",
+    "http://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/",
     "http://[ff02::1]/",
     "http://192.0.0.8/",
     "http://198.18.0.1/",
@@ -101,6 +104,7 @@ describe("checkUrl", () => {
     "http://100.128.0.1/",
     "http://172.32.0.1/",
     "http://[2606:4700::1111]/",
+    "http://[2001:4860:4860::8888]/",
     "http://[::ffff:8.8.8.8]/",
     "http://198.20.0.1/",
     "https://internal.example.com/",
@@ -280,6 +284,19 @@ describe("fetchPage", () => {
     for (const [, init] of fetchMock.mock.calls) {
       expect(init?.headers).toEqual({ "User-Agent": "WorkBot/0.1" });
     }
+  });
+
+  it("asks before it follows a redirect", async () => {
+    fetchMock.mockResolvedValueOnce(redirect("/private"));
+    const beforeRedirect = vi.fn().mockRejectedValue(new Error("not allowed"));
+
+    await expect(
+      fetchPage("https://example.com/start", { beforeRedirect }),
+    ).rejects.toThrow("not allowed");
+    expect(String(beforeRedirect.mock.calls[0][0])).toBe(
+      "https://example.com/private",
+    );
+    expect(requestedUrls()).toEqual(["https://example.com/start"]);
   });
 
   it("says when the page was cut", async () => {
