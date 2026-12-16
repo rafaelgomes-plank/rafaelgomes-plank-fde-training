@@ -34,3 +34,7 @@ export async function addFillerNotes(count: number) {
     [count],
   );
 }
+
+export async function clearChunks() {
+  await query("DELETE FROM chunks");
+}

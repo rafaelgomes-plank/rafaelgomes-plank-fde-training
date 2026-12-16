@@ -4,7 +4,7 @@ import { z } from "zod";
 import { type AgentRun, runAgent } from "@/lib/agent";
 import { scriptedModel } from "@/lib/chat-test-utils";
 import type { ToolCall } from "@/lib/providers";
-import { tool, type ToolContext } from "@/lib/tools";
+import { tool, type ToolContext } from "@/lib/tool";
 
 const never = () => new Promise<never>(() => {});
 

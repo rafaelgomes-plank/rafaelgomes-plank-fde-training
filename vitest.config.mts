@@ -8,6 +8,9 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, "src/**/*.live.test.ts"],
     // One database in memory per test process: no Postgres server needed.
     env: { DATABASE_URL: "memory://" },
+    // A file's first query opens its database, which takes seconds on a busy machine.
+    testTimeout: 15_000,
+    hookTimeout: 30_000,
     alias: {
       "@/": fileURLToPath(new URL("./src/", import.meta.url)),
       // server-only throws outside React Server Components.

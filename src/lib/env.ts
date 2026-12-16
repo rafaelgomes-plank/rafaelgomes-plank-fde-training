@@ -13,6 +13,8 @@ export function getEnv() {
     CHAT_PROVIDER: process.env.CHAT_PROVIDER,
     // Server-only: the Brave Search key. Unset leaves out the web_search tool.
     BRAVE_SEARCH_KEY: process.env.BRAVE_SEARCH_KEY,
+    // Server-only: the Voyage AI key. Unset makes knowledge base search use words only.
+    VOYAGE_API_KEY: process.env.VOYAGE_API_KEY,
     // PostHog MCP server only.
     POSTHOG_HOST: process.env.POSTHOG_HOST,
     POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,

@@ -35,12 +35,17 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui (`base
 - `pnpm format`: Formats all files with Prettier
 - `pnpm chat`: Chats with WorkBot in the terminal (`--provider`, `--model`; `/help` lists commands)
 - `pnpm explain "<question>"`: Researches, writes and reviews a reply from the policies, and prints each step. It runs on the machine's Claude Code sign-in, so its usage counts toward that account
-- `pnpm test:live`: Runs the tests that call the real Anthropic API and Claude CLI, for an estimated $0.11 with both API keys. Run it after changing `src/lib/providers.ts`, `src/lib/models.ts`, `src/lib/chat.ts`, `src/lib/agent.ts`, `src/lib/investigate.ts`, `src/lib/generate.ts`, `src/lib/memory.ts`, `src/lib/context.ts`, `src/lib/intake.ts`, `src/lib/explainer.ts` or `src/lib/knowledge-tools.ts`; CI never runs it. The explainer's test uses the Claude Code sign-in, outside that estimate
+- `pnpm knowledge:index`: Updates the search index after an edit in `content/knowledge`, and reports its documents and chunks. With `VOYAGE_API_KEY`, it also stores the embeddings that search by meaning needs
+- `pnpm compare:retrieval`: Answers 10 questions with traditional RAG and with the investigation agent, and prints the answers, their tokens and suggested marks. It calls the real Anthropic API; `docs/retrieval-comparison.md` keeps the confirmed marks
+- `pnpm test:live`: Runs the tests that call the real Anthropic API and Claude CLI, for an estimated $0.11 with both API keys. Run it after changing `src/lib/providers.ts`, `src/lib/models.ts`, `src/lib/chat.ts`, `src/lib/agent.ts`, `src/lib/investigate.ts`, `src/lib/generate.ts`, `src/lib/memory.ts`, `src/lib/context.ts`, `src/lib/intake.ts`, `src/lib/explainer.ts`, `src/lib/knowledge.ts`, `src/lib/knowledge-tools.ts` or `src/lib/system-prompt.ts`; CI never runs it. The explainer's test uses the Claude Code sign-in, outside that estimate
 - `pnpm check`: Runs lint, Prettier check, typegen, typecheck, tests and build. CI runs the same command.
 
 ## Project structure
 
 ```
+content/
+└── knowledge/      # the company's documents, by section
+cli/                # terminal commands
 src/
 ├── app/            # App Router; route folders live here
 ├── components/
@@ -72,7 +77,7 @@ Keep the layout shallow: the project is expected to move into a monorepo later.
 - Always run `pnpm check` before committing.
 - Keep commits small, with Conventional Commits messages (`feat:`, `fix:`, `chore:`).
 - Claude Code tooling lives in `.claude/`: skills `component`, `api-route`, `pr-review` and `pre-deploy` (user-invoked only) in `skills/`; reviewer agents `bug-hunter`, `performance-reviewer` and `security-reviewer` in `agents/` (run together by `pr-review`); and a PostToolUse hook in `settings.json` that runs Prettier on every file Claude edits or writes.
-- Some folders have their own instructions: `src/app/api/CLAUDE.md` for API route conventions and `src/content/policies/CLAUDE.md` for writing policies. Read them before working in those folders.
+- Some folders have their own instructions: `src/app/api/CLAUDE.md` for API route conventions and `content/knowledge/CLAUDE.md` for writing documents. Read them before working in those folders.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

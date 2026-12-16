@@ -27,8 +27,10 @@ describe("PolicyPage", () => {
 
     expect(errors).toEqual([]);
     expect(markup).toContain(">Travel</h1>");
-    expect(markup).toContain("October 21, 2026");
-    expect(markup).toMatch(/<h2[^>]*>Booking<\/h2>/);
+    expect(markup).toContain("December 16, 2026");
+    expect(markup).toMatch(
+      /<h2[^>]*>Booking flights, trains, hotels and cars<\/h2>/,
+    );
     expect(markup).toMatch(/<ul[^>]*>\s*<li><strong[^>]*>Flights:/);
     expect(renderedLinks(markup)).toContainEqual(
       expect.objectContaining({ text: "All policies", href: "/policies" }),

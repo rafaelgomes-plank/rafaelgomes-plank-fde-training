@@ -4,6 +4,7 @@ import { parseArgs, styleText } from "node:util";
 
 import { z } from "zod";
 
+import { closeDatabase } from "@/lib/db";
 import { investigate, REPORT_TOOL } from "@/lib/investigate";
 import { languageModel } from "@/lib/models";
 import { printable } from "@/lib/printable";
@@ -18,8 +19,8 @@ import {
 } from "@/lib/providers";
 import { research } from "@/lib/research";
 import { type ModelCost, Session } from "@/lib/session";
-import { SYSTEM_PROMPT } from "@/lib/system-prompt";
-import { getTools } from "@/lib/tools";
+import { EMPLOYEE_PROMPT } from "@/lib/system-prompt";
+import { employeeTools } from "@/lib/tools";
 
 const PROVIDERS: Provider[] = [claudeCli(), anthropic(), openai()];
 
@@ -111,8 +112,12 @@ const flags = readFlags();
 const session = new Session(
   flags.provider,
   flags.model ?? flags.provider.models[0].id,
-  SYSTEM_PROMPT,
-  { effort: flags.effort, temperature: flags.temperature, tools: getTools() },
+  EMPLOYEE_PROMPT,
+  {
+    effort: flags.effort,
+    temperature: flags.temperature,
+    tools: employeeTools(),
+  },
 );
 applyMaxTokens();
 
@@ -343,6 +348,8 @@ async function main() {
     prompt();
   }
   rl.close();
+  // An open Postgres connection keeps the process alive.
+  await closeDatabase();
 }
 
 main();

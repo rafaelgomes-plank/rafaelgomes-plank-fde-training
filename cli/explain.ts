@@ -1,5 +1,6 @@
 import { styleText } from "node:util";
 
+import { closeDatabase } from "@/lib/db";
 import { explain, type Step } from "@/lib/explainer";
 import { printable } from "@/lib/printable";
 
@@ -33,6 +34,8 @@ async function main() {
   const spent = `${turns} turns, $${cost.toFixed(4)} at API prices, not billed`;
   console.log(styleText("dim", spent));
   if (!approved) process.exitCode = 1;
+  // An open Postgres connection keeps the process alive.
+  await closeDatabase();
 }
 
 main();

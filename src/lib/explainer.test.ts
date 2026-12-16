@@ -18,8 +18,10 @@ import {
   type RunQuery,
 } from "@/lib/explainer";
 
-const FACTS = "- Support agents approve refunds up to 100. [refunds]";
-const DRAFT = "No, support agents approve refunds up to 100 [refunds].";
+const LIMITS = "policies/refunds#refund-limits";
+const FLIGHTS = "policies/travel#booking-flights-trains-hotels-and-cars";
+const FACTS = `- Support agents approve refunds up to 100. [${LIMITS}]`;
+const DRAFT = `No, support agents approve refunds up to 100 [${LIMITS}].`;
 const REPLY = "No, support agents approve refunds up to 100.";
 const REVISE = "REVISE\n1. Name who can approve it.";
 
@@ -81,7 +83,7 @@ describe("foreground", () => {
 describe("guardrail", () => {
   function refusal(agent: string, response: unknown) {
     const run = new Run();
-    run.policies.set("refunds", "Refunds").set("travel", "Travel");
+    run.sections.set(LIMITS, "Refunds").set(FLIGHTS, "Travel");
     run.facts = FACTS;
     run.draft = DRAFT;
     const prompt = `Facts:\n${FACTS}\n\nDraft:\n> ${DRAFT}`;
@@ -91,7 +93,8 @@ describe("guardrail", () => {
   it.each([
     ["an unsourced fact", `${FACTS}\n- Leads approve up to 500.`, "source"],
     ["an unsourced sentence", `Agents can't do it.\n${FACTS}`, "source"],
-    ["a source it never found", "- Gifts ship free. [gifts]", "[gifts]"],
+    ["a source it never read", "- Gifts ship free. [faq/gifts#a]", "#a]"],
+    ["a document without its heading", "- Yes. [policies/refunds]", "heading"],
     ["no facts at all", "Facts:", "NO FACTS"],
   ])("refuses research with %s", async (_, text, reason) => {
     expect(await refusal("researcher", completed(text))).toEqual({
@@ -106,7 +109,10 @@ describe("guardrail", () => {
 
   it.each([
     ["sourced facts", FACTS],
-    ["a fact with two sources", "1. Refunds cover trips. [refunds, travel]."],
+    [
+      "a fact with two sources",
+      `1. Refunds cover trips. [${LIMITS}, /${FLIGHTS}].`,
+    ],
     ["a lead-in before the facts", `Refund limits:\n\n${FACTS}`],
     ["no facts found", "NO FACTS"],
   ])("accepts research with %s", async (_, text) => {
@@ -163,7 +169,7 @@ describe("permit", () => {
   };
   const search = {
     ...agentCall(""),
-    tool_name: "mcp__knowledge__search_knowledge_base",
+    tool_name: "mcp__knowledge__find",
   } as HookInput;
 
   it("lets the orchestrator run only our agents", async () => {
@@ -203,13 +209,13 @@ async function readRefunds(options: Options) {
   const [near, far] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "1" });
   await Promise.all([server.instance.connect(far), client.connect(near)]);
-  const name = "read_policy";
+  const name = "cat";
   const input = {
     ...BASE,
     agent_id: "a",
     agent_type: "researcher",
     tool_name: `mcp__knowledge__${name}`,
-    tool_input: { slug: "refunds" },
+    tool_input: { path: LIMITS },
   };
   await fire(options, { ...input, hook_event_name: "PreToolUse" });
   const result = await client.callTool({ name, arguments: input.tool_input });
@@ -279,15 +285,15 @@ describe("explain", () => {
     expect(result).toMatchObject({
       approved: true,
       reply: REPLY,
-      sources: [{ title: "Refunds", location: "/policies/refunds" }],
+      sources: [{ title: "Refunds", location: LIMITS }],
       cost: 0.05,
       turns: 4,
       text: REPLY,
     });
     expect(result.steps).toEqual([
       "orchestrator handoff researcher",
-      "researcher call read_policy",
-      "researcher result read_policy",
+      "researcher call cat",
+      "researcher result cat",
       "researcher handoff orchestrator",
       "orchestrator handoff writer",
       "writer handoff orchestrator",
@@ -340,7 +346,7 @@ describe("explain", () => {
         ["researcher", FACTS],
         ["writer", DRAFT],
         ["editor", "APPROVED"],
-        ["researcher", "- Leads approve refunds up to 500. [refunds]"],
+        ["researcher", `- Leads approve refunds up to 500. [${LIMITS}]`],
       ]),
     );
 

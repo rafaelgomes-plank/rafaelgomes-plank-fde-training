@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -50,7 +51,7 @@ async function titles() {
 describe("query", () => {
   it("uses the Postgres server at a postgres:// DATABASE_URL", async () => {
     // PGlite behind the Postgres wire protocol stands in for a Postgres server.
-    const server = await PGlite.create();
+    const server = await PGlite.create({ extensions: { vector } });
     const socket = new PGLiteSocketServer({
       db: server,
       port: 0,

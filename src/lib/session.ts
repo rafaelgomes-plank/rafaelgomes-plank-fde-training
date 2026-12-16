@@ -7,7 +7,7 @@ import type {
   ToolCall,
   Usage,
 } from "@/lib/providers";
-import type { Tool } from "@/lib/tools";
+import type { Tool } from "@/lib/tool";
 
 export type Settings = {
   effort?: Effort;

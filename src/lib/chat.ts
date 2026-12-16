@@ -22,8 +22,9 @@ import {
 import { getEnv } from "@/lib/env";
 import { BACKENDS, ChatUnavailableError } from "@/lib/models";
 import { DEFAULT_MAX_TOKENS, MAX_ROUNDS, runTool } from "@/lib/providers";
-import { SYSTEM_PROMPT } from "@/lib/system-prompt";
-import { getTools, type Tool } from "@/lib/tools";
+import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
+import type { Tool } from "@/lib/tool";
+import { customerTools } from "@/lib/tools";
 import {
   type RequestValidationIssue,
   toRequestValidationIssues,
@@ -66,7 +67,10 @@ function chatTool(definition: Tool) {
 
 export function chatTools(): ToolSet {
   return Object.fromEntries(
-    getTools().map((definition) => [definition.name, chatTool(definition)]),
+    customerTools().map((definition) => [
+      definition.name,
+      chatTool(definition),
+    ]),
   );
 }
 
@@ -165,7 +169,7 @@ export async function streamChat({
 }: ChatTurn) {
   const result = streamText({
     model,
-    instructions: note ? `${SYSTEM_PROMPT}\n${note}` : SYSTEM_PROMPT,
+    instructions: note ? `${CUSTOMER_PROMPT}\n${note}` : CUSTOMER_PROMPT,
     // A tool call that Stop cut off has no result to send back.
     messages: await convertToModelMessages(messages, {
       tools,

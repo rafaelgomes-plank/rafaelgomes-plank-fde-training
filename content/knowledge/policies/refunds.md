@@ -1,10 +1,11 @@
 ---
 title: Refunds
 summary: When customers get their money back, how much you can approve and how fast it's paid.
-updated: 2026-12-10
+owner: Support
+updated: 2026-12-16
 ---
 
-## Scope
+## What the refunds policy covers
 
 This policy covers refunds to customers for products and services they paid for. For costs you paid yourself, read the [Expenses](/policies/expenses) policy.
 
@@ -20,7 +21,7 @@ This policy covers refunds to customers for products and services they paid for.
 - The customer damaged the product.
 - The purchase was a final-sale item, marked as such at checkout.
 
-## Limits
+## Refund limits
 
 - **Support agents:** approve refunds up to 100.
 - **Support leads:** approve refunds up to 500.
@@ -28,7 +29,7 @@ This policy covers refunds to customers for products and services they paid for.
 
 Amounts are in the currency the customer paid in.
 
-## How to refund
+## How to refund a customer
 
 1. Check the purchase date and the reason against the rules above.
 2. Record the refund and its reason on the customer's ticket.

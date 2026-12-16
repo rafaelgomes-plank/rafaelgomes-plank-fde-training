@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { listNotes, MAX_STORED_NOTES } from "@/lib/notes";
 import { addFillerNotes, clearNotes } from "@/lib/test-db";
-import { getTools, type Tool, untrusted } from "@/lib/tools";
+import type { Tool } from "@/lib/tool";
+import { customerTools, employeeTools, untrusted } from "@/lib/tools";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -19,20 +20,21 @@ afterEach(() => {
 });
 
 function findTool(name: string): Tool {
-  const found = getTools().find((t) => t.name === name);
+  const found = employeeTools().find((t) => t.name === name);
   if (!found) throw new Error(`no ${name} tool`);
   return found;
 }
 
-// As the tool loop will: parse the model's input, then run.
-function call(name: string, input: unknown) {
-  const t = findTool(name);
-  return t.run(t.input.parse(input));
+function call(name: string, input: Record<string, unknown>) {
+  return findTool(name).run(input);
 }
 
-describe("getTools", () => {
-  it("holds calculator, read_url and save_note without a Brave key", () => {
-    expect(getTools().map((t) => t.name)).toEqual([
+const KNOWLEDGE = ["find", "ls", "cat", "grep"];
+
+describe("employeeTools", () => {
+  it("holds the knowledge tools, calculator, read_url and save_note without a Brave key", () => {
+    expect(employeeTools().map((t) => t.name)).toEqual([
+      ...KNOWLEDGE,
       "calculator",
       "read_url",
       "save_note",
@@ -42,7 +44,8 @@ describe("getTools", () => {
   it("adds web_search when BRAVE_SEARCH_KEY is set", () => {
     vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
 
-    expect(getTools().map((t) => t.name)).toEqual([
+    expect(employeeTools().map((t) => t.name)).toEqual([
+      ...KNOWLEDGE,
       "calculator",
       "read_url",
       "save_note",
@@ -53,13 +56,25 @@ describe("getTools", () => {
   it("gives every tool an object JSON Schema and a description that says when to call it", () => {
     vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
 
-    for (const t of getTools()) {
+    for (const t of employeeTools()) {
       expect(t.inputSchema).toMatchObject({ type: "object" });
       expect(t.inputSchema).not.toHaveProperty("$schema");
       expect(t.description).toMatch(/Call it/);
       expect(t.description).toMatch(/Examples?:/);
     }
     expect(findTool("calculator").description).toMatch(/any calculation/);
+  });
+});
+
+describe("customerTools", () => {
+  it("has no notes and no web search, even with a Brave key", () => {
+    vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
+
+    expect(customerTools().map((t) => t.name)).toEqual([
+      ...KNOWLEDGE,
+      "calculator",
+      "read_url",
+    ]);
   });
 });
 
