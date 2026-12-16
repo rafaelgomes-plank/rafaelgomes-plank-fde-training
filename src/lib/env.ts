@@ -15,6 +15,8 @@ export function getEnv() {
     BRAVE_SEARCH_KEY: process.env.BRAVE_SEARCH_KEY,
     // Server-only: the Voyage AI key. Unset makes knowledge base search use words only.
     VOYAGE_API_KEY: process.env.VOYAGE_API_KEY,
+    // Server-only: the Firecrawl key. Unset makes the scraper fetch pages itself, without their JavaScript.
+    FIRECRAWL_API_KEY: process.env.FIRECRAWL_API_KEY,
     // PostHog MCP server only.
     POSTHOG_HOST: process.env.POSTHOG_HOST,
     POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,

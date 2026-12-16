@@ -5,3 +5,11 @@ const CONTROL =
 export function printable(text: string): string {
   return text.replace(CONTROL, "");
 }
+
+// For JSON: escapes those characters instead, so no value changes.
+export function printableJson(value: unknown): string {
+  return JSON.stringify(value, null, 2).replace(
+    CONTROL,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
