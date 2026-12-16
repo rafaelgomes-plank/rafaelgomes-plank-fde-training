@@ -40,7 +40,7 @@ As a <role>, I want <goal>. <What this issue adds, and where>. <How it connects 
 
 ## Test
 
-<What proves the criteria, e.g. a Vitest test that calls `/api/health` and checks `commit`, or a check on the settings page.>
+<What proves the criteria, e.g. a Vitest test that calls `/api/health` and checks `commit`, or a check on the settings page. If the provided brief description states test they want, stick to them; if you think more tests are needed to cover the scope, present them to the user with an explanation on why you think they are needed.>
 
 ---
 
