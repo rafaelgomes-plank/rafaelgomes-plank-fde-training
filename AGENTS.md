@@ -36,7 +36,7 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui (`base
 - `pnpm chat`: Chats with WorkBot in the terminal (`--provider`, `--model`; `/help` lists commands)
 - `pnpm explain "<question>"`: Researches, writes and reviews a reply from the policies, and prints each step. It runs on the machine's Claude Code sign-in, so its usage counts toward that account
 - `pnpm knowledge:index`: Updates the search index after an edit in `content/knowledge`, and reports its documents and chunks. With `VOYAGE_API_KEY`, it also stores the embeddings that search by meaning needs
-- `pnpm compare:retrieval`: Answers 10 questions with traditional RAG and with the investigation agent, and prints the answers, their tokens and suggested marks. It calls the real Anthropic API; `docs/retrieval-comparison.md` keeps the confirmed marks
+- `pnpm compare:retrieval`: Answers 10 questions with traditional RAG and with the investigation agent, and prints the answers and their tokens. It calls the real Anthropic API; `docs/retrieval-comparison.md` keeps the marked results
 - `pnpm test:live`: Runs the tests that call the real Anthropic API and Claude CLI, for an estimated $0.11 with both API keys. Run it after changing `src/lib/providers.ts`, `src/lib/models.ts`, `src/lib/chat.ts`, `src/lib/agent.ts`, `src/lib/investigate.ts`, `src/lib/generate.ts`, `src/lib/memory.ts`, `src/lib/context.ts`, `src/lib/intake.ts`, `src/lib/explainer.ts`, `src/lib/knowledge.ts`, `src/lib/knowledge-tools.ts` or `src/lib/system-prompt.ts`; CI never runs it. The explainer's test uses the Claude Code sign-in, outside that estimate
 - `pnpm check`: Runs lint, Prettier check, typegen, typecheck, tests and build. CI runs the same command.
 
