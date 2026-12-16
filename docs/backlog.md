@@ -391,7 +391,7 @@ To be revisited later.
 
 ### Research chain (from the review of WB-29, PR #35)
 
-- [ ] **Check resolved IPs before reading a page.** `readPage` in `src/lib/web.ts` checks host names as written, so a top search result whose name resolves to `169.254.169.254`, `10.x` or `127.0.0.1` gets through, and so does a redirect to one. `/research` in `src/lib/research.ts` now fetches search results with no URL typed by the user. Resolve the name, refuse private ranges, and connect to the checked IP.
+- [x] **Check resolved IPs before reading a page.** Done in WB-41. `readPage` in `src/lib/web.ts` checks host names as written, so a top search result whose name resolves to `169.254.169.254`, `10.x` or `127.0.0.1` gets through, and so does a redirect to one. `/research` in `src/lib/research.ts` now fetches search results with no URL typed by the user. Resolve the name, refuse private ranges, and connect to the checked IP.
 - [ ] **Truncate the model's text in the plan error.** `plan()` in `src/lib/research.ts` puts the model's full reply in the error it throws, and `cli/chat.ts` prints it. That's fine in the terminal, but behind a server route it would return model output to the caller. Cap it at about 500 characters, or log it on the server only.
 
 ### Web chat (from the review of WB-30, PR #36)
@@ -440,3 +440,7 @@ To be revisited: decide for each one whether to fix it or drop it.
 
 - [ ] **Build the search index at deploy time.** The first `find` on an empty index builds it while the person waits: `hasEmbeddings` in `src/lib/knowledge.ts` reads the 52 documents, embeds 159 chunks with Voyage and stores them. A server without a persistent database repeats this each time it starts. Fix: run `pnpm knowledge:index` as a deploy step against the app's database, and keep the first-search build only for local use.
 - [ ] **Keep recent question vectors in memory.** Every `find` calls Voyage, even for a repeated question, which adds latency and uses the rate limit. Fix: in `src/lib/embeddings.ts`, keep the last 200 question vectors, keyed by the question without extra spaces or case. Remove the oldest when it's full, and never keep a failed call. Keep only the vector and not the results, so edited documents show up at once.
+
+### Web scraper (from the review of WB-41, PR #49)
+
+- [ ] **Don't cache pages read without Firecrawl after it failed.** When Firecrawl fails, `fetchHtml` in `src/lib/scrape.ts` reads the page with a plain fetch, which misses content drawn by JavaScript. `save` then caches those records as if Firecrawl had read the page, so the same command returns them for 24 hours even once Firecrawl works again. Until then, `--fresh` reads the page again. Fix: skip `save` for a page that came from the fallback.

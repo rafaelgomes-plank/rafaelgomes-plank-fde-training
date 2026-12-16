@@ -5,6 +5,12 @@ import { addFillerNotes, clearNotes } from "@/lib/test-db";
 import type { Tool } from "@/lib/tool";
 import { customerTools, employeeTools, untrusted } from "@/lib/tools";
 
+// web.ts fetches with undici, so this sends its requests to the stub.
+vi.mock("undici", async (original) => ({
+  ...(await original<typeof import("undici")>()),
+  fetch: (...args: Parameters<typeof fetch>) => fetch(...args),
+}));
+
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(async () => {
