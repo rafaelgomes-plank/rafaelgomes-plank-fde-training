@@ -195,6 +195,30 @@ describe("streamChat", () => {
     ]);
   });
 
+  it("leaves out Claude's signed thinking from earlier replies", async () => {
+    const model = mockModel(textStep(["Hi"]));
+    const signed = { anthropic: { signature: "s" } };
+
+    await replyChunks(model, [
+      question,
+      {
+        id: "m2",
+        role: "assistant",
+        parts: [
+          { type: "reasoning", text: "Hmm", providerMetadata: signed },
+          { type: "text", text: "Hello" },
+        ],
+      },
+      { ...question, id: "m3" },
+    ]);
+
+    const [, , reply] = model.doStreamCalls[0].prompt;
+    expect(reply).toMatchObject({
+      role: "assistant",
+      content: [{ type: "text", text: "Hello" }],
+    });
+  });
+
   it("stops after 8 steps and marks the reply as cut short", async () => {
     const model = mockModel(toolStep("calculator", { expression: "1" }));
 

@@ -145,6 +145,15 @@ function isCutShort(reason: FinishReason): boolean {
   return reason === "length" || reason === "tool-calls";
 }
 
+// Claude signs its thinking for one exact list of tools, so a saved chat would
+// fail after any change to them. Earlier turns don't need their thinking.
+function withoutSignedThinking(message: ChatMessage): ChatMessage {
+  const parts = message.parts.filter(
+    (part) => part.type !== "reasoning" || !part.providerMetadata?.anthropic,
+  );
+  return { ...message, parts };
+}
+
 type ChatTurn = {
   model: LanguageModel;
   messages: ChatMessage[];
@@ -171,10 +180,13 @@ export async function streamChat({
     model,
     instructions: note ? `${CUSTOMER_PROMPT}\n${note}` : CUSTOMER_PROMPT,
     // A tool call that Stop cut off has no result to send back.
-    messages: await convertToModelMessages(messages, {
-      tools,
-      ignoreIncompleteToolCalls: true,
-    }),
+    messages: await convertToModelMessages(
+      messages.map(withoutSignedThinking),
+      {
+        tools,
+        ignoreIncompleteToolCalls: true,
+      },
+    ),
     tools,
     stopWhen: isStepCount(MAX_ROUNDS),
     maxOutputTokens: DEFAULT_MAX_TOKENS,
