@@ -1,10 +1,4 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -115,16 +109,28 @@ describe("cliModel", () => {
 
   it("stops the command when the reader stops the reply", async () => {
     const { command, dir } = fakeClaude(
-      `${say(delta("Hel"))}\nsleep 1\ntouch "${join("$(dirname $0)", "finished")}"`,
+      `echo $$ > "$(dirname "$0")/pid"\n${say(delta("Hel"))}\nexec sleep 60`,
     );
     const abort = new AbortController();
     const response = await reply(command, [question], abort.signal);
-    setTimeout(() => abort.abort(), 300);
 
-    await response.text();
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+      if (text.includes("Hel")) abort.abort();
+    }
 
-    expect(existsSync(join(dir, "finished"))).toBe(false);
+    expect(text).toContain("Hel");
+    const pid = Number(readFileSync(join(dir, "pid"), "utf8"));
+    // Signal 0 only checks that the process exists.
+    await vi.waitFor(
+      () => expect(() => process.kill(pid, 0)).toThrow("ESRCH"),
+      { timeout: 5_000 },
+    );
   });
 
   it("returns the CLI's structured output, without its other text", async () => {
@@ -159,10 +165,11 @@ describe("cliModel", () => {
   });
 
   it("ends the stream after an abort while it is still being read", async () => {
-    const { command } = fakeClaude(`${say(delta("Hel"))}\nexec sleep 5`);
+    const { command } = fakeClaude(`${say(delta("Hel"))}\nexec sleep 60`);
+    const abort = new AbortController();
     const { stream } = await cliModel("haiku", command).doStream({
       prompt: [{ role: "user", content: [{ type: "text", text: "Hi" }] }],
-      abortSignal: AbortSignal.timeout(300),
+      abortSignal: abort.signal,
     });
 
     const types: string[] = [];
@@ -171,6 +178,7 @@ describe("cliModel", () => {
       const { done, value } = await reader.read();
       if (done) break;
       types.push(value.type);
+      if (value.type === "text-delta") abort.abort();
     }
 
     expect(types).toContain("text-delta");
