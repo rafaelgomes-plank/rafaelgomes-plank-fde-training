@@ -154,10 +154,12 @@ export function bounds(start: string): Bounds {
   };
 }
 
-// A local HTTP proxy that refuses what `check` refuses. HTTPS passes through encrypted.
+// A local, read-only HTTP proxy that refuses what `check` refuses. HTTPS passes
+// through encrypted, so its methods can't be checked here.
 export async function startProxy(check: Bounds) {
   const proxy = createServer(async (from, response) => {
-    const { url = "", method, headers } = from;
+    const { url = "", method = "", headers } = from;
+    if (!["GET", "HEAD"].includes(method)) return response.destroy();
     const found = await check(url).catch(() => undefined);
     if (!found) return response.destroy();
     try {

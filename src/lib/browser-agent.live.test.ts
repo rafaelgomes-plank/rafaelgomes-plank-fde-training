@@ -215,6 +215,16 @@ describe("live chromeBrowser", () => {
     expect(page.url()).toBe(`${start}/window`);
   });
 
+  it("stays in a working new window when an address doesn't load", async () => {
+    const page = await open("/window");
+    await page.click(500, 400);
+
+    await expect(page.goto(`${start}/to-secret`)).rejects.toThrow();
+    await page.goto(`${start}/closes`);
+    await page.click(500, 400);
+    expect(page.url()).toBe(`${start}/window`);
+  });
+
   it("dismisses dialogs", async () => {
     const page = await open("/dialog");
     await page.click(500, 400);

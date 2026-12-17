@@ -116,17 +116,17 @@ async function openPage(
   const page = () => context.pages().at(-1)!;
 
   async function act(work: Promise<unknown>) {
+    const before = context.pages();
     const late = sleep(ACTION_MS, undefined, { ref: false }).then(() => {
       throw new Error(`took over ${ACTION_MS / 1000} seconds`);
     });
-    await Promise.race([work, late]);
-    // Gives the page time to react.
-    await sleep(500);
+    // Gives the page time to react, also when the action fails.
+    await Promise.race([work, late]).finally(() => sleep(500));
     await page()
       .waitForLoadState("load", { timeout: 10_000 })
       .catch(() => {});
     if (page().url().startsWith("chrome-error:")) {
-      if (context.pages().length > 1) await page().close();
+      if (!before.includes(page())) await page().close();
       throw new Error(NOT_LOADED);
     }
     const notes = [...blocked];

@@ -187,6 +187,13 @@ describe("startProxy", () => {
     expect(await through(start, host, "CONNECT")).toBe("200");
   });
 
+  it("refuses a request that could send data, even to the start", async () => {
+    const start = address.replace("public.example.com", "127.0.0.1");
+
+    expect(await through(start, start, "POST")).toBe("refused");
+    expect(requests).toEqual([]);
+  });
+
   it("refuses private addresses and names that point to them", async () => {
     const { host, port } = new URL(address);
     const start = "https://example.com/";
