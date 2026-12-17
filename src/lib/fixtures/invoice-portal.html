@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Northgate Supplier Portal</title>
+    <style>
+      body {
+        margin: 0;
+        background: #d4d0c8;
+        font:
+          14px Verdana,
+          sans-serif;
+      }
+      h1 {
+        margin: 0;
+        padding: 10px 16px;
+        background: #000080;
+        color: #fff;
+        font-size: 18px;
+      }
+      main {
+        margin: 16px;
+        padding: 16px;
+        border: 2px outset #fff;
+      }
+      td,
+      th {
+        padding: 6px 12px;
+        border: 1px solid #808080;
+        text-align: left;
+      }
+      table {
+        border-collapse: collapse;
+        background: #fff;
+      }
+      input,
+      button {
+        font: inherit;
+        padding: 4px 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Northgate Supplier Portal</h1>
+    <main id="menu">
+      <p>Main menu</p>
+      <button onclick="show('search')">Invoice enquiry</button>
+      <button onclick="show('closed')">Purchase orders</button>
+    </main>
+    <main id="closed" hidden>
+      <p>This module is closed for maintenance.</p>
+      <button onclick="show('menu')">Back</button>
+    </main>
+    <main id="search" hidden>
+      <form onsubmit="return find(event);">
+        <label>Invoice no. <input name="number" autocomplete="off" /></label>
+        <button>Find</button>
+      </form>
+      <div id="result"></div>
+    </main>
+    <script>
+      const INVOICES = {
+        "INV-2041": ["Harbor Linen Co.", "1,280.00", "Paid in full on 3 March"],
+        "INV-2042": [
+          "Harbor Linen Co.",
+          "940.50",
+          "On hold - awaiting PO match",
+        ],
+      };
+      function show(id) {
+        for (const part of document.querySelectorAll("main"))
+          part.hidden = part.id !== id;
+      }
+      function find(event) {
+        event.preventDefault();
+        const number = event.target.number.value.trim().toUpperCase();
+        const row = INVOICES[number];
+        document.getElementById("result").innerHTML = row
+          ? `<p>Invoice ${number}</p><table><tr><th>Supplier</th><th>Amount</th><th>Status</th></tr><tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr></table>`
+          : "<p>No invoice found.</p>";
+        return false;
+      }
+    </script>
+  </body>
+</html>
