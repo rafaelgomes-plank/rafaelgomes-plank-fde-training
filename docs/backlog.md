@@ -444,3 +444,7 @@ To be revisited: decide for each one whether to fix it or drop it.
 ### Web scraper (from the review of WB-41, PR #49)
 
 - [ ] **Don't cache pages read without Firecrawl after it failed.** When Firecrawl fails, `fetchHtml` in `src/lib/scrape.ts` reads the page with a plain fetch, which misses content drawn by JavaScript. `save` then caches those records as if Firecrawl had read the page, so the same command returns them for 24 hours even once Firecrawl works again. Until then, `--fresh` reads the page again. Fix: skip `save` for a page that came from the fallback.
+
+### Browser agent (from the review of WB-42, PR #50)
+
+- [ ] **Keep the agent from carrying data to another site in an address.** A page's text can trick the model into opening an address such as `https://site.com/?d=...` with data it has seen. That is a GET, so `context.route` in `src/lib/browser-agent.ts` lets it through. It matters most when the start is a private system with real data. Fix: when the start is private or a file, block `goto` to every other site, or ask the person first.
