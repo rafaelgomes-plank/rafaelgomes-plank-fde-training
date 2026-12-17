@@ -1,8 +1,12 @@
 import { refresh } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { changeRequestStatus } from "@/app/requests/[id]/actions";
+import {
+  changeRequestStatus,
+  investigateRequest,
+} from "@/app/requests/[id]/actions";
 import { track } from "@/lib/analytics";
+import { investigateAndSave } from "@/lib/request-investigation";
 import { RequestStatus, RequestTeam } from "@/lib/request-model";
 import { createRequest, getRequest } from "@/lib/requests";
 import { clearRequests } from "@/lib/test-db";
@@ -12,6 +16,7 @@ vi.mock("next/cache", async (importOriginal) => ({
   refresh: vi.fn(),
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+vi.mock("@/lib/request-investigation", () => ({ investigateAndSave: vi.fn() }));
 
 function formData(fields: Record<string, string>) {
   const data = new FormData();
@@ -92,4 +97,35 @@ describe("changeRequestStatus", () => {
       expect(refresh).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("investigateRequest", () => {
+  beforeEach(() => {
+    vi.mocked(investigateAndSave).mockReset();
+  });
+
+  it("refreshes the page once the report is saved", async () => {
+    vi.mocked(investigateAndSave).mockResolvedValue({});
+    const id = crypto.randomUUID();
+
+    expect(await investigateRequest({}, formData({ id }))).toEqual({});
+    expect(investigateAndSave).toHaveBeenCalledExactlyOnceWith(id);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("returns why nothing was saved", async () => {
+    const state = { problem: "It ran out of time." };
+    vi.mocked(investigateAndSave).mockResolvedValue(state);
+
+    expect(
+      await investigateRequest({}, formData({ id: crypto.randomUUID() })),
+    ).toEqual(state);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("runs nothing for an id that isn't one", async () => {
+    await investigateRequest({}, formData({ id: "not-a-uuid" }));
+
+    expect(investigateAndSave).not.toHaveBeenCalled();
+  });
 });

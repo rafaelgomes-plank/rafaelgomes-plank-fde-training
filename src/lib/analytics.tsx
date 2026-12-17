@@ -15,7 +15,7 @@ import { visitorId } from "@/lib/visitor";
 const POSTHOG_CAPTURE_URL = "https://us.i.posthog.com/i/v0/e/";
 const SEND_TIMEOUT_MS = 5000;
 
-// Properties name records and enum values only: titles and details can hold
+// Properties name records, enum values and amounts only: titles and details can hold
 // personal data.
 type AnalyticsEvents = {
   request_form_viewed: Record<string, never>;
@@ -35,6 +35,7 @@ type AnalyticsEvents = {
     team: RequestTeam;
     toStatus: RequestStatus;
   };
+  request_investigated: { requestId: string; dollars: number };
 };
 
 export type AnalyticsEvent = keyof AnalyticsEvents;

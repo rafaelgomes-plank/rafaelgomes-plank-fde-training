@@ -4,6 +4,10 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 
 import { track } from "@/lib/analytics";
+import {
+  investigateAndSave,
+  type InvestigationState,
+} from "@/lib/request-investigation";
 import { RequestStatus } from "@/lib/request-model";
 import { updateRequest } from "@/lib/requests";
 
@@ -30,4 +34,17 @@ export async function changeRequestStatus(formData: FormData): Promise<void> {
     toStatus: updated.status,
   });
   refresh();
+}
+
+export async function investigateRequest(
+  _: InvestigationState,
+  formData: FormData,
+): Promise<InvestigationState> {
+  // TODO(auth): require a signed-in user who may investigate this request.
+  const id = z.uuid().safeParse(formData.get("id"));
+  if (!id.success) return {};
+
+  const state = await investigateAndSave(id.data);
+  if (!state.problem) refresh();
+  return state;
 }

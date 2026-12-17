@@ -49,4 +49,20 @@ export const SCHEMA_STATEMENTS = [
     embedding vector(1024)
   )`,
   `CREATE INDEX IF NOT EXISTS chunks_words_idx ON chunks USING gin (words)`,
+  `CREATE TABLE IF NOT EXISTS reports (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigint GENERATED ALWAYS AS IDENTITY,
+    request_id uuid NOT NULL REFERENCES requests (id) ON DELETE CASCADE,
+    report text NOT NULL,
+    findings jsonb NOT NULL,
+    dollars double precision NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS reports_latest_idx
+    ON reports (request_id, created_at DESC, seq DESC)`,
+  `CREATE TABLE IF NOT EXISTS investigations (
+    request_id uuid PRIMARY KEY REFERENCES requests (id) ON DELETE CASCADE,
+    run uuid NOT NULL,
+    started_at timestamptz NOT NULL
+  )`,
 ] as const;
