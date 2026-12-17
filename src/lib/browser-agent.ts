@@ -8,7 +8,7 @@ import {
   NoObjectGeneratedError,
   Output,
 } from "ai";
-import { type Browser as Chrome, chromium } from "playwright-core";
+import type { Browser as Chrome } from "playwright-core";
 import { z } from "zod";
 
 import { dataBlock } from "@/lib/data-block";
@@ -65,6 +65,8 @@ export type Browser = {
 
 // Read-only: the route blocks every request but GET and HEAD, and the proxy checks what the route can't see.
 export async function chromeBrowser(check: Bounds): Promise<Browser> {
+  // Loaded only here, so a server without it can still open the pages that import this module.
+  const { chromium } = await import("playwright-core");
   const proxy = await startProxy(check);
   const server = proxy.address;
   const launching = chromium.launch({
