@@ -65,10 +65,10 @@ function startClock(seconds: number, parent?: AbortSignal) {
     controller.abort(new Error("The time limit was reached"));
   const timer = setTimeout(expire, seconds * 1000);
   parent?.addEventListener("abort", expire, { once: true });
-  if (parent?.aborted) expire();
   const expiry = new Promise<typeof EXPIRED>((resolve) => {
     controller.signal.addEventListener("abort", () => resolve(EXPIRED));
   });
+  if (parent?.aborted) expire();
   return {
     signal: controller.signal,
     expired: () => controller.signal.aborted || Date.now() >= deadline,

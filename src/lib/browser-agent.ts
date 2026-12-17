@@ -67,7 +67,7 @@ export type Browser = {
 export async function chromeBrowser(check: Bounds): Promise<Browser> {
   const proxy = await startProxy(check);
   const server = proxy.address;
-  const chrome = await chromium.launch({
+  const launching = chromium.launch({
     channel: "chrome",
     proxy: { server },
     // WebSockets go to the SOCKS proxy, which ours isn't. The others turn off what would go around our checks.
@@ -78,6 +78,10 @@ export async function chromeBrowser(check: Bounds): Promise<Browser> {
       "--disable-blink-features=SharedWorker",
       "--disable-features=Reporting,NetworkErrorLogging,AutofillServerCommunication,HttpsUpgrades,MediaRouter,OptimizationHints",
     ],
+  });
+  const chrome = await launching.catch((error) => {
+    proxy.close();
+    throw error;
   });
   const close = () => chrome.close().finally(proxy.close);
   const isAllowed = (url: string) =>
@@ -144,7 +148,8 @@ async function openPage(
     press: (key) => act(page().keyboard.press(key)),
     scroll: (pixels) => act(page().mouse.wheel(0, pixels)),
     wait: (seconds) => act(sleep(seconds * 1000)),
-    url: () => page().url(),
+    // A closed browser has no page.
+    url: () => context.pages().at(-1)?.url() ?? "",
   };
 }
 
