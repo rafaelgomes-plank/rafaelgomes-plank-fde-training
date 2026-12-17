@@ -452,6 +452,7 @@ To be revisited: decide for each one whether to fix it or drop it.
 ### Investigation reports (from planning WB-44)
 
 - [ ] **Keep a report when its run reaches the time limit.** The analyst and the request page both stop at 300 seconds, so a run that uses all its time can be cut off before its report is saved, and its cost is lost. Fix: give the analyst less time on the page, such as 270 seconds, or raise the page's `maxDuration` if the Vercel plan allows it. `/investigate` in the terminal keeps its 300 seconds. Done when a run that reaches the limit saves and shows its partial report if it has findings, and otherwise shows why it stopped and keeps the last report.
+- [ ] **Show a running investigation to everyone.** Only the person who started an investigation sees "Investigating…". After a reload, or in another tab, the request page shows a normal button, and the new report needs a reload. Fix: read the request's row in `investigations` on the page, disable the button for everyone while it's less than 5 minutes old, and check again every few seconds until the run ends. Done when a second viewer sees "Investigating…" and then the report without reloading.
 
 ### Specialist agents (from the review of WB-43, PR #51)
 

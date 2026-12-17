@@ -313,7 +313,8 @@ function findingList({ findings }: Notebook): string {
 
 function sourceList({ sources }: Notebook): string {
   if (sources.length === 0) return "No sources were saved for this report.";
-  return `Sources\n${sources.map(label).join("\n")}`;
+  const lines = sources.map((source) => `- ${label(source)}`);
+  return `Sources\n${lines.join("\n")}`;
 }
 
 const SOURCES_HEADING = /^[#*_\s]*(sources|references)[:*_\s]*$/i;
@@ -347,19 +348,13 @@ function fullReport(answer: string, notes: Notebook): string {
   return [report, ...warning, sourceList(notes)].join("\n\n");
 }
 
-function partialReport(
-  { stopped, error }: AgentResult,
-  notes: Notebook,
-): string {
-  const parts = [
-    `The investigation stopped (${stopped}) before a report was written.`,
-  ];
-  if (error) parts.push(`Error: ${error}`);
+function partialReport({ stopped }: AgentResult, notes: Notebook): string {
+  const opening = `The investigation stopped (${stopped}) before a report was written.`;
   if (notes.findings.length === 0) {
-    return [...parts, "No findings were saved."].join("\n\n");
+    return `${opening}\n\nNo findings were saved.`;
   }
   return [
-    ...parts,
+    opening,
     `Findings so far\n${findingList(notes)}`,
     sourceList(notes),
   ].join("\n\n");
@@ -367,6 +362,8 @@ function partialReport(
 
 export type Investigation = {
   stopped: Stopped;
+  // The raw reason when `stopped` is "error". The report leaves it out, since anyone may read it.
+  error?: string;
   // The report, or the findings of a run that stopped first, with the sources.
   report: string;
   // What the conversation keeps: the report, marked untrusted when the run used the web.
@@ -534,6 +531,7 @@ export async function investigate(
       : fullReport(result.answer, notes);
   return {
     stopped: result.stopped,
+    error: result.error,
     report,
     history: usedWeb ? untrusted("investigation report", report) : report,
     findings: notes.findings,

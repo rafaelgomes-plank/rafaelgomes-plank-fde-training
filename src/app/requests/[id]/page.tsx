@@ -4,12 +4,21 @@ import { notFound } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
 import { Suspense } from "react";
 
+import { InvestigationScope } from "@/components/investigation-scope";
 import {
   RequestDetail,
   RequestDetailSkeleton,
 } from "@/components/request-detail";
+import {
+  ResearchSection,
+  ResearchSectionSkeleton,
+} from "@/components/research-section";
 import { track } from "@/lib/analytics";
+import { latestReport } from "@/lib/reports";
 import { getRequest } from "@/lib/requests";
+
+// Seconds an investigation may take, since the page's actions share its limit.
+export const maxDuration = 300;
 
 export async function generateMetadata({
   params,
@@ -20,14 +29,22 @@ export async function generateMetadata({
 
 async function RequestDetailContent({ id }: { id: string }) {
   // Read on every visit so the page always shows the request's current state.
-  const request = await getRequest(id);
+  const [request, report] = await Promise.all([
+    getRequest(id),
+    latestReport(id),
+  ]);
   if (!request) notFound();
   await track("request_viewed", {
     requestId: request.id,
     team: request.team,
     status: request.status,
   });
-  return <RequestDetail request={request} />;
+  return (
+    <InvestigationScope>
+      <RequestDetail request={request} />
+      <ResearchSection requestId={request.id} report={report} />
+    </InvestigationScope>
+  );
 }
 
 export default function RequestDetailPage({
@@ -42,7 +59,14 @@ export default function RequestDetailPage({
         <ArrowLeftIcon aria-hidden="true" className="size-4" />
         All requests
       </Link>
-      <Suspense fallback={<RequestDetailSkeleton />}>
+      <Suspense
+        fallback={
+          <>
+            <RequestDetailSkeleton />
+            <ResearchSectionSkeleton />
+          </>
+        }
+      >
         {params.then(({ id }) => (
           <RequestDetailContent id={id} />
         ))}

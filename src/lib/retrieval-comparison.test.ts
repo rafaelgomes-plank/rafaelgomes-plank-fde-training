@@ -43,7 +43,7 @@ describe("compareQuestion", () => {
       dollars: (700 * 2 + 20 * 10) / PER_MILLION,
     });
     expect(agent).toEqual({
-      text: `No, up to 100 [1].\n\nSources\n[1] Refunds (${LIMITS})`,
+      text: `No, up to 100 [1].\n\nSources\n- [1] Refunds (${LIMITS})`,
       usage: { input_tokens: 50, output_tokens: 25 },
       dollars: expect.closeTo(
         (20 * 2 + 10 * 10 + 30 * 0.1 + 15 * 0.5) / PER_MILLION,

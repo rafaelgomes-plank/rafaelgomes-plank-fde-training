@@ -1,3 +1,4 @@
+import { DisabledWhileInvestigating } from "@/components/investigation-scope";
 import {
   RequestPriorityBadge,
   RequestStatusBadge,
@@ -62,7 +63,11 @@ export function RequestDetail({ request }: { request: WorkRequest }) {
           <RequestStatusBadge status={request.status} />
         </>
       }
-      actions={<RequestStatusButtons request={request} />}
+      actions={
+        <DisabledWhileInvestigating>
+          <RequestStatusButtons request={request} />
+        </DisabledWhileInvestigating>
+      }
       details={
         <p className="leading-7 break-words whitespace-pre-wrap">
           {request.details}

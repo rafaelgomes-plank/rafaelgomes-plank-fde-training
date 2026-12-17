@@ -306,7 +306,9 @@ async function runInvestigate(question: string) {
     session.record(small, run.usage.knowledge, provider);
     session.record(small, run.usage.web, provider);
     session.remember(question, run.history);
-    console.log(`\n${printable(run.report)}\n\n${costLines(run)}`);
+    console.log(`\n${printable(run.report)}\n`);
+    if (run.error) console.log(`Error: ${printable(run.error)}\n`);
+    console.log(costLines(run));
   } catch (error) {
     console.error(`Error: ${printable((error as Error).message)}`);
   }

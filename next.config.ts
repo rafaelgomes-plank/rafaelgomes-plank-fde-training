@@ -8,9 +8,10 @@ const nextConfig: NextConfig = {
     "@electric-sql/pglite-pgvector",
     "tiktoken",
   ],
-  // The chat reads the knowledge base at runtime.
+  // The chat and the investigations read the knowledge base at runtime.
   outputFileTracingIncludes: {
     "/api/chat": ["./content/knowledge/**/*.md"],
+    "/requests/[id]": ["./content/knowledge/**/*.md"],
   },
   partialPrefetching: true,
   turbopack: {

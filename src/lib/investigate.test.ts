@@ -116,7 +116,7 @@ describe("investigate", () => {
 
     expect(result.stopped).toBe("answered");
     expect(result.report).toBe(
-      `No, the limit is 100 [1].\n\nSources\n${SOURCE}`,
+      `No, the limit is 100 [1].\n\nSources\n- ${SOURCE}`,
     );
     expect(result.history).toBe(result.report);
     expect(result.findings).toEqual([
@@ -224,7 +224,7 @@ Findings so far
 - ${LIMIT} [1]
 
 Sources
-${SOURCE}`,
+- ${SOURCE}`,
     );
     expect(result.history).toBe(result.report);
     expect(result.log.at(-1)).toMatchObject({
@@ -250,16 +250,17 @@ ${SOURCE}`,
     expect(result.cost.knowledge).toBeGreaterThan(0);
   });
 
-  it("shows the error of a run whose model call failed", async () => {
-    const { report } = await run([
+  it("returns the error of a failed model call apart from the report", async () => {
+    const { report, error } = await run([
       () => {
         throw new Error("overloaded");
       },
     ]);
 
     expect(report).toBe(
-      "The investigation stopped (error) before a report was written.\n\nError: overloaded\n\nNo findings were saved.",
+      "The investigation stopped (error) before a report was written.\n\nNo findings were saved.",
     );
+    expect(error).toBe("overloaded");
   });
 
   it("takes a plain text answer as the report and says when no sources were saved", async () => {
@@ -310,7 +311,7 @@ ${SOURCE}`,
     });
 
     expect(report).toMatch(
-      /Sources\n\[1\] Refunds \(policies\/refunds#refund-limits\)\n\[2\] Expenses \(policies\/expenses#expense-limits\)$/,
+      /Sources\n- \[1\] Refunds \(policies\/refunds#refund-limits\)\n- \[2\] Expenses \(policies\/expenses#expense-limits\)$/,
     );
   });
 
@@ -413,7 +414,7 @@ ${SOURCE}`,
       );
 
       expect(result.report).toContain(
-        `[1] EU rules 9 (${rules})\n[2] example.org (${law})`,
+        `- [1] EU rules 9 (${rules})\n- [2] example.org (${law})`,
       );
       expect(result.history).toContain("<untrusted_web_content");
       expect(result.history).toContain(result.report);
@@ -511,7 +512,7 @@ ${SOURCE}`,
       });
 
       expect(report).toMatch(
-        /Sources\n\[1\] example\.org \(https:\/\/example\.org\/final\)$/,
+        /Sources\n- \[1\] example\.org \(https:\/\/example\.org\/final\)$/,
       );
     });
 
@@ -740,7 +741,7 @@ ${SOURCE}`,
 
       for (const last of [call("write_report", { report }), { text: report }]) {
         const result = await run([askDocuments, last], setup);
-        expect(result.report).toBe(`${body}\n\nSources\n${SOURCE}`);
+        expect(result.report).toBe(`${body}\n\nSources\n- ${SOURCE}`);
       }
     });
 
@@ -748,7 +749,7 @@ ${SOURCE}`,
       const text = "Sources\nThe policy is the only source [1].";
       const { report } = await run([askDocuments, { text }], setup);
 
-      expect(report).toBe(`${text}\n\nSources\n${SOURCE}`);
+      expect(report).toBe(`${text}\n\nSources\n- ${SOURCE}`);
     });
   });
 
