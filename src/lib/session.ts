@@ -1,11 +1,12 @@
-import type {
-  Effort,
-  Message,
-  Price,
-  Provider,
-  StreamEvents,
-  ToolCall,
-  Usage,
+import {
+  type Effort,
+  type Message,
+  type Price,
+  priced,
+  type Provider,
+  type StreamEvents,
+  type ToolCall,
+  type Usage,
 } from "@/lib/providers";
 import type { Tool } from "@/lib/tool";
 
@@ -136,14 +137,6 @@ export class Session {
       unbilled_usd: sum(lines, (line) => line.unbilled_usd ?? 0),
     };
   }
-}
-
-// USD per million tokens.
-export function priced(price: Price, usage: Usage): number {
-  return (
-    (usage.input_tokens * price.input + usage.output_tokens * price.output) /
-    1_000_000
-  );
 }
 
 function addDollars(line: ModelCost, turn: Turn) {

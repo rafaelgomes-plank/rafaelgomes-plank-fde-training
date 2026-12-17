@@ -1,44 +1,48 @@
 # RAG and agentic retrieval compared
 
-`pnpm compare:retrieval` asks 10 questions about the knowledge base and answers each one twice with `claude-haiku-5-5`:
+`pnpm compare:retrieval` asks 10 questions about the knowledge base and answers each one twice. `claude-sonnet-5-5` writes both answers:
 
 - **RAG:** the 5 best chunks from `find`, pasted into a single call.
-- **Agent:** the investigation agent, which explores with `find`, `ls`, `cat` and `grep`, without the web.
+- **Agent:** the investigation analyst, without the web. It sends questions to a specialist on `claude-haiku-5-5`, which explores with `find`, `ls`, `cat` and `grep`.
 
-An answer is correct when it states the figure or rule that the document gives, cites the section that holds it, and has no claim that its sources don't support. The command prints only the questions, answers and token counts, and a person marks each answer.
+The command prints only the questions, answers, tokens and dollars, and a person marks each answer.
 
 ## Harder questions
 
 These are the questions in `QUESTIONS`, which the command asks. Most need 3 to 5 sections, and others ask for every rule of a kind, a date or sum worked out from the rules, or something the documents don't cover.
 
-Run twice on 2026-12-16, with search by meaning. An answer counts as complete when it states every rule the question needs. Claude read the answers against the documents, and no person has confirmed these marks. Tokens are input / output, added over both runs.
+Run twice on 2026-12-17. An answer counts as complete when it states every rule the question needs. Claude read the answers against the documents, and no person has confirmed these marks. Tokens are input / output, and everything is added over both runs.
 
-| #   | Question                                          | RAG complete | RAG tokens      | Agent complete | Agent tokens     |
-| --- | ------------------------------------------------- | ------------ | --------------- | -------------- | ---------------- |
-| 1   | 5 weeks in: course, referral, week off, insurance | 0 of 2       | 1,093 / 1,674   | 2 of 2         | 46,465 / 6,976   |
-| 2   | Shelf worth 260, reported 9 days after delivery   | 0 of 2       | 1,354 / 2,180   | 2 of 2         | 66,119 / 8,490   |
-| 3   | Every rule with a period of 2 business days       | 0 of 2       | 936 / 828       | 2 of 2         | 56,291 / 5,793   |
-| 4   | Everything a support lead approves or handles     | 2 of 2       | 1,044 / 933     | 2 of 2         | 42,057 / 4,808   |
-| 5   | Laptop and phone stolen on a business trip        | 2 of 2       | 1,314 / 1,878   | 2 of 2         | 64,308 / 6,252   |
-| 6   | A manager resigns: last day, course, 8 leave days | 2 of 2       | 1,150 / 1,915   | 2 of 2         | 48,215 / 5,010   |
-| 7   | Chair broken after 45 days, or assembled wrong    | 2 of 2       | 1,324 / 2,284   | 2 of 2         | 42,929 / 4,766   |
-| 8   | Pension (not covered) and children's insurance    | 2 of 2       | 1,098 / 315     | 2 of 2         | 26,532 / 1,843   |
-| 9   | Packed order: swap, address, appointment          | 2 of 2       | 1,068 / 2,049   | 2 of 2         | 41,694 / 4,726   |
-| 10  | Splitting a refund of 620 in two                  | 2 of 2       | 1,288 / 1,173   | 2 of 2         | 36,871 / 3,580   |
-|     | **Total**                                         | **14 of 20** | 11,669 / 15,229 | **20 of 20**   | 471,481 / 52,244 |
+| #   | Question                                          | RAG complete | RAG tokens      | RAG dollars | Agent complete | Agent tokens     | Agent dollars |
+| --- | ------------------------------------------------- | ------------ | --------------- | ----------- | -------------- | ---------------- | ------------- |
+| 1   | 5 weeks in: course, referral, week off, insurance | 0 of 2       | 1,093 / 1,237   | $0.0146     | 2 of 2         | 93,986 / 10,534  | $0.0508       |
+| 2   | Shelf worth 260, reported 9 days after delivery   | 0 of 2       | 1,354 / 1,774   | $0.0204     | 2 of 2         | 44,430 / 7,296   | $0.0387       |
+| 3   | Every rule with a period of 2 business days       | 0 of 2       | 936 / 585       | $0.0077     | 2 of 2         | 77,078 / 10,690  | $0.0475       |
+| 4   | Everything a support lead approves or handles     | 2 of 2       | 1,074 / 753     | $0.0097     | 2 of 2         | 62,720 / 6,710   | $0.0341       |
+| 5   | Laptop and phone stolen on a business trip        | 2 of 2       | 1,314 / 1,517   | $0.0178     | 2 of 2         | 129,195 / 14,738 | $0.0738       |
+| 6   | A manager resigns: last day, course, 8 leave days | 1 of 2       | 1,234 / 1,393   | $0.0164     | 2 of 2         | 95,361 / 9,446   | $0.0547       |
+| 7   | Chair broken after 45 days, or assembled wrong    | 0 of 2       | 1,354 / 1,632   | $0.0190     | 2 of 2         | 62,168 / 7,651   | $0.0405       |
+| 8   | Pension (not covered) and children's insurance    | 2 of 2       | 1,057 / 201     | $0.0041     | 2 of 2         | 70,314 / 4,789   | $0.0320       |
+| 9   | Packed order: swap, address, appointment          | 0 of 2       | 1,068 / 1,306   | $0.0152     | 2 of 2         | 59,136 / 7,293   | $0.0402       |
+| 10  | Splitting a refund of 620 in two                  | 1 of 2       | 1,285 / 1,121   | $0.0138     | 2 of 2         | 35,719 / 5,126   | $0.0277       |
+|     | **Total**                                         | **8 of 20**  | 11,769 / 11,519 | $0.1388     | **20 of 20**   | 730,107 / 84,273 | $0.4399       |
 
-- **Complete answers:** RAG missed rules whenever their sections weren't among its 5 chunks. On question 3 it listed 3 of the 5 rules without a warning that there could be more.
-- **Side details:** the agent added more of them and got some wrong. It assumed a purchase date, called an address change free without a source, and cited the wrong heading for some true facts.
-- **Strict marks:** by the rule above, where one unsupported claim or wrong citation fails an answer, `claude-sonnet-5-5` marked 14 of 20 correct for RAG and 12 of 20 for the agent.
-- **Cost:** at Haiku's prices, about $0.0004 a question for RAG and $0.0037 for the agent.
+- **Complete answers:** RAG missed rules whenever their sections weren't among its 5 chunks. On question 3 it listed 3 of the 6 rules without a warning that there could be more.
+- **Search by words:** Voyage's rate limit made 9 of RAG's 20 searches use words only. 2 of those 9 answers were complete, against 6 of the 11 that searched by meaning, so RAG's total is lower than it would be without the limit. The specialist lost searches to the limit too, but it can search again.
+- **Side details:** the agent added more of them, and some were wrong. It said two sources on packed orders don't clearly agree when they do, and that the manual gives no unit for a deadline of 10 business days.
+- **Cost:** about $0.007 a question for RAG and $0.022 for the agent, 3 times as much. The agent read 62 times more input tokens, but mostly on the small model, at a twentieth of the price.
 
-The questions were written to be hard for RAG, and 10 are too few for a general claim. Voyage refused some searches, so RAG's first answer to question 1 used search by words. Its second used search by meaning and was incomplete too.
+The questions were written to be hard for RAG, and 10 are too few for a general claim.
+
+### Before the analyst
+
+On 2026-12-16, `claude-haiku-5-5` wrote both answers and a single agent did the research. Over two runs of the same questions, 14 of 20 answers were complete for RAG and 20 of 20 for the agent, at about $0.0004 and $0.0037 a question. RAG had search by meaning for nearly every question then.
 
 ## First questions
 
-The command asked 10 simpler questions before, each with its answer in 1 or 2 short sections.
+The command asked 10 simpler questions before, each with its answer in 1 or 2 short sections. An answer is correct when it states the figure or rule that the document gives, cites the section that holds it, and has no claim that its sources don't support.
 
-Run on 2026-12-16 over 52 documents and 159 chunks, with search by meaning. For this run, `claude-sonnet-5-5` suggested the marks and a person confirmed all 20. Tokens are input / output.
+Run on 2026-12-16 with `claude-haiku-5-5` in both columns and the single agent, over 52 documents and 159 chunks, with search by meaning. For this run, `claude-sonnet-5-5` suggested the marks and a person confirmed all 20. Tokens are input / output.
 
 | #   | Question                                        | RAG     | RAG tokens    | Agent   | Agent tokens    |
 | --- | ----------------------------------------------- | ------- | ------------- | ------- | --------------- |

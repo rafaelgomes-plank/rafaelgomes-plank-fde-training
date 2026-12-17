@@ -448,3 +448,7 @@ To be revisited: decide for each one whether to fix it or drop it.
 ### Browser agent (from the review of WB-42, PR #50)
 
 - [ ] **Keep the agent from carrying data to another site in an address.** A page's text can trick the model into opening an address such as `https://site.com/?d=...` with data it has seen. That is a GET, so `context.route` in `src/lib/browser-agent.ts` lets it through. It matters most when the start is a private system with real data. Fix: when the start is private or a file, block `goto` to every other site, or ask the person first.
+
+### Investigation reports (from planning WB-44)
+
+- [ ] **Keep a report when its run reaches the time limit.** The analyst and the request page both stop at 300 seconds, so a run that uses all its time can be cut off before its report is saved, and its cost is lost. Fix: give the analyst less time on the page, such as 270 seconds, or raise the page's `maxDuration` if the Vercel plan allows it. `/investigate` in the terminal keeps its 300 seconds. Done when a run that reaches the limit saves and shows its partial report if it has findings, and otherwise shows why it stopped and keeps the last report.

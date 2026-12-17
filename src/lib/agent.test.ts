@@ -81,6 +81,7 @@ describe("runAgent", () => {
     expect(await result).toEqual({
       stopped: "answered",
       answer: "All done.",
+      steps: 2,
       usage: { input_tokens: 20, output_tokens: 10 },
     });
     expect(thoughts).toEqual(["Let me repeat it."]);
@@ -187,6 +188,7 @@ describe("runAgent", () => {
 
     expect(await result).toEqual({
       stopped: "steps",
+      steps: 2,
       usage: { input_tokens: 20, output_tokens: 10 },
     });
     expect(model.doGenerateCalls).toHaveLength(2);
@@ -213,6 +215,7 @@ describe("runAgent", () => {
 
     expect(await run(model, { dollars: 0.1 }).result).toEqual({
       stopped: "dollars",
+      steps: 2,
       usage: { input_tokens: 1_200_000, output_tokens: 0 },
     });
     expect(model.doGenerateCalls).toHaveLength(2);
@@ -245,6 +248,7 @@ describe("runAgent", () => {
 
     expect(await run(model, { seconds: 0.05 }).result).toEqual({
       stopped: "time",
+      steps: 1,
       usage: { input_tokens: 10, output_tokens: 5 },
     });
     expect(signal?.aborted).toBe(true);
@@ -293,6 +297,7 @@ describe("runAgent", () => {
     expect(await result).toEqual({
       stopped: "error",
       error: "overloaded",
+      steps: 1,
       usage: { input_tokens: 10, output_tokens: 5 },
     });
   });
@@ -311,11 +316,61 @@ describe("runAgent", () => {
     });
   });
 
-  it("throws before the first model call when the model has no price", async () => {
-    const model = scriptedModel({ text: "Hi" });
-    vi.spyOn(model, "modelId", "get").mockReturnValue("haiku");
+  it("runs a model with no price, without a dollar limit", async () => {
+    const step = {
+      calls: [["echo", { text: "again" }]] as [string, unknown][],
+      tokens: { input: 9_000_000, output: 0 },
+    };
+    const model = scriptedModel(step, step, { text: "Hi" });
+    vi.spyOn(model, "modelId", "get").mockReturnValue("unknown");
 
-    await expect(run(model).result).rejects.toThrow("has no listed price");
-    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(await run(model).result).toMatchObject({ answer: "Hi", steps: 3 });
+  });
+
+  it("counts the tokens its tools spend, also toward the dollar limit", async () => {
+    const costly = tool({
+      name: "costly",
+      description: "Calls the model itself.",
+      input: z.object({}),
+      run: async (_, context) => {
+        context?.spend?.({ input_tokens: 1_000_000, output_tokens: 1 });
+        return { ok: true, output: "done" };
+      },
+    });
+    const result = await runAgent({
+      model: scriptedModel({ calls: [["costly", {}]] }),
+      system: "Be useful.",
+      task: "Do it.",
+      tools: [costly],
+      limits: { dollars: 0.1 },
+      on: { thought: () => {}, tool: () => {} },
+    });
+
+    expect(result).toMatchObject({
+      stopped: "dollars",
+      usage: { input_tokens: 1_000_010, output_tokens: 6 },
+    });
+  });
+
+  it("stops when the signal it got is aborted, before or during the run", async () => {
+    const start = (signal: AbortSignal) =>
+      runAgent({
+        model: scriptedModel({ calls: [["stuck", {}]] }),
+        system: "Be useful.",
+        task: "Do it.",
+        tools: [stuck],
+        signal,
+        on: { thought: () => {}, tool: () => {} },
+      });
+    const controller = new AbortController();
+    const during = start(controller.signal);
+    setTimeout(() => controller.abort(), 20);
+
+    expect(await during).toMatchObject({ stopped: "time", steps: 1 });
+    expect(stuckSignal?.aborted).toBe(true);
+    expect(await start(AbortSignal.abort())).toMatchObject({
+      stopped: "time",
+      steps: 0,
+    });
   });
 });

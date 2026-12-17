@@ -1,20 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { languageModel, priceOf } from "@/lib/models";
+import { languageModel } from "@/lib/models";
 
 afterEach(() => {
   vi.unstubAllEnvs();
-});
-
-describe("priceOf", () => {
-  it("returns the listed price of a model", () => {
-    expect(priceOf("claude-haiku-5-5")).toEqual({ input: 0.1, output: 0.5 });
-    expect(priceOf("gpt-5.5")).toEqual({ input: 5, output: 30 });
-  });
-
-  it.each(["haiku", "unknown"])("throws for %s, which has no price", (id) => {
-    expect(() => priceOf(id)).toThrow(`The model "${id}" has no listed price`);
-  });
 });
 
 describe("languageModel", () => {

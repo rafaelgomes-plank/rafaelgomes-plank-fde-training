@@ -5,7 +5,12 @@ import { parseArgs, styleText } from "node:util";
 import { z } from "zod";
 
 import { closeDatabase } from "@/lib/db";
-import { investigate, REPORT_TOOL } from "@/lib/investigate";
+import {
+  type Entry,
+  investigate,
+  type Investigation,
+  REPORT_TOOL,
+} from "@/lib/investigate";
 import { languageModel } from "@/lib/models";
 import { printable } from "@/lib/printable";
 import {
@@ -15,7 +20,6 @@ import {
   EFFORTS,
   openai,
   type Provider,
-  type ToolCall,
 } from "@/lib/providers";
 import { research } from "@/lib/research";
 import { type ModelCost, Session } from "@/lib/session";
@@ -29,7 +33,7 @@ const HELP = `Commands:
   /model <provider> [model]   switch models, keeping the conversation
   /system [text]              show or replace the system prompt
   /research <question>        answer from policies and the web, with citations
-  /investigate <question>     let an agent look for the answer step by step
+  /investigate <question>     let agents research the documents and the web, and write a report
   /cost                       tokens and dollars so far
   /help                       this list
   /exit                       quit`;
@@ -247,11 +251,32 @@ async function runResearch(question: string) {
   }
 }
 
-function printAgentTool({ name, input, result }: ToolCall) {
-  // The report is printed in full right after its call.
-  console.log(toolLine(name, name === REPORT_TOOL ? undefined : input));
-  if (!result.ok)
-    console.log(styleText("red", `  ✗ ${printable(result.error)}`));
+const MARKS = { thought: "·", tool: "⚙", done: "✓" };
+
+function stepText(entry: Entry): string {
+  if (entry.kind === "thought") return entry.text;
+  if (entry.kind === "done") {
+    return `${entry.outcome}, ${entry.steps} steps, ${dollars(entry.dollars)}`;
+  }
+  // The report is printed in full after the log.
+  const input = entry.name === REPORT_TOOL ? "" : JSON.stringify(entry.input);
+  const error = entry.failed ? `✗ ${entry.result}` : "";
+  return `${entry.name} ${input} ${error}`;
+}
+
+function printEntry(entry: Entry) {
+  const clock = entry.at.toLocaleTimeString("en-GB");
+  const text = printable(stepText(entry)).replace(/\s+/g, " ").trim();
+  const line = `${clock} ${entry.agent.padEnd(9)} ${MARKS[entry.kind]} ${text}`;
+  const failed = entry.kind === "tool" && entry.failed;
+  console.log(styleText(failed ? "red" : "dim", line));
+}
+
+function costLines({ cost, total }: Investigation): string {
+  const agents = Object.entries(cost).map(
+    ([agent, usd]) => `${agent} ${dollars(usd)}`,
+  );
+  return `Cost: ${agents.join(", ")}, total ${dollars(total)}`;
 }
 
 // Keeps stopped runs too, so the person can ask about the findings.
@@ -260,7 +285,7 @@ async function runInvestigate(question: string) {
     console.log("Usage: /investigate <question>");
     return;
   }
-  const { provider, model } = session;
+  const { provider } = session;
   if (provider.name === "claude-cli") {
     console.log(
       "/investigate needs a model that can call tools, and claude-cli can't yet. Switch with /model anthropic or /model openai.",
@@ -268,17 +293,20 @@ async function runInvestigate(question: string) {
     return;
   }
   try {
-    const { report, history, usage } = await investigate({
+    const [small, large] = provider.models.map(({ id }) => id);
+    const run = await investigate(
       question,
-      model: languageModel(provider.name, model),
-      on: {
-        thought: (text) => console.log(printable(text)),
-        tool: printAgentTool,
+      {
+        analyst: languageModel(provider.name, large),
+        specialist: languageModel(provider.name, small),
       },
-    });
-    session.record(model, usage, provider);
-    session.remember(question, history);
-    console.log(`\n${printable(report)}`);
+      { on: { log: printEntry } },
+    );
+    session.record(large, run.usage.analyst, provider);
+    session.record(small, run.usage.knowledge, provider);
+    session.record(small, run.usage.web, provider);
+    session.remember(question, run.history);
+    console.log(`\n${printable(run.report)}\n\n${costLines(run)}`);
   } catch (error) {
     console.error(`Error: ${printable((error as Error).message)}`);
   }

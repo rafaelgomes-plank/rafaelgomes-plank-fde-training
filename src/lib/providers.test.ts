@@ -11,6 +11,7 @@ import {
   anthropic,
   claudeCli,
   type Completion,
+  costOf,
   openai,
   type Provider,
   runTool,
@@ -801,5 +802,18 @@ describe("strictSchema", () => {
       additionalProperties: false,
       properties: { count: { anyOf: [{ type: "integer" }, { type: "null" }] } },
     });
+  });
+});
+
+describe("costOf", () => {
+  const usage = { input_tokens: 1_000_000, output_tokens: 2_000_000 };
+
+  it("prices tokens at the model's listed price", () => {
+    expect(costOf("claude-haiku-5-5", usage)).toBeCloseTo(1.1, 12);
+    expect(costOf("gpt-5.5", usage)).toBeCloseTo(65, 12);
+  });
+
+  it.each(["haiku", "unknown"])("costs 0 for %s, which has no price", (id) => {
+    expect(costOf(id, usage)).toBe(0);
   });
 });

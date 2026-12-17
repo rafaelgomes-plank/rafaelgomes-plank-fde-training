@@ -15,6 +15,16 @@ export type Price = { input: number; output: number };
 
 export type Model = { id: string; price?: Price };
 
+const ANTHROPIC_MODELS: Model[] = [
+  { id: "claude-haiku-5-5", price: { input: 0.1, output: 0.5 } },
+  { id: "claude-sonnet-5-5", price: { input: 2, output: 10 } },
+];
+
+const OPENAI_MODELS: Model[] = [
+  { id: "gpt-5.4-mini", price: { input: 0.75, output: 4.5 } },
+  { id: "gpt-5.5", price: { input: 5, output: 30 } },
+];
+
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 export type Effort = (typeof EFFORTS)[number];
@@ -51,6 +61,20 @@ export type Usage = {
   // The reply stopped at maxTokens.
   truncated?: boolean;
 };
+
+export function priced(price: Price, usage: Usage): number {
+  return (
+    (usage.input_tokens * price.input + usage.output_tokens * price.output) /
+    1_000_000
+  );
+}
+
+// 0 for a model with no published price.
+export function costOf(modelId: string, usage: Usage): number {
+  const models = [...ANTHROPIC_MODELS, ...OPENAI_MODELS];
+  const price = models.find(({ id }) => id === modelId)?.price;
+  return price ? priced(price, usage) : 0;
+}
 
 export type Provider = {
   name: string;
@@ -96,7 +120,7 @@ function requireKey(variable: string, key: string | undefined): string {
   return key;
 }
 
-function addUsage(total: Usage, round: Partial<Usage>) {
+export function addUsage(total: Usage, round: Partial<Usage>) {
   total.input_tokens += round.input_tokens ?? 0;
   total.output_tokens += round.output_tokens ?? 0;
 }
@@ -161,10 +185,7 @@ export type AnthropicOptions = ConstructorParameters<typeof Anthropic>[0];
 
 export function anthropic(options?: AnthropicOptions): Provider {
   const name = "anthropic";
-  const models: Model[] = [
-    { id: "claude-haiku-5-5", price: { input: 0.1, output: 0.5 } },
-    { id: "claude-sonnet-5-5", price: { input: 2, output: 10 } },
-  ];
+  const models = ANTHROPIC_MODELS;
   let client: Anthropic | undefined;
 
   return {
@@ -311,10 +332,7 @@ export type OpenAIOptions = ConstructorParameters<typeof OpenAI>[0];
 
 export function openai(options?: OpenAIOptions): Provider {
   const name = "openai";
-  const models: Model[] = [
-    { id: "gpt-5.4-mini", price: { input: 0.75, output: 4.5 } },
-    { id: "gpt-5.5", price: { input: 5, output: 30 } },
-  ];
+  const models = OPENAI_MODELS;
   let client: OpenAI | undefined;
 
   return {

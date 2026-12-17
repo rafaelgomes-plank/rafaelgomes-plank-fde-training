@@ -8,15 +8,15 @@ import {
   type ToolSet,
 } from "ai";
 
-import { priceOf } from "@/lib/models";
 import {
+  addUsage,
+  costOf,
   DEFAULT_MAX_TOKENS,
   runTool,
   type ToolCall,
   type Usage,
 } from "@/lib/providers";
-import { priced } from "@/lib/session";
-import type { Tool, ToolResult } from "@/lib/tool";
+import type { Tool, ToolContext, ToolResult } from "@/lib/tool";
 
 export type Limits = { steps: number; dollars: number; seconds: number };
 
@@ -35,9 +35,11 @@ export type AgentRun = {
   system: string;
   task: string;
   tools: Tool[];
-  // The tool that ends the task.
-  done: string;
+  // The tool that ends the task. Without one, only an answer in text does.
+  done?: string;
   limits?: Partial<Limits>;
+  // Ends the run as "time", such as at the deadline of the agent that started it.
+  signal?: AbortSignal;
   on: AgentEvents;
 };
 
@@ -47,20 +49,23 @@ export type AgentResult = {
   answer?: string;
   // Why the model call failed, when `stopped` is "error".
   error?: string;
-  // A call that failed or was aborted reports no tokens, so it isn't counted.
+  // The model calls that replied.
+  steps: number;
+  // With the tokens its tools spent. A call that failed or was aborted reports none.
   usage: Usage;
 };
 
 const EXPIRED = Symbol("expired");
 
 // One deadline for the whole run, shared by every model and tool call.
-function startClock(seconds: number) {
+function startClock(seconds: number, parent?: AbortSignal) {
   const controller = new AbortController();
   const deadline = Date.now() + seconds * 1000;
-  const timer = setTimeout(
-    () => controller.abort(new Error("The time limit was reached")),
-    seconds * 1000,
-  );
+  const expire = () =>
+    controller.abort(new Error("The time limit was reached"));
+  const timer = setTimeout(expire, seconds * 1000);
+  parent?.addEventListener("abort", expire, { once: true });
+  if (parent?.aborted) expire();
   const expiry = new Promise<typeof EXPIRED>((resolve) => {
     controller.signal.addEventListener("abort", () => resolve(EXPIRED));
   });
@@ -68,7 +73,10 @@ function startClock(seconds: number) {
     signal: controller.signal,
     expired: () => controller.signal.aborted || Date.now() >= deadline,
     race: <T>(work: Promise<T>) => Promise.race([work, expiry]),
-    stop: () => clearTimeout(timer),
+    stop: () => {
+      clearTimeout(timer);
+      parent?.removeEventListener("abort", expire);
+    },
   };
 }
 
@@ -94,11 +102,12 @@ function runCalls(
   tools: Tool[],
   clock: Clock,
   on: AgentEvents,
+  spend: ToolContext["spend"],
 ): Promise<Answered[]> {
   return Promise.all(
     calls.map(async ({ toolCallId, toolName, input }) => {
       const raced = await clock.race(
-        runTool(tools, toolName, input, { signal: clock.signal }),
+        runTool(tools, toolName, input, { signal: clock.signal, spend }),
       );
       const result: ToolResult =
         raced === EXPIRED
@@ -132,14 +141,21 @@ export async function runAgent({
   tools,
   done,
   limits,
+  signal,
   on,
 }: AgentRun): Promise<AgentResult> {
   const { steps, dollars, seconds } = { ...DEFAULT_LIMITS, ...limits };
-  const price = priceOf(typeof model === "string" ? model : model.modelId);
+  const modelId = typeof model === "string" ? model : model.modelId;
   const declared = declare(tools);
   const messages: ModelMessage[] = [{ role: "user", content: task }];
   const usage: Usage = { input_tokens: 0, output_tokens: 0 };
-  const clock = startClock(seconds);
+  const clock = startClock(seconds, signal);
+  let taken = 0;
+  const spend = (spent: Usage) => addUsage(usage, spent);
+  const end = (
+    stopped: Stopped,
+    more: Pick<AgentResult, "answer" | "error"> = {},
+  ): AgentResult => ({ stopped, steps: taken, usage, ...more });
 
   const think = () =>
     clock.race(
@@ -154,42 +170,45 @@ export async function runAgent({
     );
 
   try {
-    for (let step = 1; step <= steps; step++) {
-      if (clock.expired()) return { stopped: "time", usage };
+    while (taken < steps) {
+      if (clock.expired()) return end("time");
 
       let reply: Awaited<ReturnType<typeof think>>;
       try {
         reply = await think();
       } catch (error) {
-        if (clock.expired()) return { stopped: "time", usage };
-        return { stopped: "error", error: (error as Error).message, usage };
+        if (clock.expired()) return end("time");
+        return end("error", { error: (error as Error).message });
       }
-      if (reply === EXPIRED) return { stopped: "time", usage };
+      if (reply === EXPIRED) return end("time");
 
-      usage.input_tokens += reply.usage.inputTokens ?? 0;
-      usage.output_tokens += reply.usage.outputTokens ?? 0;
+      taken++;
+      spend({
+        input_tokens: reply.usage.inputTokens ?? 0,
+        output_tokens: reply.usage.outputTokens ?? 0,
+      });
       if (reply.finishReason === "length") {
         const error = `The model's reply was cut off at ${DEFAULT_MAX_TOKENS} tokens.`;
-        return { stopped: "error", error, usage };
+        return end("error", { error });
       }
 
       const text = reply.text.trim();
       if (reply.toolCalls.length === 0) {
-        if (text) return { stopped: "answered", answer: text, usage };
+        if (text) return end("answered", { answer: text });
         const error = `The model sent an empty reply (${reply.finishReason}).`;
-        return { stopped: "error", error, usage };
+        return end("error", { error });
       }
       if (text) on.thought(text);
 
       // This step's tools still run when its call crossed the dollar limit, so a finished report is kept.
-      const answered = await runCalls(reply.toolCalls, tools, clock, on);
+      const answered = await runCalls(reply.toolCalls, tools, clock, on, spend);
       for (const { toolName, result } of answered) {
         if (toolName === done && result.ok) {
-          return { stopped: "answered", answer: result.output, usage };
+          return end("answered", { answer: result.output });
         }
       }
-      if (clock.expired()) return { stopped: "time", usage };
-      if (priced(price, usage) >= dollars) return { stopped: "dollars", usage };
+      if (clock.expired()) return end("time");
+      if (costOf(modelId, usage) >= dollars) return end("dollars");
 
       // The SDK answers invalid calls itself; runTool already did, so its message would repeat them.
       messages.push(
@@ -197,7 +216,7 @@ export async function runAgent({
         toolMessage(answered),
       );
     }
-    return { stopped: "steps", usage };
+    return end("steps");
   } finally {
     clock.stop();
   }

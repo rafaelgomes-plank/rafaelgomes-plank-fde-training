@@ -1,11 +1,10 @@
 import { parseArgs, styleText } from "node:util";
 
-import { languageModel, priceOf } from "@/lib/models";
+import { languageModel } from "@/lib/models";
 import { printable, printableJson } from "@/lib/printable";
-import type { Usage } from "@/lib/providers";
+import { costOf, type Usage } from "@/lib/providers";
 import { scrape } from "@/lib/scrape";
 import { scrapeCache } from "@/lib/scrape-cache";
-import { priced } from "@/lib/session";
 import { Supplier } from "@/lib/supplier";
 
 const MODEL = "claude-haiku-5-5";
@@ -41,7 +40,7 @@ function readArgs() {
 }
 
 function spent(usage: Usage): string {
-  const dollars = priced(priceOf(MODEL), usage).toFixed(4);
+  const dollars = costOf(MODEL, usage).toFixed(4);
   return `${usage.input_tokens} tokens in, ${usage.output_tokens} out, $${dollars}`;
 }
 

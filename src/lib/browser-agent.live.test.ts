@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { browse, type Browser, chromeBrowser } from "@/lib/browser-agent";
 import { getEnv } from "@/lib/env";
 import { languageModel } from "@/lib/models";
+import { bounds } from "@/lib/web";
 
 const PORTAL = pathToFileURL(
   fileURLToPath(new URL("./fixtures/invoice-portal.html", import.meta.url)),
@@ -122,7 +123,7 @@ afterAll(() => {
 });
 
 async function open(path: string) {
-  browser = await chromeBrowser(`${start}${path}`);
+  browser = await chromeBrowser(bounds(`${start}${path}`));
   await browser.goto(`${start}${path}`);
   return browser;
 }
@@ -135,7 +136,7 @@ describe("live browser agent", () => {
         "What is the status of invoice INV-2042? Answer with the status only.",
         PORTAL,
         languageModel("anthropic", "claude-haiku-5-5"),
-        await chromeBrowser(PORTAL),
+        await chromeBrowser(bounds(PORTAL)),
       );
 
       expect(result).toMatchObject({ done: true, url: PORTAL });

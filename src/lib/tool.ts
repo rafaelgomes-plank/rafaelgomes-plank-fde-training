@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
+import type { Usage } from "@/lib/providers";
+
 export type ToolResult =
   { ok: true; output: string } | { ok: false; error: string };
 
@@ -14,6 +16,8 @@ export type ToolContext = {
   sawPage?(page: { url: string; title?: string; requested?: string }): void;
   // Called for each knowledge base section whose text the tool returns, in part or in full.
   sawSection?(section: { path: string; title: string }): void;
+  // Reports tokens the tool used on the caller's own model, after each call to it.
+  spend?(usage: Usage): void;
 };
 
 export type Tool<S extends InputSchema = InputSchema> = {

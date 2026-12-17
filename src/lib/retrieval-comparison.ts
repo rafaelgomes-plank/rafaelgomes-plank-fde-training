@@ -5,7 +5,12 @@ import { generateText, type LanguageModel } from "ai";
 import type { Embedder } from "@/lib/embeddings";
 import { investigate } from "@/lib/investigate";
 import { find, type SearchMode } from "@/lib/knowledge";
-import { DEFAULT_MAX_TOKENS, type Usage } from "@/lib/providers";
+import {
+  addUsage,
+  costOf,
+  DEFAULT_MAX_TOKENS,
+  type Usage,
+} from "@/lib/providers";
 
 export const QUESTIONS = [
   "I joined 5 weeks ago. Right now, can I take a 700 course on the company, earn the bonus for referring a friend, book a week off, and add my partner to my health insurance? What does each one cost or require?",
@@ -28,7 +33,14 @@ Use only the sections you are given, and never guess. Copy limits, amounts and d
 
 Lead with the answer, in short, plain sentences.`;
 
-export type Answer = { text: string; usage: Usage };
+export type Answer = { text: string; usage: Usage; dollars: number };
+
+export type Models = {
+  // Writes both answers.
+  writer: LanguageModel;
+  specialist: LanguageModel;
+  embedder?: Embedder;
+};
 
 // Traditional RAG: the best chunks pasted into a single call.
 async function answerFromChunks(
@@ -49,27 +61,26 @@ async function answerFromChunks(
     prompt: `${sections.join("\n\n")}\n\nQuestion: ${question}`,
     maxOutputTokens: DEFAULT_MAX_TOKENS,
   });
-  return {
-    text,
-    mode,
-    usage: {
-      input_tokens: usage.inputTokens ?? 0,
-      output_tokens: usage.outputTokens ?? 0,
-    },
+  const spent: Usage = {
+    input_tokens: usage.inputTokens ?? 0,
+    output_tokens: usage.outputTokens ?? 0,
   };
+  const id = typeof model === "string" ? model : model.modelId;
+  return { text, mode, usage: spent, dollars: costOf(id, spent) };
 }
 
 async function answerWithAgent(
   question: string,
-  model: LanguageModel,
+  { writer, specialist }: Models,
 ): Promise<Answer> {
-  const { report, usage } = await investigate({
+  const run = await investigate(
     question,
-    model,
-    web: false,
-    on: { thought: () => {}, tool: () => {} },
-  });
-  return { text: report, usage };
+    { analyst: writer, specialist },
+    { web: false },
+  );
+  const usage: Usage = { input_tokens: 0, output_tokens: 0 };
+  for (const spent of Object.values(run.usage)) addUsage(usage, spent);
+  return { text: run.report, usage, dollars: run.total };
 }
 
 export type Compared = {
@@ -80,9 +91,9 @@ export type Compared = {
 
 export async function compareQuestion(
   question: string,
-  { model, embedder }: { model: LanguageModel; embedder?: Embedder },
+  models: Models,
 ): Promise<Compared> {
-  const rag = await answerFromChunks(question, model, embedder);
-  const agent = await answerWithAgent(question, model);
+  const rag = await answerFromChunks(question, models.writer, models.embedder);
+  const agent = await answerWithAgent(question, models);
   return { question, rag, agent };
 }
