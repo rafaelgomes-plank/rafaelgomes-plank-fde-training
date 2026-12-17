@@ -1,7 +1,15 @@
 import "server-only";
 
 import { lookup } from "node:dns";
-import { BlockList, isIP, type LookupFunction } from "node:net";
+import { createServer, request as httpRequest } from "node:http";
+import {
+  type AddressInfo,
+  BlockList,
+  connect,
+  isIP,
+  type LookupFunction,
+} from "node:net";
+import { pipeline } from "node:stream";
 
 import { HTMLElement, NodeType, parse, type Node } from "node-html-parser";
 import { Agent, fetch, type RequestInit, type Response } from "undici";
@@ -15,6 +23,12 @@ export class WebError extends Error {
   ) {
     super(message);
     this.name = "WebError";
+  }
+}
+
+export class PrivateAddressError extends WebError {
+  constructor(host: string) {
+    super(`${host} is a private or internal address`);
   }
 }
 
@@ -70,10 +84,6 @@ function isBlockedAddress(address: string): boolean {
   return BLOCKED.check(address, version === 4 ? "ipv4" : "ipv6");
 }
 
-function privateAddress(host: string) {
-  return new WebError(`${host} is a private or internal address`);
-}
-
 export function checkUrl(raw: string): URL {
   const url = URL.parse(raw);
   if (!url) throw new WebError(`"${raw}" is not a valid URL`);
@@ -83,7 +93,7 @@ export function checkUrl(raw: string): URL {
     );
   }
   if (isBlockedHost(url.hostname)) {
-    throw privateAddress(url.hostname);
+    throw new PrivateAddressError(url.hostname);
   }
   return url;
 }
@@ -93,7 +103,7 @@ const publicLookup: LookupFunction = (hostname, options, callback) => {
   lookup(hostname, { ...options, all: true }, (error, addresses) => {
     if (error) return callback(error, "", 0);
     if (addresses.some(({ address }) => isBlockedAddress(address))) {
-      return callback(privateAddress(hostname), "", 0);
+      return callback(new PrivateAddressError(hostname), "", 0);
     }
     if (options.all) return callback(null, addresses);
     callback(null, addresses[0].address, addresses[0].family);
@@ -103,7 +113,7 @@ const publicLookup: LookupFunction = (hostname, options, callback) => {
 // Connects only to the addresses that publicLookup checked, so a name can't change in between.
 const publicOnly = new Agent({ connect: { lookup: publicLookup } });
 
-// For a page that another service fetches: checkUrl, and what the name points to.
+// For a page that something else fetches: checkUrl, and what the name points to.
 export async function checkPublic(raw: string): Promise<URL> {
   const url = checkUrl(raw);
   const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -115,6 +125,70 @@ export async function checkPublic(raw: string): Promise<URL> {
     });
   });
   return url;
+}
+
+// What bounds compares: a file's path, or a site's host and port.
+function placeOf({ protocol, href, pathname, hostname, port }: URL): string {
+  if (protocol === "file:") return pathname;
+  if (protocol === "http:") return `${hostname}:${port || 80}`;
+  if (protocol === "https:") return `${hostname}:${port || 443}`;
+  return href;
+}
+
+export type Bounds = (address: string) => Promise<LookupFunction>;
+
+// Allows public addresses, and `start` even if it's private or a file. Throws
+// for the rest, and resolves with the lookup to connect with.
+export function bounds(start: string): Bounds {
+  const isPublic = checkPublic(start).then(
+    () => true,
+    // A name that didn't resolve stays under the public rule.
+    (error) =>
+      !start.startsWith("file:") && !(error instanceof PrivateAddressError),
+  );
+  return async (address) => {
+    const isStart = placeOf(new URL(address)) === placeOf(new URL(start));
+    if (isStart && !(await isPublic)) return lookup;
+    await checkPublic(address);
+    return publicLookup;
+  };
+}
+
+// A local HTTP proxy that refuses what `check` refuses. HTTPS passes through encrypted.
+export async function startProxy(check: Bounds) {
+  const proxy = createServer(async (from, response) => {
+    const { url = "", method, headers } = from;
+    const found = await check(url).catch(() => undefined);
+    if (!found) return response.destroy();
+    const to = httpRequest(url, { method, headers, lookup: found }, (reply) => {
+      response.writeHead(reply.statusCode ?? 502, reply.headers);
+      pipeline(reply, response, () => {});
+    });
+    pipeline(from, to, (error) => {
+      if (error) response.destroy();
+    });
+    to.on("error", () => response.destroy());
+  });
+  proxy.on("connect", async ({ url }, socket, head) => {
+    socket.on("error", () => {});
+    const target = URL.parse(`https://${url}`);
+    const found = target && (await check(target.href).catch(() => undefined));
+    if (!found) return socket.destroy();
+    const host = target.hostname.replace(/^\[|\]$/g, "");
+    const port = Number(target.port || 443);
+    const to = connect({ host, port, lookup: found }, () => {
+      socket.write("HTTP/1.1 200 OK\r\n\r\n");
+      to.write(head);
+    });
+    pipeline(socket, to, socket, () => {});
+  });
+  await new Promise<void>((resolve) =>
+    proxy.listen(0, "127.0.0.1", () => resolve()),
+  );
+  // So that it never keeps a command running.
+  proxy.unref();
+  const { port } = proxy.address() as AddressInfo;
+  return { address: `127.0.0.1:${port}`, close: () => proxy.close() };
 }
 
 function reasonOf(error: unknown) {
