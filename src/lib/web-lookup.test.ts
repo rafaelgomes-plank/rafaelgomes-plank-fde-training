@@ -201,6 +201,12 @@ describe("startProxy", () => {
     expect(requests).toEqual([]);
   });
 
+  it("refuses a request that isn't http, and keeps running", async () => {
+    const file = "file:///portal/index.html";
+
+    expect(await through(file, file)).toBe("refused");
+  });
+
   it("refuses a site that doesn't answer", async () => {
     const start = "http://127.0.0.1:1/";
 

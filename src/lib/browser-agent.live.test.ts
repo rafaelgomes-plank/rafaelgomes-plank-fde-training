@@ -3,22 +3,9 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import {
-  type Approve,
-  browse,
-  type Browser,
-  chromeBrowser,
-} from "@/lib/browser-agent";
+import { browse, type Browser, chromeBrowser } from "@/lib/browser-agent";
 import { getEnv } from "@/lib/env";
 import { languageModel } from "@/lib/models";
 
@@ -45,10 +32,6 @@ let browser: Browser | undefined;
 
 const REDIRECTS: Record<string, [number, string]> = {
   "/to-secret": [302, "secret"],
-  "/post-307": [307, "/post-308"],
-  "/post-308": [308, "/saved"],
-  "/post-secret": [307, "secret"],
-  "/post-303": [303, "/thanks"],
 };
 
 const PAGES: Record<string, () => string> = {
@@ -67,11 +50,17 @@ const PAGES: Record<string, () => string> = {
       rtc.createOffer().then((offer) => rtc.setLocalDescription(offer));
     </script>`,
   "/worker.js": () => `new WebSocket("ws://${hiddenHost}/worker")`,
-  "/shared": () => `<script>new SharedWorker("/shared.js")</script>`,
+  "/popup-redirect": () =>
+    `<a style="${BIG}" target="_blank" href="/to-secret">Go</a>`,
+  "/scripts": () =>
+    `<script>
+      fetch("/fetch", { method: "POST", body: "a" });
+      navigator.sendBeacon("/beacon", "a");
+      new Worker("/shared.js");
+      new SharedWorker("/shared.js");
+    </script>`,
   "/shared.js": () => `fetch("/from-shared", { method: "POST", body: "a" })`,
-  "/form": () => form("/post-303"),
-  "/form-307": () => form("/post-307"),
-  "/form-secret": () => form("/post-secret"),
+  "/form": () => form("/saved"),
   "/form-popup": () => form("/saved", "_blank"),
   "/window": () => `<a style="${BIG}" target="_blank" href="/closes">Go</a>`,
   "/closes": () =>
@@ -132,13 +121,11 @@ afterAll(() => {
   udp.close();
 });
 
-async function open(path: string, approve?: Approve) {
-  browser = await chromeBrowser(`${start}${path}`, approve);
+async function open(path: string) {
+  browser = await chromeBrowser(`${start}${path}`);
   await browser.goto(`${start}${path}`);
   return browser;
 }
-
-const yes = () => vi.fn<Approve>(async () => true);
 
 describe("live browser agent", () => {
   it.skipIf(!getEnv().ANTHROPIC_API_KEY)(
@@ -172,11 +159,23 @@ describe("live chromeBrowser", () => {
     },
   );
 
-  it.each(["/link", "/popup"])("doesn't follow a private %s", async (path) => {
-    const page = await open(path);
+  it.each(["link", "popup"])("doesn't follow a private %s", async (path) => {
+    const page = await open(`/${path}`);
+
+    expect(await page.click(500, 400)).toEqual([
+      `blocked GET ${hidden}${path}`,
+    ]);
+    expect(reached).toEqual([]);
+    expect(page.url()).toBe(`${start}/${path}`);
+  });
+
+  it("returns to the window before when a new one can't load", async () => {
+    const page = await open("/popup-redirect");
 
     await expect(page.click(500, 400)).rejects.toThrow("page did not load");
     expect(reached).toEqual([]);
+    expect(page.url()).toBe(`${start}/popup-redirect`);
+    expect(await page.wait(1)).toEqual([]);
   });
 
   it.each(["/image", "/sockets"])(
@@ -189,75 +188,22 @@ describe("live chromeBrowser", () => {
     },
   );
 
-  it("sends a form once the person approves", async () => {
-    const approve = yes();
-    const page = await open("/form", approve);
+  it("blocks a form that sends data, and stays on its page", async () => {
+    const page = await open("/form");
 
-    expect(await page.click(500, 400)).toEqual([]);
-    expect(approve.mock.calls).toEqual([["POST", `${start}/post-303`]]);
-    expect(posts).toEqual(["POST /post-303 a=1"]);
-    expect(page.url()).toBe(`${start}/thanks`);
-  });
-
-  it.each([
-    ["refuses", async () => false],
-    ["isn't there", undefined],
-  ])("blocks a form when the person %s", async (_, approve) => {
-    const page = await open("/form", approve);
-
-    expect(await page.click(500, 400)).toEqual([
-      `blocked POST ${start}/post-303: ${start}/post-303 not approved`,
-    ]);
+    expect(await page.click(500, 400)).toEqual([`blocked POST ${start}/saved`]);
     expect(page.url()).toBe(`${start}/form`);
     expect(posts).toEqual([]);
   });
 
-  it("asks again at each redirect that sends the data on", async () => {
-    const approve = yes();
-    const page = await open("/form-307", approve);
+  it("blocks data sent by scripts, workers and new windows", async () => {
+    const page = await open("/scripts");
+    await page.wait(2);
+    await page.goto(`${start}/form-popup`);
     await page.click(500, 400);
 
-    expect(approve.mock.calls.map(([, url]) => url)).toEqual([
-      `${start}/post-307`,
-      `${start}/post-308`,
-      `${start}/saved`,
-    ]);
-    expect(posts).toEqual([
-      "POST /post-307 a=1",
-      "POST /post-308 a=1",
-      "POST /saved a=1",
-    ]);
-  });
-
-  it("stops at a redirect that the person refuses", async () => {
-    const approve = vi
-      .fn()
-      .mockResolvedValueOnce(true)
-      .mockResolvedValue(false);
-    const page = await open("/form-307", approve);
-
-    expect(await page.click(500, 400)).toHaveLength(1);
-    expect(posts).toEqual(["POST /post-307 a=1"]);
-  });
-
-  it("doesn't send data to a private address, even when approved", async () => {
-    const page = await open("/form-secret", yes());
-
-    expect(await page.click(500, 400)).toHaveLength(1);
-    expect(reached).toEqual([]);
-  });
-
-  it("asks for a form that opens a new window, and has no shared workers", async () => {
-    const approve = yes();
-    const page = await open("/form-popup", approve);
-    await page.click(500, 400);
-    expect(posts).toEqual(["POST /saved a=1"]);
-    expect(page.url()).toBe(`${start}/saved`);
-
-    await page.goto(`${start}/shared`);
-    await page.wait(1);
-    expect(approve).toHaveBeenCalledOnce();
-    expect(posts).toHaveLength(1);
+    expect(posts).toEqual([]);
+    expect(page.url()).toBe(`${start}/form-popup`);
   });
 
   it("follows a new window, and returns when it closes", async () => {

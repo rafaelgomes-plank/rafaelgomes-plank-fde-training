@@ -160,14 +160,21 @@ export async function startProxy(check: Bounds) {
     const { url = "", method, headers } = from;
     const found = await check(url).catch(() => undefined);
     if (!found) return response.destroy();
-    const to = httpRequest(url, { method, headers, lookup: found }, (reply) => {
-      response.writeHead(reply.statusCode ?? 502, reply.headers);
-      pipeline(reply, response, () => {});
-    });
-    pipeline(from, to, (error) => {
-      if (error) response.destroy();
-    });
-    to.on("error", () => response.destroy());
+    try {
+      const to = httpRequest(
+        url,
+        { method, headers, lookup: found },
+        (reply) => {
+          response.writeHead(reply.statusCode ?? 502, reply.headers);
+          pipeline(reply, response, () => {});
+        },
+      );
+      pipeline(from, to, () => {});
+      to.on("error", () => response.destroy());
+    } catch {
+      // Chrome only sends http addresses here, but any local program can send others.
+      response.destroy();
+    }
   });
   proxy.on("connect", async ({ url }, socket, head) => {
     socket.on("error", () => {});

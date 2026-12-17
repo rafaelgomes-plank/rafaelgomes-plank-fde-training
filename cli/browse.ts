@@ -1,4 +1,3 @@
-import { createInterface } from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
 
 import { type Action, browse, chromeBrowser } from "@/lib/browser-agent";
@@ -20,26 +19,10 @@ function readArgs() {
   if (!start || !/^(https?|file):$/.test(start.protocol)) {
     throw new Error(`--start must be an http, https or file URL. ${USAGE}`);
   }
+  if (start.username || start.password) {
+    throw new Error("--start can't contain a user name or password");
+  }
   return { start: start.href, task };
-}
-
-let waited = 0;
-
-async function approve(method: string, url: string): Promise<boolean> {
-  if (!process.stdin.isTTY) return false;
-  const began = Date.now();
-  const { stdin: input, stdout: output } = process;
-  const terminal = createInterface({ input, output });
-  // Ctrl+C ends the command, and closing the input counts as a no.
-  terminal.on("SIGINT", () => process.kill(process.pid, "SIGINT"));
-  const closed = new Promise<string>((resolve) =>
-    terminal.on("close", () => resolve("")),
-  );
-  const question = printable(`Send ${method} ${url}? (y/N) `);
-  const answer = await Promise.race([terminal.question(question), closed]);
-  terminal.close();
-  waited += Date.now() - began;
-  return answer.trim().toLowerCase() === "y";
 }
 
 function oneLine(text: string): string {
@@ -51,31 +34,30 @@ function printAction({ why, ...action }: Action) {
   console.log(`${line} ${styleText("dim", `(${oneLine(why)})`)}`);
 }
 
-async function main() {
-  const { start, task } = readArgs();
-  const model = languageModel("anthropic", MODEL);
-  const browser = await chromeBrowser(start, approve);
-  const { done, text, url, steps, usage } = await browse(
-    task,
-    start,
-    model,
-    browser,
-    {
-      on: printAction,
-      waited: () => waited,
-    },
-  );
-  if (done) console.log(printable(`\n${text}\nSource: ${url}`));
-  if (!done) {
-    for (const { action, outcome } of steps) {
-      if (outcome !== "done") console.error(oneLine(`${action}: ${outcome}`));
-    }
-    console.error(styleText("red", printable(`\n${text}\nEnded at: ${url}`)));
-    process.exitCode = 1;
+type Run = Awaited<ReturnType<typeof browse>>;
+
+function printResult({ done, text, url, steps }: Run) {
+  if (done) return console.log(printable(`\n${text}\nSource: ${url}`));
+  for (const { action, outcome } of steps) {
+    if (outcome !== "done") console.error(oneLine(`${action}: ${outcome}`));
   }
+  console.error(styleText("red", printable(`\n${text}\nEnded at: ${url}`)));
+  process.exitCode = 1;
+}
+
+function printCost({ usage }: Run) {
   const dollars = priced(priceOf(MODEL), usage).toFixed(4);
   const spent = `${usage.input_tokens} tokens in, ${usage.output_tokens} out, $${dollars}`;
   console.log(styleText("dim", spent));
+}
+
+async function main() {
+  const { start, task } = readArgs();
+  const model = languageModel("anthropic", MODEL);
+  const browser = await chromeBrowser(start);
+  const run = await browse(task, start, model, browser, { on: printAction });
+  printResult(run);
+  printCost(run);
 }
 
 main().catch((error: Error) => {

@@ -130,7 +130,7 @@ describe("browse", () => {
     const goto = vi.fn().mockRejectedValue(new Error("net::ERR_FAILED"));
     const click = vi
       .fn()
-      .mockResolvedValueOnce(["blocked POST http://a/: not approved"])
+      .mockResolvedValueOnce(["blocked POST http://a/"])
       .mockRejectedValueOnce(new Error("took over 30 seconds"));
     const { result, prompts } = await run(
       [says(CLICK), says(CLICK), says(DONE)],
@@ -140,7 +140,7 @@ describe("browse", () => {
     expect(result.done).toBe(true);
     expect(result.steps.map(({ outcome }) => outcome)).toEqual([
       "page did not load",
-      "done; blocked POST http://a/: not approved",
+      "done; blocked POST http://a/",
       "took over 30 seconds",
     ]);
     expect(JSON.stringify(prompts[0])).toContain("page did not load");
@@ -193,7 +193,7 @@ describe("browse", () => {
     expect(result.text).toBe("The model took over 45 seconds");
   });
 
-  it("stops after 5 minutes, without the time spent waiting for approval", async () => {
+  it("stops after 5 minutes", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const click = vi.fn(async () => {
       vi.setSystemTime(Date.now() + 200_000);
@@ -207,10 +207,6 @@ describe("browse", () => {
       text: "Stopped after 5 minutes",
     });
     expect(stopped.result.steps).toHaveLength(3);
-
-    const waited = () => 150_000;
-    const kept = await run(replies, fakeBrowser({ click }), { waited });
-    expect(kept.result.done).toBe(true);
   });
 });
 
