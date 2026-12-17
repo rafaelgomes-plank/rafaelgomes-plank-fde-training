@@ -1,9 +1,10 @@
 import { parseArgs, styleText } from "node:util";
 
 import { type Action, browse, chromeBrowser } from "@/lib/browser-agent";
-import { languageModel, priceOf } from "@/lib/models";
+import { languageModel } from "@/lib/models";
 import { printable } from "@/lib/printable";
-import { priced } from "@/lib/session";
+import { costOf } from "@/lib/providers";
+import { bounds } from "@/lib/web";
 
 const MODEL = "claude-haiku-5-5";
 const USAGE = 'Usage: pnpm browse --start <url> "<task>"';
@@ -46,7 +47,7 @@ function printResult({ done, text, url, steps }: Run) {
 }
 
 function printCost({ usage }: Run) {
-  const dollars = priced(priceOf(MODEL), usage).toFixed(4);
+  const dollars = costOf(MODEL, usage).toFixed(4);
   const spent = `${usage.input_tokens} tokens in, ${usage.output_tokens} out, $${dollars}`;
   console.log(styleText("dim", spent));
 }
@@ -54,8 +55,10 @@ function printCost({ usage }: Run) {
 async function main() {
   const { start, task } = readArgs();
   const model = languageModel("anthropic", MODEL);
-  const browser = await chromeBrowser(start);
-  const run = await browse(task, start, model, browser, { on: printAction });
+  const browser = await chromeBrowser(bounds(start));
+  const run = await browse(task, start, model, browser, {
+    on: { action: printAction },
+  });
   printResult(run);
   printCost(run);
 }

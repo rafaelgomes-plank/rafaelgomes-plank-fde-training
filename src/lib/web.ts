@@ -154,6 +154,12 @@ export function bounds(start: string): Bounds {
   };
 }
 
+// Allows public addresses only.
+export const publicBounds: Bounds = async (address) => {
+  await checkPublic(address);
+  return publicLookup;
+};
+
 // A local, read-only HTTP proxy that refuses what `check` refuses. HTTPS passes
 // through encrypted, so its methods can't be checked here.
 export async function startProxy(check: Bounds) {

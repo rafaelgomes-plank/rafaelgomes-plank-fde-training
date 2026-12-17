@@ -17,6 +17,7 @@ import {
   bounds,
   checkPublic,
   fetchPage,
+  publicBounds,
   readPage,
   startProxy,
   WebError,
@@ -154,6 +155,16 @@ describe("bounds", () => {
     addresses = [{ address: "127.0.0.1", family: 4 }];
 
     await expect(check("http://public.example.com/")).rejects.toThrow(REFUSED);
+  });
+});
+
+describe("publicBounds", () => {
+  it("refuses a private address or name, which bounds allows as a start", async () => {
+    await expect(publicBounds("http://10.0.0.5/")).rejects.toThrow();
+    await expect(publicBounds(address)).rejects.toThrow(REFUSED);
+
+    addresses = [{ address: "8.8.8.8", family: 4 }];
+    await expect(publicBounds(address)).resolves.toBeTypeOf("function");
   });
 });
 

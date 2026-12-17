@@ -2,20 +2,23 @@ import { closeDatabase } from "@/lib/db";
 import { getEmbedder } from "@/lib/embeddings";
 import { languageModel } from "@/lib/models";
 import { printable } from "@/lib/printable";
-import type { Usage } from "@/lib/providers";
+import { addUsage, type Usage } from "@/lib/providers";
 import {
   type Answer,
   type Compared,
   compareQuestion,
+  type Models,
   QUESTIONS,
 } from "@/lib/retrieval-comparison";
 
-function tokens({ input_tokens, output_tokens }: Usage): string {
-  return `${input_tokens} tokens in, ${output_tokens} out`;
+type Spent = Pick<Answer, "usage" | "dollars">;
+
+function spent({ usage, dollars }: Spent): string {
+  return `${usage.input_tokens} tokens in, ${usage.output_tokens} out, $${dollars.toFixed(4)}`;
 }
 
-function answerBlock(name: string, { text, usage }: Answer): string {
-  return `--- ${name}: ${tokens(usage)}
+function answerBlock(name: string, { text, ...cost }: Answer): string {
+  return `--- ${name}: ${spent(cost)}
 ${printable(text.trim())}`;
 }
 
@@ -29,17 +32,16 @@ ${answerBlock("Agent", agent)}`);
 }
 
 function total(name: string, answers: Answer[]): string {
-  const sum = (key: "input_tokens" | "output_tokens") =>
-    answers.reduce((all, { usage }) => all + usage[key], 0);
-  return `${name}: ${tokens({
-    input_tokens: sum("input_tokens"),
-    output_tokens: sum("output_tokens"),
-  })}`;
+  const usage: Usage = { input_tokens: 0, output_tokens: 0 };
+  for (const answer of answers) addUsage(usage, answer.usage);
+  const dollars = answers.reduce((all, answer) => all + answer.dollars, 0);
+  return `${name}: ${spent({ usage, dollars })}`;
 }
 
 async function main() {
-  const models = {
-    model: languageModel("anthropic", "claude-haiku-5-5"),
+  const models: Models = {
+    writer: languageModel("anthropic", "claude-sonnet-5-5"),
+    specialist: languageModel("anthropic", "claude-haiku-5-5"),
     embedder: getEmbedder(),
   };
   const results: Compared[] = [];

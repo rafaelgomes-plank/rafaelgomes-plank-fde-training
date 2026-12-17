@@ -12,8 +12,8 @@ import { type Browser as Chrome, chromium } from "playwright-core";
 import { z } from "zod";
 
 import { dataBlock } from "@/lib/data-block";
-import { DEFAULT_MAX_TOKENS, type Usage } from "@/lib/providers";
-import { bounds, startProxy } from "@/lib/web";
+import { addUsage, DEFAULT_MAX_TOKENS, type Usage } from "@/lib/providers";
+import { type Bounds, startProxy } from "@/lib/web";
 
 const VIEW = { width: 1024, height: 768 };
 const ACTION_MS = 30_000;
@@ -64,11 +64,10 @@ export type Browser = {
 };
 
 // Read-only: the route blocks every request but GET and HEAD, and the proxy checks what the route can't see.
-export async function chromeBrowser(start: string): Promise<Browser> {
-  const check = bounds(start);
+export async function chromeBrowser(check: Bounds): Promise<Browser> {
   const proxy = await startProxy(check);
   const server = proxy.address;
-  const chrome = await chromium.launch({
+  const launching = chromium.launch({
     channel: "chrome",
     proxy: { server },
     // WebSockets go to the SOCKS proxy, which ours isn't. The others turn off what would go around our checks.
@@ -79,6 +78,10 @@ export async function chromeBrowser(start: string): Promise<Browser> {
       "--disable-blink-features=SharedWorker",
       "--disable-features=Reporting,NetworkErrorLogging,AutofillServerCommunication,HttpsUpgrades,MediaRouter,OptimizationHints",
     ],
+  });
+  const chrome = await launching.catch((error) => {
+    proxy.close();
+    throw error;
   });
   const close = () => chrome.close().finally(proxy.close);
   const isAllowed = (url: string) =>
@@ -145,7 +148,8 @@ async function openPage(
     press: (key) => act(page().keyboard.press(key)),
     scroll: (pixels) => act(page().mouse.wheel(0, pixels)),
     wait: (seconds) => act(sleep(seconds * 1000)),
-    url: () => page().url(),
+    // A closed browser has no page.
+    url: () => context.pages().at(-1)?.url() ?? "",
   };
 }
 
@@ -160,7 +164,13 @@ async function perform(browser: Browser, next: Action): Promise<string[]> {
 }
 
 export type Step = Action & { outcome: string };
-type Options = { maxSteps?: number; on?(action: Action): void };
+export type Outcome = "done" | "gave_up" | "steps" | "time" | "failed";
+type Options = {
+  maxSteps?: number;
+  // Closes the browser, which ends the run as "failed".
+  signal?: AbortSignal;
+  on?: { action?(action: Action): void; spend?(usage: Usage): void };
+};
 
 // Never throws: a failure ends the run with its message. Closes the browser.
 export async function browse(
@@ -168,25 +178,29 @@ export async function browse(
   start: string,
   model: LanguageModel,
   browser: Browser,
-  { maxSteps = 20, on }: Options = {},
+  { maxSteps = 20, signal, on }: Options = {},
 ) {
   const steps: Step[] = [];
   const usage: Usage = { input_tokens: 0, output_tokens: 0 };
   const began = Date.now();
   const left = () => RUN_MS - (Date.now() - began);
-  const end = (done: boolean, text: string) => ({
-    done,
+  const end = (outcome: Outcome, text: string) => ({
+    done: outcome === "done",
+    outcome,
     text,
     url: browser.url(),
     steps,
     usage,
   });
-  const late = () => end(false, `Stopped after ${RUN_MS / 60_000} minutes`);
+  const late = () => end("time", `Stopped after ${RUN_MS / 60_000} minutes`);
 
   async function choose(retry = true): Promise<Action> {
     const page = dataBlock("page", { address: browser.url(), steps });
     const text = `Task: ${goal}\n\n${page}`;
     const data = await browser.screenshot();
+    const timeout = AbortSignal.timeout(
+      Math.max(0, Math.min(MODEL_MS, left())),
+    );
     const { output, usage: spent } = await generateText({
       model,
       instructions: INSTRUCTIONS,
@@ -201,20 +215,24 @@ export async function browse(
       ],
       output: Output.object({ schema: z.object({ next: Action }) }),
       maxOutputTokens: DEFAULT_MAX_TOKENS,
-      abortSignal: AbortSignal.timeout(Math.max(0, Math.min(MODEL_MS, left()))),
+      abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     }).catch((error) => {
       if (!NoObjectGeneratedError.isInstance(error)) throw error;
       return { output: undefined, usage: error.usage };
     });
-    usage.input_tokens += spent?.inputTokens ?? 0;
-    usage.output_tokens += spent?.outputTokens ?? 0;
+    const tokens: Usage = {
+      input_tokens: spent?.inputTokens ?? 0,
+      output_tokens: spent?.outputTokens ?? 0,
+    };
+    addUsage(usage, tokens);
+    on?.spend?.(tokens);
     if (output) return output.next;
     if (retry) return choose(false);
     throw new Error("The model's action wasn't valid twice in a row");
   }
 
   async function run(next: Action) {
-    on?.(next);
+    on?.action?.(next);
     const outcome = await perform(browser, next).then(
       (blocked) => ["done", ...blocked].join("; "),
       (error: Error) => (next.action === "goto" ? NOT_LOADED : error.message),
@@ -222,26 +240,31 @@ export async function browse(
     steps.push({ ...next, outcome });
   }
 
+  const close = () => void browser.close().catch(() => {});
+  signal?.addEventListener("abort", close, { once: true });
   try {
+    signal?.throwIfAborted();
     await run({ action: "goto", url: start, why: "Open the start page" });
     for (let step = 0; step < maxSteps; step++) {
+      signal?.throwIfAborted();
       if (left() <= 0) return late();
       const next = await choose();
-      if (next.action === "done") return end(true, next.result);
-      if (next.action === "give_up") return end(false, next.reason);
+      if (next.action === "done") return end("done", next.result);
+      if (next.action === "give_up") return end("gave_up", next.reason);
       await run(next);
     }
-    return end(false, `Stopped after ${maxSteps} steps`);
+    return end("steps", `Stopped after ${maxSteps} steps`);
   } catch (error) {
     if (left() <= 0) return late();
     const { name, message } = error as Error;
     return end(
-      false,
+      "failed",
       name === "TimeoutError"
         ? `The model took over ${MODEL_MS / 1000} seconds`
         : message,
     );
   } finally {
+    signal?.removeEventListener("abort", close);
     await browser.close();
   }
 }

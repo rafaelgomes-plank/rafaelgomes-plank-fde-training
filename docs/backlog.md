@@ -448,3 +448,13 @@ To be revisited: decide for each one whether to fix it or drop it.
 ### Browser agent (from the review of WB-42, PR #50)
 
 - [ ] **Keep the agent from carrying data to another site in an address.** A page's text can trick the model into opening an address such as `https://site.com/?d=...` with data it has seen. That is a GET, so `context.route` in `src/lib/browser-agent.ts` lets it through. It matters most when the start is a private system with real data. Fix: when the start is private or a file, block `goto` to every other site, or ask the person first.
+
+### Investigation reports (from planning WB-44)
+
+- [ ] **Keep a report when its run reaches the time limit.** The analyst and the request page both stop at 300 seconds, so a run that uses all its time can be cut off before its report is saved, and its cost is lost. Fix: give the analyst less time on the page, such as 270 seconds, or raise the page's `maxDuration` if the Vercel plan allows it. `/investigate` in the terminal keeps its 300 seconds. Done when a run that reaches the limit saves and shows its partial report if it has findings, and otherwise shows why it stopped and keeps the last report.
+
+### Specialist agents (from the review of WB-43, PR #51)
+
+- [ ] **Keep document findings away from the web specialist.** `specialist` in `src/lib/investigate.ts` starts every specialist with all the findings so far, including those from company documents, and the analyst's question can repeat them. The web specialist reads pages that could be hostile, and its `web_search` query and `browse_site` task are free text, so a page could get it to send internal facts out. Only its prompt forbids that. Fix: give the web specialist only findings whose source is on the web, and change the issue's rule that a specialist starts with all of them. The analyst's question stays a way through, so tell the analyst to leave out what the web doesn't need.
+- [ ] **Mark the browser's reason as untrusted.** When the browser can't finish, `browseSite` in `src/lib/investigate.ts` returns "The browser could not finish (gave_up: …)" outside the `<untrusted_web_content>` tags, and the reason can quote the page. It's cut to 300 characters on one line without angle brackets, and the prompt calls it data. Fix: keep only the outcome in that sentence, and put the reason inside the tags with the page's text.
+- [ ] **Run one browser at a time in an investigation.** Calls in one step run together, so a model that asks for several `browse_site` calls starts that many Chromes, each with its own proxy. Only the 8 steps and 90 seconds limit them, which matters more once `/investigate` runs on a server (WB-44). Fix: queue the launches in `browseSite` in `src/lib/investigate.ts`, so each run has one Chrome open.

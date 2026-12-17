@@ -7,13 +7,7 @@ import type { LanguageModel } from "ai";
 import { cliModel } from "@/lib/cli-model";
 import { getConfig } from "@/lib/config";
 import { getEnv } from "@/lib/env";
-import {
-  anthropic,
-  claudeCli,
-  openai,
-  type Price,
-  type Provider,
-} from "@/lib/providers";
+import { anthropic, claudeCli, openai, type Provider } from "@/lib/providers";
 
 export class ChatUnavailableError extends Error {}
 
@@ -58,11 +52,4 @@ export function languageModel(provider: string, id: string): LanguageModel {
     throw new ChatUnavailableError(`Provider "${provider}" is not known`);
   }
   return backend.model(id);
-}
-
-export function priceOf(modelId: string): Price {
-  const models = BACKENDS.flatMap(({ provider }) => provider.models);
-  const price = models.find((model) => model.id === modelId)?.price;
-  if (!price) throw new Error(`The model "${modelId}" has no listed price`);
-  return price;
 }

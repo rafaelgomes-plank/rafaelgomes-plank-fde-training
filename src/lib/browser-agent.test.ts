@@ -61,7 +61,7 @@ describe("browse", () => {
         says(DONE),
       ],
       undefined,
-      { on },
+      { on: { action: on } },
     );
 
     expect(result).toMatchObject({ done: true, text: "Paid", url: START });
@@ -103,7 +103,11 @@ describe("browse", () => {
       says({ action: "give_up", reason: "It needs a password", why }),
     ]);
 
-    expect(result).toMatchObject({ done: false, text: "It needs a password" });
+    expect(result).toMatchObject({
+      outcome: "gave_up",
+      done: false,
+      text: "It needs a password",
+    });
     expect(browser.close).toHaveBeenCalledOnce();
   });
 
@@ -116,6 +120,7 @@ describe("browse", () => {
 
     expect(result).toMatchObject({
       done: false,
+      outcome: "steps",
       text: "Stopped after 2 steps",
     });
     expect(result.steps.map(({ action }) => action)).toEqual([
@@ -193,6 +198,43 @@ describe("browse", () => {
     expect(result.text).toBe("The model took over 45 seconds");
   });
 
+  it("reports each model call's tokens and how it ended", async () => {
+    const spend = vi.fn();
+    const { result } = await run([says(CLICK), says(DONE)], undefined, {
+      on: { spend },
+    });
+
+    expect(result.outcome).toBe("done");
+    expect(spend.mock.calls).toEqual([
+      [{ input_tokens: 10, output_tokens: 5 }],
+      [{ input_tokens: 10, output_tokens: 5 }],
+    ]);
+  });
+
+  it("closes the browser at once when its signal is aborted", async () => {
+    const controller = new AbortController();
+    const late = ({ abortSignal }: { abortSignal?: AbortSignal }) =>
+      new Promise<never>((_, reject) => {
+        abortSignal?.addEventListener("abort", () =>
+          reject(new Error("aborted")),
+        );
+        controller.abort();
+      });
+    const { result, browser } = await run([late], undefined, {
+      signal: controller.signal,
+    });
+
+    expect(result).toMatchObject({ done: false, outcome: "failed" });
+    expect(browser.close).toHaveBeenCalled();
+
+    const aborted = await run([says(DONE)], undefined, {
+      signal: AbortSignal.abort(),
+    });
+    expect(aborted.result.outcome).toBe("failed");
+    expect(aborted.browser.goto).not.toHaveBeenCalled();
+    expect(aborted.browser.close).toHaveBeenCalledOnce();
+  });
+
   it("stops after 5 minutes", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const click = vi.fn(async () => {
@@ -204,6 +246,7 @@ describe("browse", () => {
     const stopped = await run(replies, fakeBrowser({ click }));
     expect(stopped.result).toMatchObject({
       done: false,
+      outcome: "time",
       text: "Stopped after 5 minutes",
     });
     expect(stopped.result.steps).toHaveLength(3);
