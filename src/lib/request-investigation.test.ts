@@ -147,7 +147,7 @@ describe("investigateAndSave", () => {
     expect(analyst.doGenerateCalls).toHaveLength(0);
     // The refused run didn't free the active one.
     expect(await claimInvestigation(id)).toBeUndefined();
-    await releaseInvestigation(run!);
+    await releaseInvestigation(id, run!);
   });
 
   it.each([

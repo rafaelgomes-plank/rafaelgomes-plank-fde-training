@@ -1,8 +1,10 @@
+import Markdown, { type Components } from "react-markdown";
+
 import {
   InvestigateForm,
   InvestigationProblem,
 } from "@/components/investigation-scope";
-import { Markdown } from "@/components/markdown";
+import { markdownElements } from "@/components/markdown-elements";
 import {
   Card,
   CardAction,
@@ -14,6 +16,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRequestDate } from "@/lib/format-date";
 import type { Report } from "@/lib/reports";
+
+const reportElements: Components = {
+  ...markdownElements,
+  // A page the agents read could put a tracking image in the report.
+  img: ({ alt }) => alt,
+};
 
 function findingsCount(count: number): string {
   return count === 1 ? "1 finding" : `${count} findings`;
@@ -37,7 +45,11 @@ function ReportSummary({ report }: { report: Report }) {
 
 function ReportBody({ report }: { report?: Report }) {
   if (!report) return <p className="text-muted-foreground">No research yet.</p>;
-  return <Markdown streaming={false}>{report.report}</Markdown>;
+  return (
+    <div className="flex flex-col gap-4 leading-7 wrap-anywhere">
+      <Markdown components={reportElements}>{report.report}</Markdown>
+    </div>
+  );
 }
 
 type ResearchSectionProps = {

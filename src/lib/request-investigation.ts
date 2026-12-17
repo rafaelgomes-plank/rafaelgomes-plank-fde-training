@@ -99,7 +99,7 @@ export async function investigateAndSave(
     };
   } finally {
     if (run) {
-      await releaseInvestigation(run).catch((error: Error) =>
+      await releaseInvestigation(id, run).catch((error: Error) =>
         logProblem(id, `couldn't free the request: ${error.message}`),
       );
     }

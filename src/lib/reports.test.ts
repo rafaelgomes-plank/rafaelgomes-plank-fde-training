@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "@/lib/db";
 import type { Finding } from "@/lib/investigate";
@@ -67,6 +67,19 @@ describe("latestReport", () => {
   });
 });
 
+describe("a report that can't be read", () => {
+  it("is logged and left out", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const id = await newRequest();
+    await save(id, "Odd.");
+    await query(`UPDATE reports SET findings = '[{"text": 1}]'`);
+
+    expect(await latestReport(id)).toBeUndefined();
+    expect(logged).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(id));
+    logged.mockRestore();
+  });
+});
+
 describe("saveReport", () => {
   it("drops the characters Postgres refuses", async () => {
     const id = await newRequest();
@@ -100,7 +113,7 @@ describe("claimInvestigation", () => {
   it("gives it again once the run releases it", async () => {
     const id = await newRequest();
     const run = await claimInvestigation(id);
-    await releaseInvestigation(run!);
+    await releaseInvestigation(id, run!);
 
     expect(await claimInvestigation(id)).toBeDefined();
   });
@@ -126,7 +139,7 @@ describe("claimInvestigation", () => {
       "UPDATE investigations SET started_at = now() - interval '6 minutes'",
     );
     await claimInvestigation(id);
-    await releaseInvestigation(older!);
+    await releaseInvestigation(id, older!);
 
     expect(await claimInvestigation(id)).toBeUndefined();
   });

@@ -67,7 +67,15 @@ export async function latestReport(
      LIMIT 1`,
     [requestId],
   );
-  return row && reportSchema.parse(row);
+  if (!row) return undefined;
+
+  // A bad report is left out, so it can't take the whole request page down.
+  const parsed = reportSchema.safeParse(row);
+  if (parsed.success) return parsed.data;
+  console.error(
+    `Report of request ${requestId} can't be read: ${z.prettifyError(parsed.error)}`,
+  );
+  return undefined;
 }
 
 // Returns the run's id, or undefined while another run holds the request.
@@ -89,6 +97,12 @@ export async function claimInvestigation(
 }
 
 // Frees only the run's own claim, since a newer run may have taken over.
-export async function releaseInvestigation(run: string): Promise<void> {
-  await query("DELETE FROM investigations WHERE run = $1::uuid", [run]);
+export async function releaseInvestigation(
+  requestId: string,
+  run: string,
+): Promise<void> {
+  await query(
+    "DELETE FROM investigations WHERE request_id = $1::uuid AND run = $2::uuid",
+    [requestId, run],
+  );
 }
