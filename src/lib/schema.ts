@@ -65,4 +65,16 @@ export const SCHEMA_STATEMENTS = [
     run uuid NOT NULL,
     started_at timestamptz NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS recordings (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigint GENERATED ALWAYS AS IDENTITY,
+    request_id uuid NOT NULL REFERENCES requests (id) ON DELETE CASCADE,
+    name text NOT NULL,
+    seconds double precision NOT NULL,
+    scenes jsonb NOT NULL,
+    summary text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS recordings_newest_idx
+    ON recordings (request_id, created_at DESC, seq DESC)`,
 ] as const;

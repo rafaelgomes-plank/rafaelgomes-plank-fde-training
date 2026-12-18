@@ -10,14 +10,20 @@ import {
   RequestDetailSkeleton,
 } from "@/components/request-detail";
 import {
+  RecordingsSection,
+  RecordingsSectionSkeleton,
+} from "@/components/recordings-section";
+import {
   ResearchSection,
   ResearchSectionSkeleton,
 } from "@/components/research-section";
 import { track } from "@/lib/analytics";
+import { uploadLimit } from "@/lib/recording-attachment";
+import { listRecordings } from "@/lib/recordings";
 import { latestReport } from "@/lib/reports";
 import { getRequest } from "@/lib/requests";
 
-// Seconds an investigation may take, since the page's actions share its limit.
+// Seconds an investigation or a recording may take, since the page's actions share its limit.
 export const maxDuration = 300;
 
 export async function generateMetadata({
@@ -29,9 +35,10 @@ export async function generateMetadata({
 
 async function RequestDetailContent({ id }: { id: string }) {
   // Read on every visit so the page always shows the request's current state.
-  const [request, report] = await Promise.all([
+  const [request, report, recordings] = await Promise.all([
     getRequest(id),
     latestReport(id),
+    listRecordings(id),
   ]);
   if (!request) notFound();
   await track("request_viewed", {
@@ -43,6 +50,11 @@ async function RequestDetailContent({ id }: { id: string }) {
     <InvestigationScope>
       <RequestDetail request={request} />
       <ResearchSection requestId={request.id} report={report} />
+      <RecordingsSection
+        requestId={request.id}
+        recordings={recordings}
+        maxBytes={uploadLimit()}
+      />
     </InvestigationScope>
   );
 }
@@ -64,6 +76,7 @@ export default function RequestDetailPage({
           <>
             <RequestDetailSkeleton />
             <ResearchSectionSkeleton />
+            <RecordingsSectionSkeleton />
           </>
         }
       >

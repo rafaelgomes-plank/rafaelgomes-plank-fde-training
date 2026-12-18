@@ -1,33 +1,23 @@
 "use client";
 
-import { LoaderCircleIcon } from "lucide-react";
-import { useFormStatus } from "react-dom";
-
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/pending-button";
 
 type InvestigateButtonProps = {
   // The request already has a report.
   again: boolean;
+  disabled?: boolean;
 };
 
-export function InvestigateButton({ again }: InvestigateButtonProps) {
-  const { pending } = useFormStatus();
-
-  if (pending) {
-    return (
-      <Button type="submit" variant="outline" size="lg" disabled>
-        <LoaderCircleIcon
-          aria-hidden="true"
-          data-icon="inline-start"
-          className="animate-spin"
-        />
-        Investigating…
-      </Button>
-    );
-  }
+export function InvestigateButton({ again, disabled }: InvestigateButtonProps) {
   return (
-    <Button type="submit" variant="outline" size="lg">
+    <PendingButton
+      type="submit"
+      variant="outline"
+      size="lg"
+      busyLabel="Investigating…"
+      disabled={disabled}
+    >
       {again ? "Investigate again" : "Investigate"}
-    </Button>
+    </PendingButton>
   );
 }

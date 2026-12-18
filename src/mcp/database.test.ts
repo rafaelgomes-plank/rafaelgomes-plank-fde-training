@@ -135,6 +135,7 @@ it("lists tables in the tables resource", async () => {
     "investigations",
     "memories",
     "notes",
+    "recordings",
     "reports",
     "requests",
   ]);
