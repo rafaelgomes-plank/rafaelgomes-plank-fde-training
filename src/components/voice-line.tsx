@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { TranscribeResponseSchema } from "@/app/api/transcribe/types";
 import { VoiceResponseSchema } from "@/app/api/voice/types";
 import { Notice } from "@/components/notice";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { REQUEST_TEAM_LABELS, type WorkRequest } from "@/lib/request-model";
+import { speakLanguage, transcribeLanguage } from "@/lib/speech-languages";
 import { cn } from "@/lib/utils";
 import {
   initialVoice,
@@ -162,33 +164,251 @@ export function webSpeechSpeaker(): Speaker {
 
 const silentSpeaker: Speaker = { speak: async () => {}, stop() {} };
 
-function browserSpeech(): Speech {
+// What silero-vad needs from a voice activity detector, so tests can fake it.
+export type ActivityHandlers = {
+  onSpeechStart(): void;
+  onSpeechEnd(audio: Float32Array): void;
+  onVADMisfire(): void;
+};
+export type VoiceActivity = { destroy(): Promise<void> | void };
+export type Detector = (handlers: ActivityHandlers) => Promise<VoiceActivity>;
+
+function joinWords(...parts: string[]): string {
+  return parts
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
+// Voice activity marks each utterance, whose audio becomes the caller's turn.
+// `words` only shows what the caller is saying and covers a failed
+// transcription. Until the detector loads, or if it can't, `words` alone hears
+// the caller.
+export function hostedListener({
+  words,
+  detect,
+  transcribe,
+}: {
+  words: Listener;
+  detect: Detector;
+  transcribe(audio: Float32Array): Promise<string>;
+}): Listener {
+  let call = 0;
+  let activity: VoiceActivity | null = null;
   return {
-    listener: hasWebSpeech() ? webSpeechListener() : null,
-    speaker:
-      "speechSynthesis" in globalThis ? webSpeechSpeaker() : silentSpeaker,
-    microphone: () => navigator.mediaDevices.getUserMedia({ audio: true }),
+    start(on, lost) {
+      const id = ++call;
+      const live = () => call === id;
+      let detecting = false;
+      let uttering = false;
+      let said = "";
+      let saying = "";
+
+      words.start((text, final) => {
+        if (!detecting) {
+          on(text, final);
+          return;
+        }
+        // Outside an utterance, such as WorkBot's own voice, words never cut in.
+        if (!uttering) return;
+        if (final) {
+          said = joinWords(said, text);
+          saying = "";
+        }
+        if (!final) saying = text;
+        on(joinWords(said, saying), false);
+      }, lost);
+
+      void detect({
+        onSpeechStart() {
+          if (!live()) return;
+          uttering = true;
+          said = "";
+          saying = "";
+          on("", false);
+        },
+        onVADMisfire() {
+          uttering = false;
+        },
+        onSpeechEnd(audio) {
+          if (!live()) return;
+          uttering = false;
+          const fallback = joinWords(said, saying);
+          void transcribe(audio)
+            .catch(() => fallback)
+            .then((text) => {
+              if (live()) on(text, true);
+            });
+        },
+      }).then(
+        (detector) => {
+          if (!live()) {
+            void detector.destroy();
+            return;
+          }
+          activity = detector;
+          detecting = true;
+        },
+        () => {},
+      );
+    },
+    stop() {
+      call++;
+      words.stop();
+      const detector = activity;
+      activity = null;
+      void detector?.destroy();
+    },
   };
 }
 
-type Clips = { begin(): void; end(): void };
+const VAD_ASSETS = "/vad/";
 
-// Records each utterance and drops it: no audio leaves the browser. A hosted
-// Listener would send the clip for its final transcript instead.
-function utteranceRecorder(stream: MediaStream): Clips | null {
-  if (typeof MediaRecorder === "undefined") return null;
-  let recorder: MediaRecorder | null = null;
+async function sileroDetector(
+  handlers: ActivityHandlers,
+): Promise<VoiceActivity> {
+  const { MicVAD } = await import("@ricky0123/vad-web");
+  return MicVAD.new({
+    ...handlers,
+    model: "v5",
+    baseAssetPath: VAD_ASSETS,
+    onnxWASMBasePath: VAD_ASSETS,
+  });
+}
+
+const PROVIDER_TIMEOUT_MS = 10_000;
+const SAMPLE_RATE = 16_000;
+
+async function transcribeOnServer(audio: Float32Array): Promise<string> {
+  const { utils } = await import("@ricky0123/vad-web");
+  const form = new FormData();
+  form.set(
+    "audio",
+    new Blob([utils.encodeWAV(audio, 1, SAMPLE_RATE, 1, 16)], {
+      type: "audio/wav",
+    }),
+    "utterance.wav",
+  );
+  form.set("language", transcribeLanguage(navigator.language));
+  const response = await fetch("/api/transcribe", {
+    method: "POST",
+    body: form,
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`Transcription failed: ${response.status}`);
+  return TranscribeResponseSchema.parse(await response.json()).text;
+}
+
+export type Playback = { finished: Promise<void>; stop(): void };
+
+// `finished` rejects only when the audio can't start, so the line can still
+// be spoken another way.
+function audioPlayer(audio: Blob): Playback {
+  const url = URL.createObjectURL(audio);
+  const element = new Audio(url);
+  let done = () => {};
+  const ended = new Promise<void>((resolve) => {
+    done = resolve;
+  });
+  function finish() {
+    URL.revokeObjectURL(url);
+    done();
+  }
+  element.onended = finish;
+  element.onerror = finish;
   return {
-    begin() {
-      if (recorder) return;
-      recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = () => {};
-      recorder.start();
+    finished: element.play().then(
+      () => ended,
+      (error: unknown) => {
+        finish();
+        throw error;
+      },
+    ),
+    stop() {
+      element.pause();
+      finish();
     },
-    end() {
-      if (recorder?.state === "recording") recorder.stop();
-      recorder = null;
+  };
+}
+
+async function speakOnServer(text: string, signal: AbortSignal): Promise<Blob> {
+  const response = await fetch("/api/speak", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, language: speakLanguage(navigator.language) }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)]),
+  });
+  if (!response.ok) throw new Error(`Speech failed: ${response.status}`);
+  return response.blob();
+}
+
+// Plays each line in the hosted voice, and in `fallback` when that fails.
+export function hostedSpeaker({
+  synthesize,
+  play,
+  fallback,
+}: {
+  synthesize(text: string, signal: AbortSignal): Promise<Blob>;
+  play(audio: Blob): Playback;
+  fallback: Speaker;
+}): Speaker {
+  let cancel: (() => void) | null = null;
+
+  return {
+    speak(text) {
+      cancel?.();
+      const controller = new AbortController();
+      let playback: Playback | null = null;
+      let settle = () => {};
+      const stopped = new Promise<void>((resolve) => {
+        settle = resolve;
+      });
+      cancel = () => {
+        controller.abort();
+        playback?.stop();
+        settle();
+      };
+
+      async function run(): Promise<void> {
+        let audio: Blob;
+        try {
+          audio = await synthesize(text, controller.signal);
+        } catch {
+          if (controller.signal.aborted) return;
+          return fallback.speak(text);
+        }
+        if (controller.signal.aborted) return;
+        playback = play(audio);
+        return playback.finished.catch(() => fallback.speak(text));
+      }
+
+      return Promise.race([run(), stopped]);
     },
+    stop() {
+      cancel?.();
+      cancel = null;
+      fallback.stop();
+    },
+  };
+}
+
+function browserSpeech(): Speech {
+  const browserVoice =
+    "speechSynthesis" in globalThis ? webSpeechSpeaker() : silentSpeaker;
+  return {
+    listener: hasWebSpeech()
+      ? hostedListener({
+          words: webSpeechListener(),
+          detect: sileroDetector,
+          transcribe: transcribeOnServer,
+        })
+      : null,
+    speaker: hostedSpeaker({
+      synthesize: speakOnServer,
+      play: audioPlayer,
+      fallback: browserVoice,
+    }),
+    microphone: () => navigator.mediaDevices.getUserMedia({ audio: true }),
   };
 }
 
@@ -391,9 +611,7 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const microphone = useRef<MediaStream | null>(null);
   const speech = useRef<Speech | null>(null);
-  const clips = useRef<Clips | null>(null);
   const ending = useRef(false);
-  const state = useRef<VoiceState>("idle");
   const canListen = useSyncExternalStore(
     subscribeNothing,
     () => (injected ? Boolean(injected.listener) : hasWebSpeech()),
@@ -406,20 +624,8 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
     return speech.current;
   }
 
-  // Words heard while thinking are ignored, so they get no clip. One event
-  // can carry a final and the next words, so the state moves on here too,
-  // before the next render.
   function heard(text: string, final: boolean) {
-    const event = { type: "heard", text, final } as const;
-    if (state.current === "listening" || state.current === "speaking") {
-      clips.current?.begin();
-    }
-    if (final) clips.current?.end();
-    state.current = next(
-      { ...initialVoice, state: state.current },
-      event,
-    ).state;
-    dispatch(event);
+    dispatch({ type: "heard", text, final });
   }
 
   function lost() {
@@ -430,8 +636,6 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
   function release() {
     speech.current?.listener?.stop();
     speech.current?.speaker.stop();
-    clips.current?.end();
-    clips.current = null;
     microphone.current?.getTracks().forEach((track) => track.stop());
     microphone.current = null;
     setStream(null);
@@ -455,7 +659,6 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
     }
     microphone.current = opened;
     setStream(opened);
-    clips.current = utteranceRecorder(opened);
     listener.start(heard, lost);
   }
 
@@ -478,10 +681,6 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
   });
 
   const stopAll = useEffectEvent(release);
-
-  useEffect(() => {
-    state.current = voice.state;
-  }, [voice.state]);
 
   useEffect(() => {
     if (voice.state !== "thinking") return;
@@ -524,6 +723,13 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
           <Button onClick={() => void startCall()}>Start call</Button>
         )}
       </div>
+      {!active && (
+        <p className="text-xs text-muted-foreground">
+          To transcribe what you say, your voice is sent to Cohere and to your
+          browser&apos;s speech recognizer. Cartesia voices WorkBot&apos;s
+          replies. WorkBot stores no audio.
+        </p>
+      )}
       {denied && (
         <Notice title="Microphone blocked">
           WorkBot can&apos;t hear you, so type what you would say instead.

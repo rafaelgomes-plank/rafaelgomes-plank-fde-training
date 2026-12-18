@@ -31,6 +31,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // The site has its own ESLint config.
     "site/**",
+    // silero-vad's files, copied from node_modules on install.
+    "public/vad/**",
   ]),
 ]);
 

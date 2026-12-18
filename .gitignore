@@ -11,6 +11,9 @@ coverage/
 .vercel/
 .turbo/
 
+# silero-vad files, copied from node_modules on install
+public/vad/
+
 # next.js / typescript
 out/
 next-env.d.ts
