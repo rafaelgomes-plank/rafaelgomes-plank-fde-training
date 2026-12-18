@@ -475,3 +475,7 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Cap what a voice call sends.** `next` in `src/lib/voice-model.ts` stores the caller's words in `turns` and `interim` with no length limit, so a call can post any amount of text. Fix: cap each turn's length and the number of turns in the `POST /api/voice` schema in WB-46.
 - [ ] **Trim the caller's words once.** `heard` in `src/lib/voice-model.ts` trims a cut-in, but `interim` stores raw text, so a whitespace-only interim is kept, and `"It's a "` against `"It's a"` counts as a change and causes a re-render. Fix: trim at the top of `heard` and use the result in every path, with tests for both cases.
 - [ ] **Keep the call on a blank final with no interim.** `finish` in `src/lib/voice-model.ts` returns a new object for a blank final transcript even when `interim` is already empty, which causes an extra render. Fix: return `voice` when `interim` is `""`.
+
+### Voice (from planning WB-46)
+
+- [ ] **Detect speech with silero-vad.** WB-46 starts and stops each recording on the recognizer's results, because silero-vad (`@ricky0123/vad-web`) needs onnxruntime-web and its model files at runtime. Fix: add it with the Cohere Transcribe 2 Listener, so voice activity marks each utterance and its clip becomes the final transcript. Done when a caller's utterance is cut by voice activity, not by the recognizer.
