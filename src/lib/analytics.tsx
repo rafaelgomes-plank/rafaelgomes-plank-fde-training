@@ -4,6 +4,7 @@ import { io } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
 
+import type { DocumentKind } from "@/lib/document-model";
 import { getEnv } from "@/lib/env";
 import type {
   RequestPriority,
@@ -37,6 +38,11 @@ type AnalyticsEvents = {
   };
   request_investigated: { requestId: string; dollars: number };
   recording_attached: { requestId: string; seconds: number };
+  document_filed: {
+    requestId: string;
+    kind: DocumentKind;
+    fieldsToReview: number;
+  };
 };
 
 export type AnalyticsEvent = keyof AnalyticsEvents;

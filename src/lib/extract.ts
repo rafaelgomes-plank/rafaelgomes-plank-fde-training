@@ -46,7 +46,8 @@ export type Source =
   | { type: "url"; url: string }
   | { type: "file"; data: Uint8Array; mediaType: FileType; origin: string };
 
-type Resolved = Exclude<Source, { type: "url" }>;
+// A source whose URL has been read into text.
+export type Resolved = Exclude<Source, { type: "url" }>;
 
 export type TokenUsage = { inputTokens: number; outputTokens: number };
 
@@ -108,7 +109,10 @@ export async function sourceFromPath(path: string): Promise<Source> {
 }
 
 // fetchPage keeps to public addresses and refuses anything but text.
-async function readUrl(url: string, signal?: AbortSignal): Promise<Resolved> {
+export async function readUrl(
+  url: string,
+  signal?: AbortSignal,
+): Promise<Resolved> {
   const page = await fetchPage(url, { signal });
   const text = isHtml(page) ? htmlText(page.html) : page.html.trim();
   return { type: "text", text, origin: page.url };

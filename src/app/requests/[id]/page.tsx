@@ -4,6 +4,10 @@ import { notFound } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
 import { Suspense } from "react";
 
+import {
+  DocumentsSection,
+  DocumentsSectionSkeleton,
+} from "@/components/documents-section";
 import { InvestigationScope } from "@/components/investigation-scope";
 import {
   RequestDetail,
@@ -18,6 +22,7 @@ import {
   ResearchSectionSkeleton,
 } from "@/components/research-section";
 import { track } from "@/lib/analytics";
+import { listDocuments } from "@/lib/documents";
 import { uploadLimit } from "@/lib/recording-attachment";
 import { listRecordings } from "@/lib/recordings";
 import { latestReport } from "@/lib/reports";
@@ -35,10 +40,11 @@ export async function generateMetadata({
 
 async function RequestDetailContent({ id }: { id: string }) {
   // Read on every visit so the page always shows the request's current state.
-  const [request, report, recordings] = await Promise.all([
+  const [request, report, recordings, documents] = await Promise.all([
     getRequest(id),
     latestReport(id),
     listRecordings(id),
+    listDocuments(id),
   ]);
   if (!request) notFound();
   await track("request_viewed", {
@@ -49,6 +55,7 @@ async function RequestDetailContent({ id }: { id: string }) {
   return (
     <InvestigationScope>
       <RequestDetail request={request} />
+      <DocumentsSection documents={documents} />
       <ResearchSection requestId={request.id} report={report} />
       <RecordingsSection
         requestId={request.id}
@@ -75,6 +82,7 @@ export default function RequestDetailPage({
         fallback={
           <>
             <RequestDetailSkeleton />
+            <DocumentsSectionSkeleton />
             <ResearchSectionSkeleton />
             <RecordingsSectionSkeleton />
           </>

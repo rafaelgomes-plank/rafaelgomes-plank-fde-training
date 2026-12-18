@@ -77,4 +77,17 @@ export const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS recordings_newest_idx
     ON recordings (request_id, created_at DESC, seq DESC)`,
+  `CREATE TABLE IF NOT EXISTS documents (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigint GENERATED ALWAYS AS IDENTITY,
+    request_id uuid NOT NULL REFERENCES requests (id) ON DELETE CASCADE,
+    name text NOT NULL,
+    kind text NOT NULL,
+    record jsonb NOT NULL,
+    confidence jsonb NOT NULL,
+    review jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS documents_newest_idx
+    ON documents (request_id, created_at DESC, seq DESC)`,
 ] as const;

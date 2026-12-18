@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { submitNewRequest } from "@/app/requests/new/actions";
+import { submitDocument, submitNewRequest } from "@/app/requests/new/actions";
 import { initialNewRequestFormState } from "@/app/requests/new/form-state";
+import { DocumentUpload } from "@/components/document-upload";
 import { NewRequestForm } from "@/components/new-request-form";
 import { Track } from "@/lib/analytics";
 import {
@@ -15,6 +16,9 @@ export const metadata: Metadata = {
   title: "New request",
 };
 
+// Seconds filing from a document may take, for its 2 model calls.
+export const maxDuration = 120;
+
 export default function NewRequestPage() {
   return (
     <main className="mx-auto flex w-full max-w-264 flex-1 flex-col gap-9 px-6 pt-12 pb-14 sm:px-12">
@@ -24,6 +28,16 @@ export default function NewRequestPage() {
           Tell us what you need and we&apos;ll get it to the right team.
         </p>
       </div>
+      <section
+        aria-label="File it from a document"
+        className="flex flex-col gap-3"
+      >
+        <p className="text-muted-foreground">
+          Have it in a PDF or an image? WorkBot can read it and fill in the
+          request for you.
+        </p>
+        <DocumentUpload action={submitDocument} />
+      </section>
       <NewRequestForm
         action={submitNewRequest}
         initialState={initialNewRequestFormState({

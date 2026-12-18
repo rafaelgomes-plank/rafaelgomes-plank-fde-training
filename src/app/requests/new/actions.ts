@@ -8,6 +8,11 @@ import {
   type NewRequestFormState,
 } from "@/app/requests/new/form-state";
 import { track } from "@/lib/analytics";
+import { fileFromUpload } from "@/lib/document-intake";
+import {
+  DOCUMENT_READ_FAILED,
+  type DocumentState,
+} from "@/lib/document-limits";
 import {
   REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
@@ -91,4 +96,17 @@ export async function submitNewRequest(
     channel: "new_request_form",
   });
   redirect("/requests");
+}
+
+export async function submitDocument(
+  _: DocumentState,
+  formData: FormData,
+): Promise<DocumentState> {
+  // TODO(auth): require a signed-in user and record them on the request.
+  const file = formData.get("document");
+  if (!(file instanceof File)) return { problem: DOCUMENT_READ_FAILED };
+
+  const filed = await fileFromUpload(file);
+  if (!("requestId" in filed)) return filed;
+  redirect(`/requests/${filed.requestId}`);
 }
