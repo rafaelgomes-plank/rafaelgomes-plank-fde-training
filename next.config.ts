@@ -27,6 +27,20 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: "50mb",
   },
   partialPrefetching: true,
+  // silero-vad's 17 MB of model and runtime, loaded on every call.
+  async headers() {
+    return [
+      {
+        source: "/vad/:file*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
+          },
+        ],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

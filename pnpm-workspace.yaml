@@ -5,6 +5,7 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
   esbuild: false
+  protobufjs: false
   ffmpeg-static: true
   "@ffprobe-installer/darwin-arm64": true
   "@ffprobe-installer/darwin-x64": true

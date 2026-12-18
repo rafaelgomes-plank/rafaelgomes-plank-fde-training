@@ -17,6 +17,9 @@ export function getEnv() {
     VOYAGE_API_KEY: process.env.VOYAGE_API_KEY,
     // Server-only: the Firecrawl key. Unset makes the scraper fetch pages itself, without their JavaScript.
     FIRECRAWL_API_KEY: process.env.FIRECRAWL_API_KEY,
+    // Server-only: speech provider keys. Unset makes voice calls use the browser's own speech.
+    COHERE_API_KEY: process.env.COHERE_API_KEY,
+    CARTESIA_API_KEY: process.env.CARTESIA_API_KEY,
     // PostHog MCP server only.
     POSTHOG_HOST: process.env.POSTHOG_HOST,
     POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,
