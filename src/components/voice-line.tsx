@@ -33,7 +33,9 @@ import {
 } from "@/lib/voice-model";
 
 export type Listener = {
-  start(on: (text: string, final: boolean) => void): void;
+  // `lost` runs once when the Listener can no longer hear, such as when
+  // microphone access is revoked during the call.
+  start(on: (text: string, final: boolean) => void, lost?: () => void): void;
   stop(): void;
 };
 
@@ -100,7 +102,7 @@ function hasWebSpeech(): boolean {
 export function webSpeechListener(): Listener {
   let recognition: Recognition | null = null;
   return {
-    start(on) {
+    start(on, lost) {
       const Recognition = recognitionClass();
       if (!Recognition) return;
       const active = new Recognition();
@@ -116,9 +118,9 @@ export function webSpeechListener(): Listener {
         }
       };
       active.onerror = ({ error }) => {
-        if (FATAL_ERRORS.has(error) && recognition === active) {
-          recognition = null;
-        }
+        if (!FATAL_ERRORS.has(error) || recognition !== active) return;
+        recognition = null;
+        lost?.();
       };
       // Chrome ends a continuous recognition on its own after a while.
       active.onend = () => {
@@ -309,8 +311,8 @@ function Transcript({ voice }: { voice: Voice }) {
   if (voice.turns.length === 0 && !voice.interim) {
     return (
       <p className="text-sm text-muted-foreground">
-        Start a call and describe your problem. WorkBot asks what it needs and
-        files the request.
+        Hi, this is WorkBot. Start a call and tell me what&apos;s going on.
+        I&apos;ll ask anything I need and file the request for you.
       </p>
     );
   }
@@ -387,6 +389,7 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
   const [request, setRequest] = useState<WorkRequest | null>(null);
   const [denied, setDenied] = useState(false);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const microphone = useRef<MediaStream | null>(null);
   const speech = useRef<Speech | null>(null);
   const clips = useRef<Clips | null>(null);
   const ending = useRef(false);
@@ -403,13 +406,25 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
     return speech.current;
   }
 
-  // Words heard while thinking are ignored, so they get no clip.
+  // Words heard while thinking are ignored, so they get no clip. One event
+  // can carry a final and the next words, so the state moves on here too,
+  // before the next render.
   function heard(text: string, final: boolean) {
+    const event = { type: "heard", text, final } as const;
     if (state.current === "listening" || state.current === "speaking") {
       clips.current?.begin();
     }
     if (final) clips.current?.end();
-    dispatch({ type: "heard", text, final });
+    state.current = next(
+      { ...initialVoice, state: state.current },
+      event,
+    ).state;
+    dispatch(event);
+  }
+
+  function lost() {
+    endCall();
+    setDenied(true);
   }
 
   function release() {
@@ -417,7 +432,8 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
     speech.current?.speaker.stop();
     clips.current?.end();
     clips.current = null;
-    stream?.getTracks().forEach((track) => track.stop());
+    microphone.current?.getTracks().forEach((track) => track.stop());
+    microphone.current = null;
     setStream(null);
   }
 
@@ -427,19 +443,20 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
   }
 
   async function startCall() {
-    const { listener, microphone } = services();
+    const { listener, microphone: open } = services();
     ending.current = false;
     setRequest(null);
     dispatch({ type: "start" });
     if (!listener || typing) return;
-    const opened = await microphone().catch(() => null);
+    const opened = await open().catch(() => null);
     if (!opened) {
       setDenied(true);
       return;
     }
+    microphone.current = opened;
     setStream(opened);
     clips.current = utteranceRecorder(opened);
-    listener.start(heard);
+    listener.start(heard, lost);
   }
 
   const answered = useEffectEvent((answer: Answer) => {

@@ -54,15 +54,19 @@ const filingLine = `I've filed "${request.title}" with the Operations team. Good
 
 type FakeListener = Listener & {
   say(text: string, final?: boolean): void;
+  lose(): void;
   stop: ReturnType<typeof vi.fn>;
 };
 
 function fakeListener(): FakeListener {
   let on: ((text: string, final: boolean) => void) | null = null;
+  let lost: (() => void) | undefined;
   return {
-    start: (callback) => {
+    start: (callback, onLost) => {
       on = callback;
+      lost = onLost;
     },
+    lose: () => act(() => lost?.()),
     stop: vi.fn(() => {
       on = null;
     }),
@@ -257,6 +261,21 @@ describe("VoiceLine", () => {
     expect(screen.getByRole("link", { name: request.title })).toBeTruthy();
   });
 
+  it("ends the call and switches to the text field when the listener can no longer hear", async () => {
+    const listener = fakeListener();
+    const { speaker } = fakeSpeaker();
+    render(<VoiceLine speech={speech(listener, speaker)} />);
+
+    await startCall();
+    listener.lose();
+
+    expect(status().textContent).toBe("Idle");
+    expect(screen.getByText("Microphone blocked")).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: "Message to WorkBot" }),
+    ).toBeTruthy();
+  });
+
   it("switches to the text field when the microphone is denied", async () => {
     const listener = fakeListener();
     const { speaker } = fakeSpeaker();
@@ -343,14 +362,16 @@ describe("webSpeechListener", () => {
     expect(recognition.abort).toHaveBeenCalledOnce();
   });
 
-  it("doesn't restart after an error a restart can't fix", () => {
-    webSpeechListener().start(vi.fn());
+  it("reports and doesn't restart after an error a restart can't fix", () => {
+    const lost = vi.fn();
+    webSpeechListener().start(vi.fn(), lost);
     const recognition = FakeRecognition.last;
 
     recognition.onerror?.({ error: "not-allowed" });
     recognition.onend?.();
 
     expect(recognition.start).toHaveBeenCalledOnce();
+    expect(lost).toHaveBeenCalledOnce();
   });
 
   it("restarts after an error a restart can fix", () => {
