@@ -14,7 +14,11 @@ import {
 } from "@/lib/document-limits";
 import { schemas } from "@/lib/document-model";
 import { type ReadDocument, toRequest } from "@/lib/document-request";
-import { fileDocument, type FiledDocument } from "@/lib/documents";
+import {
+  fileDocument,
+  type FiledDocument,
+  newDocumentSchema,
+} from "@/lib/documents";
 import {
   extract,
   ExtractError,
@@ -34,6 +38,8 @@ export type DocumentInput =
   | { file: { data: Uint8Array; mediaType: DocumentType; name: string } };
 
 export const PASTED_TEXT = "Pasted text";
+// The same for every failure, so a caller can't map hosts from the reason.
+export const URL_UNREADABLE = "That address can't be read.";
 const MAX_NAME = 200;
 
 // The caller's input can't be read; `field` names the part of the body at fault.
@@ -88,10 +94,9 @@ async function readPage(url: string): Promise<Resolved> {
     await checkPublic(url);
     return await readUrl(url);
   } catch (error) {
-    if (error instanceof WebError) {
-      throw new DocumentInputError("url", error.message);
-    }
-    throw error;
+    if (!(error instanceof WebError)) throw error;
+    console.error(`A document's URL couldn't be read: ${error.message}`);
+    throw new DocumentInputError("url", URL_UNREADABLE);
   }
 }
 
@@ -146,19 +151,17 @@ export async function ingest(
     throw new DocumentInputError(field(input), "The document has no text.");
   }
   const { kind, data, confidence, review, cut } = await read(source, model);
+  const document = { name, kind, record: data, confidence, review };
+  // Checked before saving, so nothing can fail once both rows are stored.
+  const stored = newDocumentSchema.safeParse(document);
+  if (!stored.success) throw new DocumentReadError(stored.error);
   const request = toRequest({
     kind,
     record: data,
     review,
     cut,
   } as ReadDocument);
-  const filed = await fileDocument(request, {
-    name,
-    kind,
-    record: data,
-    confidence,
-    review,
-  });
+  const filed = await fileDocument(request, stored.data);
   // A tracking failure is only logged, since the request is already saved.
   await trackFiled(filed);
   return filed;

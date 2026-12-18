@@ -47,6 +47,16 @@ describe("documents", () => {
     expect(await listRequests()).toEqual([]);
   });
 
+  it("saves neither row when the document can't be stored as given", async () => {
+    await expect(
+      fileDocument(REQUEST, {
+        ...invoice("a.pdf"),
+        confidence: { vendor: Number.NaN },
+      }),
+    ).rejects.toThrow();
+    expect(await listRequests()).toEqual([]);
+  });
+
   it("lists a request's documents, newest first", async () => {
     const { request } = await fileDocument(REQUEST, invoice("first.pdf"));
     await query(

@@ -1,5 +1,6 @@
 // Shared by the page and the server, which check the same limits.
 import { TOO_LARGE } from "@/lib/recording-limits";
+import { MAX_DOCUMENT_BYTES } from "@/lib/upload-limits";
 
 export { TOO_LARGE };
 
@@ -14,7 +15,7 @@ export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
 export const DOCUMENT_ACCEPT = ".pdf,image/png,image/jpeg,image/webp";
 
-export const MAX_DOCUMENT_BYTES = 4.5 * 1000 * 1000;
+export { FORM_OVERHEAD, MAX_DOCUMENT_BYTES } from "@/lib/upload-limits";
 
 export const WRONG_TYPE = "WorkBot can read PDF, PNG, JPEG and WebP files.";
 export const NO_DOCUMENT_MODEL =

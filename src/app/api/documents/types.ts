@@ -20,19 +20,21 @@ export const DocumentsBodySchema = z
       })
       .optional(),
   })
-  .superRefine(({ text, url }, context) => {
-    if (text === undefined && url === undefined) {
-      context.addIssue({
-        code: "custom",
-        message: "Send text, a url, or a file under document.",
-      });
-    }
+  .transform(({ text, url }, context): { text: string } | { url: string } => {
     if (text !== undefined && url !== undefined) {
       context.addIssue({
         code: "custom",
         message: "Send text or a url, not both.",
       });
+      return z.NEVER;
     }
+    if (text !== undefined) return { text };
+    if (url !== undefined) return { url };
+    context.addIssue({
+      code: "custom",
+      message: "Send text, a url, or a file under document.",
+    });
+    return z.NEVER;
   });
 
 export const DocumentsResponseSchema = z.object({
@@ -40,5 +42,5 @@ export const DocumentsResponseSchema = z.object({
   document: storedDocumentSchema,
 });
 
-export type DocumentsBody = z.infer<typeof DocumentsBodySchema>;
+export type DocumentsBody = z.input<typeof DocumentsBodySchema>;
 export type DocumentsResponse = z.infer<typeof DocumentsResponseSchema>;

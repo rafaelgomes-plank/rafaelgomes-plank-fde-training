@@ -3,6 +3,7 @@ import {
   type DocumentsResponse,
   type ErrorResponse,
 } from "@/app/api/documents/types";
+import { BodyTooLargeError, readCapped } from "@/lib/body";
 import {
   DocumentInputError,
   documentModel,
@@ -14,6 +15,7 @@ import {
 import {
   type DocumentType,
   fileProblem,
+  FORM_OVERHEAD,
   MAX_DOCUMENT_BYTES,
   TOO_LARGE,
 } from "@/lib/document-limits";
@@ -27,9 +29,6 @@ import { toRequestValidationIssues } from "@/lib/validation";
 export const maxDuration = 120;
 
 // TODO(auth): require an authenticated caller.
-
-// Room for the form's own bytes around the file.
-const FORM_OVERHEAD = 64 * 1000;
 
 function badBody(error: string): Response {
   return Response.json({ error } satisfies ErrorResponse, { status: 400 });
@@ -50,15 +49,31 @@ function isMultipart(request: Request): boolean {
   return type.toLowerCase().startsWith("multipart/form-data");
 }
 
-// The type and size are checked before the file is read.
-async function readForm(request: Request): Promise<DocumentInput | Response> {
-  const length = Number(request.headers.get("content-length"));
-  if (length > MAX_DOCUMENT_BYTES + FORM_OVERHEAD) {
-    return invalid("document", TOO_LARGE);
+// A body over the limit is refused before it is parsed, whatever its Content-Length says.
+async function readBody(
+  request: Request,
+  limit: number,
+  path: string,
+): Promise<Uint8Array<ArrayBuffer> | Response> {
+  try {
+    return await readCapped(request, limit);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) return invalid(path, TOO_LARGE);
+    return badBody("The request body couldn't be read");
   }
+}
+
+// The file's type and size are checked before its bytes are copied out of the form.
+async function readForm(request: Request): Promise<DocumentInput | Response> {
+  const body = await readBody(
+    request,
+    MAX_DOCUMENT_BYTES + FORM_OVERHEAD,
+    "document",
+  );
+  if (body instanceof Response) return body;
   let form: FormData;
   try {
-    form = await request.formData();
+    form = await new Response(body, { headers: request.headers }).formData();
   } catch {
     return badBody("Request body must be valid multipart form data");
   }
@@ -78,9 +93,11 @@ async function readForm(request: Request): Promise<DocumentInput | Response> {
 }
 
 async function readJson(request: Request): Promise<DocumentInput | Response> {
+  const bytes = await readBody(request, MAX_DOCUMENT_BYTES, "");
+  if (bytes instanceof Response) return bytes;
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return badBody("Request body must be valid JSON");
   }
@@ -97,8 +114,7 @@ async function readJson(request: Request): Promise<DocumentInput | Response> {
       { status: 422 },
     );
   }
-  const { text, url } = result.data;
-  return text === undefined ? { url: url as string } : { text };
+  return result.data;
 }
 
 function toErrorResponse(error: unknown): Response {

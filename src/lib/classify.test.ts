@@ -1,8 +1,9 @@
 import { PDFDocument } from "@cantoo/pdf-lib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { scriptedModel } from "@/lib/chat-test-utils";
 import { classify, sample, SAMPLE_CHARS } from "@/lib/classify";
+import { loadPdf, splitPdf } from "@/lib/extract";
 
 async function pdf(pages: number): Promise<Uint8Array> {
   const document = await PDFDocument.create();
@@ -59,6 +60,23 @@ describe("sample", () => {
     });
 
     expect(await pageCount((file as { data: unknown }).data)).toBe(1);
+  });
+
+  it("parses a PDF once for the sample and extract's split", async () => {
+    const data = await pdf(3);
+    const load = vi.spyOn(PDFDocument, "load");
+
+    await sample({
+      type: "file",
+      data,
+      mediaType: "application/pdf",
+      origin: "a.pdf",
+    });
+    await splitPdf(data);
+
+    expect(load).toHaveBeenCalledOnce();
+    expect(loadPdf(data)).toBe(loadPdf(data));
+    load.mockRestore();
   });
 
   it("sends a PDF it can't parse, and an image, whole", async () => {

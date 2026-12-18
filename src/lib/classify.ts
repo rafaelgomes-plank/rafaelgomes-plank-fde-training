@@ -5,7 +5,7 @@ import { generateText, type LanguageModel, Output, type UserContent } from "ai";
 import { z } from "zod";
 
 import { type DocumentKind, KINDS } from "@/lib/document-model";
-import type { Resolved } from "@/lib/extract";
+import { loadPdf, type Resolved } from "@/lib/extract";
 import { untrusted } from "@/lib/tools";
 
 export const SAMPLE_CHARS = 4000;
@@ -27,7 +27,7 @@ const output = Output.object({
 // A PDF that can't be parsed is sent whole, as extract does.
 async function firstPage(data: Uint8Array): Promise<Uint8Array> {
   try {
-    const whole = await PDFDocument.load(data, { ignoreEncryption: true });
+    const whole = await loadPdf(data);
     if (whole.getPageCount() <= 1) return data;
     const first = await PDFDocument.create();
     const [page] = await first.copyPages(whole, [0]);

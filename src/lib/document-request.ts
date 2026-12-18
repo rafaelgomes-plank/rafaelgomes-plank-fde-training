@@ -8,6 +8,7 @@ import {
 } from "@/lib/document-format";
 import type { DocumentKind, schemas } from "@/lib/document-model";
 import { MAX_TEXT_CHARS } from "@/lib/extract";
+import { storable } from "@/lib/reports";
 import {
   type NewWorkRequest,
   RequestPriority,
@@ -139,7 +140,7 @@ function priority(document: ReadDocument): RequestPriority {
 function title(candidates: (string | false)[], fallback: string): string {
   const usable = candidates
     .filter((candidate) => candidate !== false)
-    .map((candidate) => candidate.replace(/\s+/g, " ").trim())
+    .map((candidate) => storable(candidate).replace(/\s+/g, " ").trim())
     .find((candidate) => candidate.length >= 3);
   return clip(usable ?? fallback, MAX_TITLE);
 }
@@ -154,7 +155,8 @@ function details(document: ReadDocument, { summary, summarized }: Shape) {
       `Fields to check: ${document.review.map(fieldLabel).join(", ")}`,
     );
   }
-  const body = sections.filter(Boolean).join("\n\n");
+  // Postgres refuses a NUL character in text.
+  const body = storable(sections.filter(Boolean).join("\n\n"));
   if (!document.cut) return clip(body, MAX_DETAILS);
   const note = `\n\n${CUT_NOTE}`;
   return `${clip(body, MAX_DETAILS - note.length)}${note}`;

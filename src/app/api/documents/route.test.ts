@@ -167,13 +167,48 @@ describe("POST /api/documents", () => {
     await expectNothingStored();
   });
 
-  it("returns 422 for a URL to a private address, before calling the model", async () => {
+  it("returns 422 for a URL to a private address, before calling the model, without saying why", async () => {
     const response = await postJson(
       JSON.stringify({ url: "http://127.0.0.1/invoice.html" }),
     );
 
-    await expectInvalid(response, "url");
+    const body = await expectInvalid(response, "url");
+    expect(body.issues).toEqual([
+      { path: "url", message: "That address can't be read." },
+    ]);
     await expectNothingStored();
+  });
+
+  it("returns 422 for a JSON body over 4.5 MB", async () => {
+    const response = await postJson(
+      JSON.stringify({ text: "a".repeat(4_500_001) }),
+    );
+
+    const body = await expectInvalid(response, "");
+    expect(body.issues?.[0].message).toBe(TOO_LARGE);
+    await expectNothingStored();
+  });
+
+  it("returns 422 for a chunked upload without a length once it passes the limit", async () => {
+    const form = new FormData();
+    form.set(
+      "document",
+      new File([new Uint8Array(4_700_000)], "scan.png", { type: "image/png" }),
+    );
+    const encoded = new Response(form);
+    const response = await POST(
+      new Request("http://localhost/api/documents", {
+        method: "POST",
+        headers: {
+          "content-type": encoded.headers.get("content-type") ?? "",
+        },
+        body: encoded.body,
+        duplex: "half",
+      } as RequestInit),
+    );
+
+    const body = await expectInvalid(response, "document");
+    expect(body.issues?.[0].message).toBe(TOO_LARGE);
   });
 
   it("returns 422 for a file of the wrong media type", async () => {

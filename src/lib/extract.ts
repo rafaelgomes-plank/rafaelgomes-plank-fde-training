@@ -296,9 +296,21 @@ async function extractPart<T>(
   );
 }
 
+const parsed = new WeakMap<Uint8Array, Promise<PDFDocument>>();
+
+// Parsed once per file, so classify and extract share the work.
+export function loadPdf(data: Uint8Array): Promise<PDFDocument> {
+  let loading = parsed.get(data);
+  if (!loading) {
+    loading = PDFDocument.load(data, { ignoreEncryption: true });
+    parsed.set(data, loading);
+  }
+  return loading;
+}
+
 // A PDF over PDF_PART_PAGES pages, as parts of that many pages.
 export async function splitPdf(data: Uint8Array): Promise<Uint8Array[]> {
-  const whole = await PDFDocument.load(data, { ignoreEncryption: true });
+  const whole = await loadPdf(data);
   const pages = whole.getPageCount();
   if (pages <= PDF_PART_PAGES) return [data];
   const parts: Uint8Array[] = [];

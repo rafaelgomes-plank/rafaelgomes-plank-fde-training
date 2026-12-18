@@ -172,6 +172,23 @@ describe("toRequest", () => {
     );
   });
 
+  it("leaves NUL characters out of the title and details, which Postgres refuses", () => {
+    const email = {
+      ...COMPLAINT,
+      record: {
+        ...COMPLAINT.record,
+        subject: "Broken\0 laptop",
+        actionItems: ["Fix\0 it"],
+      },
+    };
+
+    const request = toRequest(email as ReadDocument);
+
+    expect(request.title).toBe("Broken laptop");
+    expect(request.details).not.toContain("\0");
+    expect(request.details).toContain("- Fix it");
+  });
+
   it("falls back to the kind's name when the record has no usable title", () => {
     const email = {
       ...COMPLAINT,

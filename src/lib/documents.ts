@@ -5,7 +5,6 @@ import { z } from "zod";
 
 import { query } from "@/lib/db";
 import {
-  type DocumentKind,
   schemas,
   type StoredDocument,
   storedDocumentSchema,
@@ -22,13 +21,15 @@ import { insertRequest, REQUEST_COLUMNS } from "@/lib/requests";
 const COLUMNS = `id, request_id AS "requestId", name, kind, record, confidence, review,
   to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"`;
 
-export type NewDocument = {
-  name: string;
-  kind: DocumentKind;
-  record: Record<string, unknown>;
-  confidence: Record<string, number>;
-  review: string[];
-};
+export const newDocumentSchema = storedDocumentSchema.pick({
+  name: true,
+  kind: true,
+  record: true,
+  confidence: true,
+  review: true,
+});
+
+export type NewDocument = z.infer<typeof newDocumentSchema>;
 
 export type FiledDocument = {
   request: WorkRequest;
@@ -78,9 +79,12 @@ function toDocument(row: unknown): StoredDocument {
 // full store saves neither.
 export async function fileDocument(
   request: NewWorkRequest,
-  { name, kind, record, confidence, review }: NewDocument,
+  document: NewDocument,
 ): Promise<FiledDocument> {
+  // Both are checked before the insert, so the rows it returns parse.
   const insert = insertRequest(request);
+  const { name, kind, record, confidence, review } =
+    newDocumentSchema.parse(document);
   const [row] = await query(
     `WITH request AS (
        ${insert.sql}
