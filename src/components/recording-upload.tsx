@@ -13,7 +13,7 @@ type RecordingUploadProps = {
 };
 
 export function RecordingUpload({ requestId, maxBytes }: RecordingUploadProps) {
-  const { investigation, upload } = usePageActions();
+  const { investigation, upload, asking } = usePageActions();
   const input = useRef<HTMLInputElement>(null);
 
   // Choosing a file submits the form, so the pending state and the refresh work as for any form.
@@ -46,8 +46,11 @@ export function RecordingUpload({ requestId, maxBytes }: RecordingUploadProps) {
         variant="outline"
         size="lg"
         busyLabel="Reading recording…"
-        disabled={investigation.pending}
-        onClick={() => input.current?.click()}
+        disabled={investigation.pending || asking}
+        onClick={() => {
+          upload.refuse?.(undefined);
+          input.current?.click();
+        }}
       >
         Attach recording
       </PendingButton>

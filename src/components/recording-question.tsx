@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 
-import { useBusy } from "@/components/investigation-scope";
+import { useBusy, usePageActions } from "@/components/investigation-scope";
 import { Notice } from "@/components/notice";
 import { PendingButton } from "@/components/pending-button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +33,14 @@ function Reply({ state }: { state: QuestionState }) {
 export function RecordingQuestion({ ask, inputId }: RecordingQuestionProps) {
   const [state, action, pending] = useActionState(ask, {});
   const busy = useBusy();
+  const { setAsking } = usePageActions();
+
+  // Next.js runs a tab's actions one at a time, so the page's other actions wait for this one.
+  useEffect(() => {
+    if (!pending) return;
+    setAsking?.(true);
+    return () => setAsking?.(false);
+  }, [pending, setAsking]);
   return (
     <form action={action} className="flex flex-col gap-3">
       <fieldset disabled={busy} className="contents">

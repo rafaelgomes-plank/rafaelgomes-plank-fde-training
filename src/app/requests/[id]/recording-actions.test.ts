@@ -229,6 +229,25 @@ describe("attachRecording", () => {
     expect(await listRecordings(id)).toEqual([]);
   });
 
+  it("keeps at most 200 characters of the file name", async () => {
+    const id = await newRequest();
+
+    await attach(id, videoFile(`${"a".repeat(300)}.mp4`));
+
+    const [saved] = await listRecordings(id);
+    expect(saved.name).toBe("a".repeat(200));
+  });
+
+  it("reports a tracking failure as itself, never as a failed recording", async () => {
+    vi.mocked(track).mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
+    const id = await newRequest();
+
+    await expect(attach(id)).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(await listRecordings(id)).toHaveLength(1);
+    expect(existsSync(readFrom()[0])).toBe(false);
+  });
+
   it("refuses a file over the limit before reading it", async () => {
     vi.stubEnv("VERCEL_ENV", "production");
     const id = await newRequest();

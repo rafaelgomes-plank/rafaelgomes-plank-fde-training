@@ -75,6 +75,17 @@ describe("RecordingUpload", () => {
     expect(input.value).toBe("");
   });
 
+  it("clears a refusal when Attach recording is pressed again", async () => {
+    const input = renderUpload(1000);
+    await userEvent.upload(input, clip(1001));
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Attach recording" }),
+    );
+
+    expect(screen.queryByText(TOO_LARGE)).toBeNull();
+  });
+
   it("shows the server's sentence when nothing was saved", async () => {
     vi.mocked(attachRecording).mockResolvedValue({
       problem: "WorkBot couldn't read this file as a video.",

@@ -1,8 +1,12 @@
 import "server-only";
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
 import type { LanguageModel } from "ai";
 
@@ -77,36 +81,43 @@ function tempName(name: string): string {
   return `recording${extension.toLowerCase()}`;
 }
 
+const MAX_NAME = 200;
+
+// Streams the upload to disk, so the server never holds a second copy in memory.
+async function writeUpload(file: File, path: string): Promise<void> {
+  const body = Readable.fromWeb(file.stream() as NodeReadableStream);
+  await pipeline(body, createWriteStream(path));
+}
+
+// Returns the recording's length in seconds.
 async function readAndSave(
   requestId: string,
   file: File,
   folder: string,
-): Promise<void> {
+): Promise<number> {
   const model = visionModel();
-  const path = join(folder, tempName(file.name));
-  await writeFile(path, Buffer.from(await file.arrayBuffer()));
+  const path = join(/*turbopackIgnore: true*/ folder, tempName(file.name));
+  await writeUpload(file, path);
 
   const seconds = await duration(path);
   const frames = await extractFrames(path, { seconds });
   const scenes = await describeFrames(frames, model);
   const summary = await summarize(scenes, model, { seconds });
 
-  await saveRecording(requestId, { name: file.name, seconds, scenes, summary });
-  await track("recording_attached", { requestId, seconds });
+  const name = file.name.slice(0, MAX_NAME);
+  await saveRecording(requestId, { name, seconds, scenes, summary });
+  return seconds;
 }
 
-// Never throws: every failure becomes a sentence for the page.
-export async function attachAndSave(
+async function readInFolder(
   requestId: string,
   file: File,
-): Promise<AttachState> {
-  if (file.size > uploadLimit()) return { problem: TOO_LARGE };
+): Promise<number | AttachState> {
   let folder: string | undefined;
   try {
     if (!(await getRequest(requestId))) return { problem: GONE_REQUEST };
     folder = await mkdtemp(join(tmpdir(), "workbot-recording-"));
-    await readAndSave(requestId, file, folder);
-    return {};
+    return await readAndSave(requestId, file, folder);
   } catch (error) {
     logProblem(`Recording for request ${requestId}`, error);
     return { problem: messageFor(error, READ_FAILED) };
@@ -117,6 +128,19 @@ export async function attachAndSave(
       );
     }
   }
+}
+
+// Every failure becomes a sentence for the page. Tracking runs once the
+// recording is saved, so it can't report a saved recording as failed.
+export async function attachAndSave(
+  requestId: string,
+  file: File,
+): Promise<AttachState> {
+  if (file.size > uploadLimit()) return { problem: TOO_LARGE };
+  const seconds = await readInFolder(requestId, file);
+  if (typeof seconds !== "number") return seconds;
+  await track("recording_attached", { requestId, seconds });
+  return {};
 }
 
 // Answers from the stored frame notes, so the video is never read again.

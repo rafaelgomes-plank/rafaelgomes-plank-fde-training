@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useActionState, useState } from "react";
+import { createContext, use, useActionState, useMemo, useState } from "react";
 
 import {
   attachRecording,
@@ -18,11 +18,15 @@ type PageAction = {
 type PageActions = {
   investigation: PageAction;
   upload: PageAction & { refuse?: (problem?: string) => void };
+  // A question about a recording is being answered.
+  asking: boolean;
+  setAsking?: (asking: boolean) => void;
 };
 
 const PageActionsContext = createContext<PageActions>({
   investigation: { pending: false },
   upload: { pending: false },
+  asking: false,
 });
 
 export function usePageActions(): PageActions {
@@ -31,8 +35,8 @@ export function usePageActions(): PageActions {
 
 // Next.js runs a tab's actions one at a time, so a press during another would wait for it.
 export function useBusy(): boolean {
-  const { investigation, upload } = usePageActions();
-  return investigation.pending || upload.pending;
+  const { investigation, upload, asking } = usePageActions();
+  return investigation.pending || upload.pending || asking;
 }
 
 // Shares one page's investigation and upload between its sections and its other actions.
@@ -48,25 +52,36 @@ export function InvestigationScope({
   const [upload, attach, uploading] = useActionState(attachRecording, {});
   // A file the browser refused before sending it.
   const [refused, refuse] = useState<string>();
-  return (
-    <PageActionsContext
-      value={{
-        investigation: {
-          problem: investigation.problem,
-          pending: investigating,
-          start: investigate,
-        },
-        upload: {
-          problem: refused ?? upload.problem,
-          pending: uploading,
-          start: attach,
-          refuse,
-        },
-      }}
-    >
-      {children}
-    </PageActionsContext>
+  const [asking, setAsking] = useState(false);
+
+  const value = useMemo(
+    () => ({
+      investigation: {
+        problem: investigation.problem,
+        pending: investigating,
+        start: investigate,
+      },
+      upload: {
+        problem: refused ?? upload.problem,
+        pending: uploading,
+        start: attach,
+        refuse,
+      },
+      asking,
+      setAsking,
+    }),
+    [
+      investigation.problem,
+      investigating,
+      investigate,
+      refused,
+      upload.problem,
+      uploading,
+      attach,
+      asking,
+    ],
   );
+  return <PageActionsContext value={value}>{children}</PageActionsContext>;
 }
 
 export function DisabledWhileBusy({ children }: { children: React.ReactNode }) {
@@ -85,11 +100,15 @@ export function InvestigateForm({
   requestId: string;
   again: boolean;
 }) {
-  const { investigation, upload } = usePageActions();
+  const { investigation, upload, asking } = usePageActions();
   return (
-    <form action={investigation.start}>
+    // Starting an investigation clears a refused file's notice, which would otherwise stay.
+    <form
+      action={investigation.start}
+      onSubmit={() => upload.refuse?.(undefined)}
+    >
       <input type="hidden" name="id" value={requestId} />
-      <InvestigateButton again={again} disabled={upload.pending} />
+      <InvestigateButton again={again} disabled={upload.pending || asking} />
     </form>
   );
 }
