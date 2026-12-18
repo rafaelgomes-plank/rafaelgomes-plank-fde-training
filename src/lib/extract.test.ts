@@ -306,10 +306,18 @@ describe("a source", () => {
     expect(prompts).toEqual([]);
   });
 
-  it("is marked for the provider's cache, since retries resend it", async () => {
+  it("is marked for the provider's cache once a retry resends it", async () => {
     const data = await pdfWith(1);
-    const { model: m, prompts } = model(answer(GOOD), answer(GOOD));
+    const miss = answer({ ...GOOD, total: "12.50" });
+    const { model: m, prompts } = model(
+      answer(GOOD),
+      miss,
+      answer(GOOD),
+      miss,
+      answer(GOOD),
+    );
 
+    await extract(TEXT, Item, m);
     await extract(TEXT, Item, m);
     await extract(
       { type: "file", data, mediaType: "application/pdf", origin: "a.pdf" },
@@ -326,10 +334,11 @@ describe("a source", () => {
         .flatMap((message): Part[] =>
           Array.isArray(message.content) ? message.content : [],
         )
-        .filter((part) => part.providerOptions?.anthropic?.cacheControl),
+        .filter((part) => part.providerOptions?.anthropic?.cacheControl)
+        .map(({ type }) => type),
     );
-    expect(cached[0].map(({ type }) => type)).toEqual(["text"]);
-    expect(cached[1].map(({ type }) => type)).toEqual(["file"]);
+    // One attempt; a miss then its retry, for text; the same for a file.
+    expect(cached).toEqual([[], [], ["text"], [], ["file"]]);
   });
 
   describe("from a path", () => {
@@ -479,6 +488,16 @@ describe("inPool", () => {
     };
 
     expect(await inPool([1, 2, 3, 4], 2, work)).toEqual([10, 20, 30, 40]);
+  });
+
+  it("keeps every result when the caller aborts after the last item", async () => {
+    const caller = new AbortController();
+    const work = async (n: number) => {
+      if (n === 2) caller.abort();
+      return n;
+    };
+
+    expect(await inPool([1, 2], 1, work, caller.signal)).toEqual([1, 2]);
   });
 
   it("throws when the caller aborts between items", async () => {

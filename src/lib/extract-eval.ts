@@ -132,30 +132,31 @@ export type Renderer = {
 export async function openRenderer(): Promise<Renderer> {
   const { chromium } = await import("playwright-core");
   const chrome = await chromium.launch({ channel: "chrome" });
-  const page = await chrome.newPage({ viewport: { width: 900, height: 1200 } });
-  // The documents are local and self-contained: nothing reaches the network.
-  await page.route("**/*", (route) =>
-    route.request().url().startsWith("data:")
-      ? route.continue()
-      : route.abort(),
-  );
+  // A page per document, so documents render at the same time.
   const draw = async (html: string, kind: string): Promise<Rendered> => {
-    await page.setContent(html, { waitUntil: "load" });
-    if (kind === "invoice") {
-      const pdf = await page.pdf({ format: "A4", printBackground: true });
-      return { data: pdf, mediaType: "application/pdf" };
+    const page = await chrome.newPage({
+      viewport: { width: 900, height: 1200 },
+    });
+    try {
+      // The documents are local and self-contained: nothing reaches the network.
+      await page.route("**/*", (route) =>
+        route.request().url().startsWith("data:")
+          ? route.continue()
+          : route.abort(),
+      );
+      await page.setContent(html, { waitUntil: "load" });
+      if (kind === "invoice") {
+        const pdf = await page.pdf({ format: "A4", printBackground: true });
+        return { data: pdf, mediaType: "application/pdf" };
+      }
+      const png = await page.screenshot({ fullPage: true, type: "png" });
+      return { data: png, mediaType: "image/png" };
+    } finally {
+      await page.close();
     }
-    const png = await page.screenshot({ fullPage: true, type: "png" });
-    return { data: png, mediaType: "image/png" };
   };
-  // One page draws every document, so renders wait their turn.
-  let queue: Promise<unknown> = Promise.resolve();
   return {
-    render(html, kind) {
-      const turn = queue.then(() => draw(html, kind));
-      queue = turn.catch(() => {});
-      return turn;
-    },
+    render: draw,
     close: () => chrome.close(),
   };
 }

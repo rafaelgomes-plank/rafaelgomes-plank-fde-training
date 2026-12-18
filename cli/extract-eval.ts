@@ -91,17 +91,26 @@ async function main() {
   const labels = await readLabels();
   const renderer = await openRenderer();
   try {
+    console.log(HEADER);
+    const entries = Object.entries(labels);
+    const finished: Row[] = [];
+    let printed = 0;
+    // Each row prints once every row before it is done, keeping the labels' order.
+    const flush = () => {
+      while (finished[printed])
+        console.log(printable(row(finished[printed++])));
+    };
     // evaluate turns a failure into its row, so one document can't stop the rest.
     const rows = await inPool(
-      Object.entries(labels),
+      entries.map((entry, i) => ({ entry, i })),
       PARALLEL_DOCUMENTS,
-      ([document, { kind, expected }]) => {
+      async ({ entry: [document, { kind, expected }], i }) => {
         note(`Extracting ${document}`);
-        return evaluate(renderer, model, document, kind, expected);
+        finished[i] = await evaluate(renderer, model, document, kind, expected);
+        flush();
+        return finished[i];
       },
     );
-    console.log(HEADER);
-    for (const result of rows) console.log(printable(row(result)));
     console.log(`\n${totalLine(rows)}`);
   } finally {
     await renderer.close();
