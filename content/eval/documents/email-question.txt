@@ -1,0 +1,11 @@
+From: Luis Ortega <luis.ortega@brightwater.example>
+To: finance@brightwater.example
+Date: Tue, 15 Dec 2026 11:05
+Subject: Question about the hotel limit for conference travel
+
+Hi Finance,
+
+I'm planning my trip to a logistics conference in Chicago next spring. Could you tell me what the nightly hotel limit is for conference travel, and whether it differs for cities with higher prices?
+
+Thanks,
+Luis

@@ -93,7 +93,9 @@ describe("a row", () => {
 describe("the labelled documents", () => {
   it("are 18, each labelled with fields of its kind's schema", async () => {
     const labels = await readLabels();
-    const files = (await readdir(EVAL_DIR)).filter((f) => f.endsWith(".html"));
+    const files = (await readdir(EVAL_DIR)).filter(
+      (f) => f !== "expected.json",
+    );
 
     expect(Object.keys(labels).sort()).toEqual(files.sort());
     const kinds = Object.values(labels).map(({ kind }) => kind);

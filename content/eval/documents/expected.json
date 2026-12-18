@@ -86,7 +86,7 @@
       "total": 847
     }
   },
-  "email-complaint.html": {
+  "email-complaint.txt": {
     "kind": "email",
     "expected": {
       "sender": "Dana Okafor",
@@ -96,7 +96,7 @@
       "urgency": "high"
     }
   },
-  "email-fyi.html": {
+  "email-fyi.txt": {
     "kind": "email",
     "expected": {
       "sender": "facilities@brightwater.example",
@@ -105,7 +105,7 @@
       "intent": "information"
     }
   },
-  "email-question.html": {
+  "email-question.txt": {
     "kind": "email",
     "expected": {
       "sender": "Luis Ortega",
@@ -114,7 +114,7 @@
       "intent": "question"
     }
   },
-  "email-past-due.html": {
+  "email-past-due.txt": {
     "kind": "email",
     "expected": {
       "sender": "ar@harbourfinch.example",
@@ -123,7 +123,7 @@
       "urgency": "high"
     }
   },
-  "email-leave.html": {
+  "email-leave.txt": {
     "kind": "email",
     "expected": {
       "sender": "Mei Tanaka",

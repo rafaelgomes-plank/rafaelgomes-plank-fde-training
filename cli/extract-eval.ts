@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { styleText } from "node:util";
 
 import type { LanguageModel } from "ai";
@@ -12,7 +10,7 @@ import {
   type TokenUsage,
 } from "@/lib/extract";
 import {
-  EVAL_DIR,
+  evalSource,
   HEADER,
   openRenderer,
   readLabels,
@@ -66,9 +64,7 @@ async function evaluate(
     return { ...base, right: 0, wrong: [], error: `unknown kind ${kind}` };
   }
   try {
-    const html = await readFile(join(EVAL_DIR, document), "utf8");
-    const rendered = await renderer.render(html, kind);
-    const source = { type: "file" as const, ...rendered, origin: document };
+    const source = await evalSource(renderer, document, kind);
     const result = await extract(source, schemas[kind], model, { spend });
     const { right, wrong } = score(
       expected,
