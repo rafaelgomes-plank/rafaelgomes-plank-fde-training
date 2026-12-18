@@ -139,15 +139,22 @@ export async function openRenderer(): Promise<Renderer> {
       ? route.continue()
       : route.abort(),
   );
+  const draw = async (html: string, kind: string): Promise<Rendered> => {
+    await page.setContent(html, { waitUntil: "load" });
+    if (kind === "invoice") {
+      const pdf = await page.pdf({ format: "A4", printBackground: true });
+      return { data: pdf, mediaType: "application/pdf" };
+    }
+    const png = await page.screenshot({ fullPage: true, type: "png" });
+    return { data: png, mediaType: "image/png" };
+  };
+  // One page draws every document, so renders wait their turn.
+  let queue: Promise<unknown> = Promise.resolve();
   return {
-    async render(html, kind) {
-      await page.setContent(html, { waitUntil: "load" });
-      if (kind === "invoice") {
-        const pdf = await page.pdf({ format: "A4", printBackground: true });
-        return { data: new Uint8Array(pdf), mediaType: "application/pdf" };
-      }
-      const png = await page.screenshot({ fullPage: true, type: "png" });
-      return { data: new Uint8Array(png), mediaType: "image/png" };
+    render(html, kind) {
+      const turn = queue.then(() => draw(html, kind));
+      queue = turn.catch(() => {});
+      return turn;
     },
     close: () => chrome.close(),
   };

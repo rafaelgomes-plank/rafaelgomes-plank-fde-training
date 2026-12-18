@@ -5,7 +5,12 @@ import { styleText } from "node:util";
 import type { LanguageModel } from "ai";
 
 import { isDocumentKind, schemas } from "@/lib/document-model";
-import { extract, extractionModel, type TokenUsage } from "@/lib/extract";
+import {
+  extract,
+  extractionModel,
+  inPool,
+  type TokenUsage,
+} from "@/lib/extract";
 import {
   EVAL_DIR,
   HEADER,
@@ -19,6 +24,9 @@ import {
 } from "@/lib/extract-eval";
 import { printable } from "@/lib/printable";
 import { costOf } from "@/lib/providers";
+
+// Documents extracted at the same time.
+const PARALLEL_DOCUMENTS = 3;
 
 function note(message: string) {
   console.error(
@@ -82,15 +90,18 @@ async function main() {
   const model = extractionModel();
   const labels = await readLabels();
   const renderer = await openRenderer();
-  const rows: Row[] = [];
   try {
+    // evaluate turns a failure into its row, so one document can't stop the rest.
+    const rows = await inPool(
+      Object.entries(labels),
+      PARALLEL_DOCUMENTS,
+      ([document, { kind, expected }]) => {
+        note(`Extracting ${document}`);
+        return evaluate(renderer, model, document, kind, expected);
+      },
+    );
     console.log(HEADER);
-    for (const [document, { kind, expected }] of Object.entries(labels)) {
-      note(`Extracting ${document}`);
-      const result = await evaluate(renderer, model, document, kind, expected);
-      rows.push(result);
-      console.log(printable(row(result)));
-    }
+    for (const result of rows) console.log(printable(row(result)));
     console.log(`\n${totalLine(rows)}`);
   } finally {
     await renderer.close();

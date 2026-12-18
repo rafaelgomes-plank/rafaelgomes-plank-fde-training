@@ -7,6 +7,7 @@ import { isDocumentKind, KINDS, schemas } from "@/lib/document-model";
 import {
   extract,
   extractionModel,
+  MAX_TEXT_CHARS,
   type Source,
   sourceFromPath,
   type TokenUsage,
@@ -81,13 +82,18 @@ async function run(argv: string[], makeModel: () => LanguageModel) {
   const source = await toSource(target);
   const { spend, report } = meter(model);
   try {
-    const { data, confidence, review, attempts } = await extract(
+    const { data, confidence, review, attempts, cut } = await extract(
       source,
       schemas[kind],
       model,
       { spend },
     );
     console.log(printableJson(data));
+    if (cut) {
+      note(
+        `The document's text was cut at ${MAX_TEXT_CHARS.toLocaleString("en-US")} characters, so fields past that point may be missing`,
+      );
+    }
     printConfidence(confidence, review);
     if (attempts > 1) note(`It took ${attempts} attempts to match the schema`);
   } finally {

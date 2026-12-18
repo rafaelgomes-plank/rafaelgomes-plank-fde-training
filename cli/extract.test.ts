@@ -94,6 +94,17 @@ describe("pnpm extract", () => {
     expect(stderr).toMatch(/1 calls, 10 tokens in, 5 out, \$\d/);
   });
 
+  it("says on stderr when the document's text was cut", async () => {
+    await writeFile(email, "x".repeat(20_001));
+    const model = scriptedModel({ text: answer(SCORES) });
+
+    await main([email, "--as", "email"], { model: () => model });
+
+    expect(errors.join("\n")).toContain(
+      "The document's text was cut at 20,000 characters",
+    );
+  });
+
   it("exits with code 1 when extraction fails", async () => {
     const miss = JSON.stringify({ data: {}, confidence: [] });
     const model = scriptedModel({ text: miss }, { text: miss }, { text: miss });
