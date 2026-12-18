@@ -476,6 +476,13 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Trim the caller's words once.** `heard` in `src/lib/voice-model.ts` trims a cut-in, but `interim` stores raw text, so a whitespace-only interim is kept, and `"It's a "` against `"It's a"` counts as a change and causes a re-render. Fix: trim at the top of `heard` and use the result in every path, with tests for both cases.
 - [ ] **Keep the call on a blank final with no interim.** `finish` in `src/lib/voice-model.ts` returns a new object for a blank final transcript even when `interim` is already empty, which causes an extra render. Fix: return `voice` when `interim` is `""`.
 
-### Voice (from planning WB-46)
+### Voice (from planning and trying WB-46)
 
 - [ ] **Detect speech with silero-vad.** WB-46 starts and stops each recording on the recognizer's results, because silero-vad (`@ricky0123/vad-web`) needs onnxruntime-web and its model files at runtime. Fix: add it with the Cohere Transcribe 2 Listener, so voice activity marks each utterance and its clip becomes the final transcript. Done when a caller's utterance is cut by voice activity, not by the recognizer.
+- [ ] **Recognize the caller's words more accurately.** `webSpeechListener` in `src/components/voice-line.tsx` uses the browser's recognizer, which gets words wrong and is slow to notice that the caller stopped speaking. Fix: make the Cohere Transcribe 2 Listener give each utterance's final transcript, and keep Web Speech for the italic interim words. Done when a test call's transcript matches what was said.
+- [ ] **Give WorkBot a natural voice.** `webSpeechSpeaker` in `src/components/voice-line.tsx` speaks with the browser's default voice, which sounds robotic. Fix: add a hosted text-to-speech Speaker, such as OpenAI's `gpt-4o-mini-tts`, behind a small server route, with the browser voice as the fallback. Done when WorkBot's lines play in the hosted voice.
+
+### Voice calls (from the review of WB-46, PR #55)
+
+- [ ] **Tell the caller where their audio goes.** `webSpeechListener` in `src/components/voice-line.tsx` uses Chrome's and Edge's recognizer, which streams the microphone audio to the vendor's cloud, so WB-46's "No audio leaves the browser" doesn't hold there. Fix: with the Cohere Listener, state where audio goes before the call starts, and amend the invariant to match.
+- [ ] **Don't file a call that was ended while thinking.** `VoiceLine` in `src/components/voice-line.tsx` aborts the fetch when the caller ends the call while thinking, but `POST /api/voice` may already be inside `intake`, so a request can be filed that the page never shows. Fix: send a call id with the turns and skip filing when the call was cancelled, or show requests filed for the call on the next visit.
