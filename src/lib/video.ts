@@ -21,12 +21,17 @@ export const PARALLEL_BATCHES = 3;
 
 const PROCESS_TIMEOUT_MS = 60_000;
 const MODEL_TIMEOUT_MS = 60_000;
-// 91 frames 1024 pixels wide stay well under this.
-const MAX_FRAME_BYTES = 200 * 1024 * 1024;
+// 91 frames 1024 pixels wide stay under this.
+const MAX_FRAME_BYTES = 100 * 1024 * 1024;
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
 
 export const UNREADABLE = "WorkBot couldn't read this file as a video.";
 export const NOT_SHOWN = "The recording doesn't show that.";
+export const TOO_SLOW =
+  "WorkBot took too long to read this recording. Try a shorter one, or fewer frames.";
+
+// Video formats only: a playlist or concat file could name other local files.
+const FORMATS = "mov,mp4,matroska,webm,avi,flv,mpegts,mpeg,ogg,asf,gif";
 
 // Its message is written for the person who gave the recording.
 export class VideoError extends Error {}
@@ -42,36 +47,42 @@ type Spend = (usage: TokenUsage) => void;
 
 type ProcessResult = { stdout: Buffer; stderr: string };
 
-// Fails as unreadable on a non-zero exit, after the timeout or past the output caps.
+// Fails as too slow after the timeout, and as unreadable on a non-zero exit or past the output caps.
 function run(command: string, args: string[]): Promise<ProcessResult> {
   return new Promise((done, fail) => {
-    const child = spawn(command, args, {
-      stdio: ["ignore", "pipe", "pipe"],
-      timeout: PROCESS_TIMEOUT_MS,
-      killSignal: "SIGKILL",
-    });
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     let outBytes = 0;
     let errBytes = 0;
-    let over = false;
-    const stop = () => {
-      over = true;
+    let stopped: VideoError | undefined;
+    const stop = (reason: string) => {
+      stopped = new VideoError(reason);
+      out.length = 0;
+      err.length = 0;
       child.kill("SIGKILL");
     };
+    const timer = setTimeout(() => stop(TOO_SLOW), PROCESS_TIMEOUT_MS);
     child.stdout.on("data", (chunk: Buffer) => {
+      if (stopped) return;
       outBytes += chunk.length;
-      if (outBytes > MAX_FRAME_BYTES) return stop();
+      if (outBytes > MAX_FRAME_BYTES) return stop(UNREADABLE);
       out.push(chunk);
     });
     child.stderr.on("data", (chunk: Buffer) => {
+      if (stopped) return;
       errBytes += chunk.length;
-      if (errBytes > MAX_LOG_BYTES) return stop();
+      if (errBytes > MAX_LOG_BYTES) return stop(UNREADABLE);
       err.push(chunk);
     });
-    child.on("error", fail);
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      fail(error);
+    });
     child.on("close", (code) => {
-      if (code !== 0 || over) return fail(new VideoError(UNREADABLE));
+      clearTimeout(timer);
+      if (stopped) return fail(stopped);
+      if (code !== 0) return fail(new VideoError(UNREADABLE));
       done({
         stdout: Buffer.concat(out),
         stderr: Buffer.concat(err).toString(),
@@ -80,9 +91,16 @@ function run(command: string, args: string[]): Promise<ProcessResult> {
   });
 }
 
-// Only local files, and a name that can't be read as an option.
+// Only local video files, and a name that can't be read as an option.
 function input(file: string): string[] {
-  return ["-protocol_whitelist", "file", "-i", `file:${resolve(file)}`];
+  return [
+    "-protocol_whitelist",
+    "file",
+    "-format_whitelist",
+    FORMATS,
+    "-i",
+    `file:${resolve(file)}`,
+  ];
 }
 
 function ffmpegBinary(): string {
@@ -158,7 +176,7 @@ function tooLong(rate: Rate, limit: number): VideoError {
 
 // The frames a fixed rate takes from a recording this long.
 function framesAt(every: number, seconds: number): number {
-  return Math.floor(seconds / every) + 1;
+  return Math.max(1, Math.round(seconds / every));
 }
 
 // With the length, a fixed rate is checked before ffmpeg starts.
@@ -303,7 +321,11 @@ const Timeline = z.object({
 export async function summarize(
   scenes: Scene[],
   model: LanguageModel,
-  { seconds, spend }: { seconds?: number; spend?: Spend } = {},
+  {
+    seconds,
+    spend,
+    signal,
+  }: { seconds?: number; spend?: Spend; signal?: AbortSignal } = {},
 ): Promise<string> {
   const length = seconds ?? Math.max(0, ...scenes.map(({ at }) => at));
   const { output, usage } = await generateText({
@@ -311,7 +333,7 @@ export async function summarize(
     instructions: SUMMARIZE,
     prompt: `The recording is ${length} seconds long.\n\n${dataBlock("frames", scenes)}`,
     output: Output.object({ schema: Timeline }),
-    abortSignal: deadline(),
+    abortSignal: deadline(signal),
   });
   spent(spend, usage);
   return output.spans
@@ -330,14 +352,14 @@ export async function askRecording(
   scenes: Scene[],
   question: string,
   model: LanguageModel,
-  { spend }: { spend?: Spend } = {},
+  { spend, signal }: { spend?: Spend; signal?: AbortSignal } = {},
 ): Promise<string> {
   const { output, usage } = await generateText({
     model,
     instructions: ASK,
     prompt: `${dataBlock("frames", scenes)}\n\n${dataBlock("question", question)}`,
     output: Output.object({ schema: Answer }),
-    abortSignal: deadline(),
+    abortSignal: deadline(signal),
   });
   spent(spend, usage);
   if (output.answer === null || output.at === null) return NOT_SHOWN;

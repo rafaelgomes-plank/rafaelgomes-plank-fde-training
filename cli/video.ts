@@ -77,6 +77,19 @@ function meter(model: LanguageModel) {
   return { spend, report };
 }
 
+type Settled = PromiseSettledResult<string | undefined>;
+
+// A part that failed is left out here, and its error is printed at the end.
+function printTimeline(timeline: Settled) {
+  if (timeline.status !== "fulfilled") return;
+  console.log(`\nTimeline:\n${printable(timeline.value ?? "")}`);
+}
+
+function printAnswer(answer: Settled) {
+  if (answer.status !== "fulfilled" || answer.value === undefined) return;
+  console.log(`\nAnswer: ${printable(answer.value)}`);
+}
+
 async function main() {
   const { file, rate, question } = readArgs();
   const model = recordingModel();
@@ -85,18 +98,27 @@ async function main() {
   const { spend, report } = meter(model);
   try {
     const scenes = await describeFrames(frames, model, { spend });
-    // Both read only the notes, so they run together.
-    const [timeline, answer] = await Promise.all([
-      summarize(scenes, model, { seconds, spend }),
+    // Both read only the notes, so they run together, and a failure stops the other.
+    const stop = new AbortController();
+    let firstFailure: unknown;
+    const stopOnFailure = (error: unknown) => {
+      if (!stop.signal.aborted) firstFailure = error;
+      stop.abort();
+      throw error;
+    };
+    const { signal } = stop;
+    const [timeline, answer] = await Promise.allSettled([
+      summarize(scenes, model, { seconds, spend, signal }).catch(stopOnFailure),
       question === undefined
         ? undefined
-        : askRecording(scenes, question, model, { spend }),
+        : askRecording(scenes, question, model, { spend, signal }).catch(
+            stopOnFailure,
+          ),
     ]);
-    console.log(
-      `Length: ${clock(seconds)}\n\nTimeline:\n${printable(timeline)}`,
-    );
-    if (answer === undefined) return;
-    console.log(`\nAnswer: ${printable(answer)}`);
+    console.log(`Length: ${clock(seconds)}`);
+    printTimeline(timeline);
+    printAnswer(answer);
+    if (stop.signal.aborted) throw firstFailure;
   } finally {
     note(report());
   }
