@@ -474,3 +474,9 @@ To be revisited: decide for each one whether to fix it or drop it.
 
 - [ ] **Transcribe what a recording says.** WB-47 and WB-48 read only a recording's frames, because transcribing its audio needs a hosted speech-to-text provider, and WorkBot has none yet. Fix: once a provider is set up, turn the audio track into a transcript with times, and let the timeline and the answers use it beside the frame notes. Done when a recording in which someone speaks gets a timeline that includes what was said, at the time it was said.
 - [ ] **Upload recordings over 4.5 MB on Vercel.** Vercel caps a function's request body at 4.5 MB, so the Server Action in WB-48 takes up to 50 MB only locally. Fix: upload the file from the browser straight to storage, such as Vercel Blob, and have the action read it from there and delete it afterwards. Done when a 20 MB recording attaches on the deployed site.
+
+### Recording pipeline (from the review of WB-47, PR #54)
+
+- [ ] **Retry a batch the model described only in part.** `describeBatch` in `src/lib/video.ts` fails when the model returns a different number of descriptions than frames it got, and that one batch fails the whole recording, so the other batches' calls are spent for nothing. Fix: retry the batch once before failing.
+- [ ] **Send frames as JPEG.** `extractFrames` in `src/lib/video.ts` encodes lossless PNG frames, which for photographic video run from hundreds of KB to over 1 MB each at 1024 pixels wide. Up to 91 are held in memory, and each batch of 8 uploads several MB. Fix: encode with `-c:v mjpeg -q:v 4`, split the stream at each JPEG's end marker, and send `image/jpeg`.
+- [ ] **Keep install-script approvals named.** `pnpm-workspace.yaml` lets `ffmpeg-static` download its binary from GitHub at install time, and lets four `@ffprobe-installer` platform packages make theirs executable. Fix: keep each approval named, never a wildcard, and check the lockfile still pins those versions when they are updated.
