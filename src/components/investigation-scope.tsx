@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, use, useActionState, useMemo, useState } from "react";
+import {
+  createContext,
+  use,
+  useActionState,
+  useCallback,
+  useMemo,
+  useState,
+} from "react";
 
 import {
   attachRecording,
@@ -51,8 +58,19 @@ export function InvestigationScope({
   );
   const [upload, attach, uploading] = useActionState(attachRecording, {});
   // A file the browser refused before sending it.
-  const [refused, refuse] = useState<string>();
+  const [refused, setRefused] = useState<string>();
+  // The upload result whose sentence was cleared, so it doesn't come back.
+  const [dismissed, setDismissed] = useState<typeof upload>();
   const [asking, setAsking] = useState(false);
+
+  const refuse = useCallback(
+    (problem?: string) => {
+      setRefused(problem);
+      setDismissed(upload);
+    },
+    [upload],
+  );
+  const uploadProblem = dismissed === upload ? undefined : upload.problem;
 
   const value = useMemo(
     () => ({
@@ -62,7 +80,7 @@ export function InvestigationScope({
         start: investigate,
       },
       upload: {
-        problem: refused ?? upload.problem,
+        problem: refused ?? uploadProblem,
         pending: uploading,
         start: attach,
         refuse,
@@ -75,9 +93,10 @@ export function InvestigationScope({
       investigating,
       investigate,
       refused,
-      upload.problem,
+      uploadProblem,
       uploading,
       attach,
+      refuse,
       asking,
     ],
   );

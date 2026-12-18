@@ -238,14 +238,24 @@ describe("attachRecording", () => {
     expect(saved.name).toBe("a".repeat(200));
   });
 
-  it("reports a tracking failure as itself, never as a failed recording", async () => {
-    vi.mocked(track).mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
+  it("still refreshes a saved recording when tracking fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(track).mockRejectedValueOnce(new Error("PostHog is down"));
     const id = await newRequest();
 
-    await expect(attach(id)).rejects.toThrow("NEXT_REDIRECT");
+    expect(await attach(id)).toEqual({});
 
     expect(await listRecordings(id)).toHaveLength(1);
-    expect(existsSync(readFrom()[0])).toBe(false);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("cuts a long name without splitting an emoji", async () => {
+    const id = await newRequest();
+
+    await attach(id, videoFile(`${"a".repeat(199)}🎬🎬.mp4`));
+
+    const [saved] = await listRecordings(id);
+    expect(saved.name).toBe(`${"a".repeat(199)}🎬`);
   });
 
   it("refuses a file over the limit before reading it", async () => {

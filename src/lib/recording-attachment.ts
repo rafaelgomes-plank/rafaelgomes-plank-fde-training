@@ -83,7 +83,7 @@ function tempName(name: string): string {
 
 const MAX_NAME = 200;
 
-// Streams the upload to disk, so the server never holds a second copy in memory.
+// Streams the upload to disk, so this code adds no copy of it in memory.
 async function writeUpload(file: File, path: string): Promise<void> {
   const body = Readable.fromWeb(file.stream() as NodeReadableStream);
   await pipeline(body, createWriteStream(path));
@@ -104,7 +104,8 @@ async function readAndSave(
   const scenes = await describeFrames(frames, model);
   const summary = await summarize(scenes, model, { seconds });
 
-  const name = file.name.slice(0, MAX_NAME);
+  // By code points, so an emoji is never cut in half.
+  const name = Array.from(file.name).slice(0, MAX_NAME).join("");
   await saveRecording(requestId, { name, seconds, scenes, summary });
   return seconds;
 }
@@ -130,8 +131,8 @@ async function readInFolder(
   }
 }
 
-// Every failure becomes a sentence for the page. Tracking runs once the
-// recording is saved, so it can't report a saved recording as failed.
+// Never throws: every failure becomes a sentence for the page. A tracking
+// failure is only logged, since the recording is already saved.
 export async function attachAndSave(
   requestId: string,
   file: File,
@@ -139,7 +140,11 @@ export async function attachAndSave(
   if (file.size > uploadLimit()) return { problem: TOO_LARGE };
   const seconds = await readInFolder(requestId, file);
   if (typeof seconds !== "number") return seconds;
-  await track("recording_attached", { requestId, seconds });
+  try {
+    await track("recording_attached", { requestId, seconds });
+  } catch (error) {
+    logProblem(`Tracking recording for request ${requestId}`, error);
+  }
   return {};
 }
 
