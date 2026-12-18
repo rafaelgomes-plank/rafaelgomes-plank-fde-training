@@ -46,7 +46,8 @@ export type Source =
   | { type: "url"; url: string }
   | { type: "file"; data: Uint8Array; mediaType: FileType; origin: string };
 
-type Resolved = Exclude<Source, { type: "url" }>;
+// A source whose URL has been read into text.
+export type Resolved = Exclude<Source, { type: "url" }>;
 
 export type TokenUsage = { inputTokens: number; outputTokens: number };
 
@@ -108,7 +109,10 @@ export async function sourceFromPath(path: string): Promise<Source> {
 }
 
 // fetchPage keeps to public addresses and refuses anything but text.
-async function readUrl(url: string, signal?: AbortSignal): Promise<Resolved> {
+export async function readUrl(
+  url: string,
+  signal?: AbortSignal,
+): Promise<Resolved> {
   const page = await fetchPage(url, { signal });
   const text = isHtml(page) ? htmlText(page.html) : page.html.trim();
   return { type: "text", text, origin: page.url };
@@ -292,9 +296,21 @@ async function extractPart<T>(
   );
 }
 
+const parsed = new WeakMap<Uint8Array, Promise<PDFDocument>>();
+
+// Parsed once per file, so classify and extract share the work.
+export function loadPdf(data: Uint8Array): Promise<PDFDocument> {
+  let loading = parsed.get(data);
+  if (!loading) {
+    loading = PDFDocument.load(data, { ignoreEncryption: true });
+    parsed.set(data, loading);
+  }
+  return loading;
+}
+
 // A PDF over PDF_PART_PAGES pages, as parts of that many pages.
 export async function splitPdf(data: Uint8Array): Promise<Uint8Array[]> {
-  const whole = await PDFDocument.load(data, { ignoreEncryption: true });
+  const whole = await loadPdf(data);
   const pages = whole.getPageCount();
   if (pages <= PDF_PART_PAGES) return [data];
   const parts: Uint8Array[] = [];

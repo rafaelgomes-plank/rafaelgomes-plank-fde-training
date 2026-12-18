@@ -1,0 +1,12 @@
+From: Facilities <facilities@brightwater.example>
+To: all-staff@brightwater.example
+Date: Mon, 14 Dec 2026 16:40
+Subject: Office closed on December 24
+
+Hi everyone,
+
+Just a heads-up: the Portland office will be closed on Thursday, December 24. Building access cards will not work that day, and the heating will be on its holiday schedule.
+
+No action is needed from you. Have a restful break!
+
+— Facilities

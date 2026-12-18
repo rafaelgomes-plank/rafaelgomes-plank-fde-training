@@ -1,0 +1,15 @@
+From: Dana Okafor <dana.okafor@brightwater.example>
+To: orders@techhaus.example
+Date: Thu, 17 Dec 2026 09:12
+Subject: Laptops arrived damaged – need replacements before Monday
+
+Hello TechHaus team,
+
+Our order #TH-88213 arrived this morning and 3 of the 5 laptops are damaged: two have cracked screens and one will not power on. The outer box was crushed on one side.
+
+We have three new hires starting on Monday and they need working machines on day one. Please ship replacements by express today, and send a prepaid return label for the damaged units.
+
+This is the second damaged delivery this quarter, so I would also like to know what you will change in your packaging.
+
+Dana Okafor
+IT Operations, Brightwater Logistics

@@ -62,4 +62,31 @@ describe("proxy", () => {
     expect(matches("/_next/static/chunk.js")).toBe(false);
     expect(matches("/favicon.ico")).toBe(false);
   });
+
+  describe("a post to the new-request page", () => {
+    function post(headers: Record<string, string>, path = "/requests/new") {
+      return proxy(
+        new NextRequest(`https://workbot.test${path}`, {
+          method: "POST",
+          headers: { cookie: `${VISITOR_COOKIE}=${EXISTING}`, ...headers },
+        }),
+      );
+    }
+
+    it("is refused with 413 over the document limit, before its body is read", () => {
+      expect(post({ "content-length": "4564001" }).status).toBe(413);
+    });
+
+    it("is refused without a length", () => {
+      expect(post({}).status).toBe(413);
+    });
+
+    it("passes at the document limit", () => {
+      expect(post({ "content-length": "4564000" }).status).toBe(200);
+    });
+
+    it("isn't held to it on other pages, where recordings are sent", () => {
+      expect(post({}, "/requests/abc").status).toBe(200);
+    });
+  });
 });

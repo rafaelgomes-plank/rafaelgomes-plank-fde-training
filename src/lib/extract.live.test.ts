@@ -6,7 +6,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Email, Invoice, Letter } from "@/lib/document-model";
 import { getEnv } from "@/lib/env";
 import { extract, type Source } from "@/lib/extract";
-import { EVAL_DIR, openRenderer, type Renderer } from "@/lib/extract-eval";
+import {
+  EVAL_DIR,
+  evalSource,
+  openRenderer,
+  type Renderer,
+} from "@/lib/extract-eval";
 import { languageModel } from "@/lib/models";
 
 let renderer: Renderer;
@@ -54,8 +59,9 @@ describe.skipIf(!getEnv().ANTHROPIC_API_KEY)("a document", () => {
     expect(values).toContain("Priya Natarajan");
   });
 
-  it("reads the damaged-delivery email as an urgent complaint", async () => {
-    const source = await rendered("email-complaint.html", "email");
+  it("reads the damaged-delivery email's text as an urgent complaint", async () => {
+    const source = await evalSource(renderer, "email-complaint.txt", "email");
+    expect(source).toMatchObject({ type: "text" });
 
     const { data } = await extract(source, Email, model());
 

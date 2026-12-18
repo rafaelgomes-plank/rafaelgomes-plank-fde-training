@@ -29,6 +29,8 @@ const COLUMNS = `id, title, details, team, priority, status,
   to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt",
   to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "updatedAt"`;
 
+export { COLUMNS as REQUEST_COLUMNS };
+
 const NEWEST_FIRST = "ORDER BY created_at DESC, seq DESC";
 
 // $1 is the team and $2 the status; null means All.
@@ -49,20 +51,23 @@ function filterParams({ team, status }: RequestFilters) {
   return [team ?? null, status ?? null];
 }
 
-export async function createRequest(input: unknown): Promise<WorkRequest> {
+// The insert of a new request, as $1 to $7, which adds nothing once the store is full.
+// Checked in the insert itself, so two requests can't take the last place.
+export function insertRequest(input: unknown): {
+  sql: string;
+  params: unknown[];
+} {
   const result = newWorkRequestSchema.safeParse(input);
   if (!result.success) {
     throw new RequestValidationError(toRequestValidationIssues(result.error));
   }
   const { title, details, team, priority } = result.data;
-  // Checked in the insert itself, so two requests can't take the last place.
-  const [row] = await query(
-    `INSERT INTO requests
+  return {
+    sql: `INSERT INTO requests
        (title, details, team, priority, status, created_at, updated_at)
      SELECT $1, $2, $3, $4, $5, $6::timestamptz, $6::timestamptz
-     WHERE (SELECT count(*) FROM requests) < $7::int
-     RETURNING ${COLUMNS}`,
-    [
+     WHERE (SELECT count(*) FROM requests) < $7::int`,
+    params: [
       title,
       details,
       team,
@@ -71,7 +76,12 @@ export async function createRequest(input: unknown): Promise<WorkRequest> {
       new Date().toISOString(),
       MAX_STORED_REQUESTS,
     ],
-  );
+  };
+}
+
+export async function createRequest(input: unknown): Promise<WorkRequest> {
+  const { sql, params } = insertRequest(input);
+  const [row] = await query(`${sql} RETURNING ${COLUMNS}`, params);
   if (!row) throw new RequestStoreFullError();
   return toWorkRequest(row);
 }

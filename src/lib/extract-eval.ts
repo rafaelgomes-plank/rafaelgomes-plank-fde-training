@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { KINDS } from "@/lib/document-model";
-import type { FileType } from "@/lib/extract";
+import { type FileType, type Source, sourceFromPath } from "@/lib/extract";
 
 export const EVAL_DIR = "content/eval/documents";
 
@@ -159,4 +159,16 @@ export async function openRenderer(): Promise<Renderer> {
     render: draw,
     close: () => chrome.close(),
   };
+}
+
+// An HTML document is rendered by Chrome; any other is sent as its text.
+export async function evalSource(
+  renderer: Renderer,
+  document: string,
+  kind: string,
+): Promise<Source> {
+  const path = join(EVAL_DIR, document);
+  if (!document.endsWith(".html")) return sourceFromPath(path);
+  const rendered = await renderer.render(await readFile(path, "utf8"), kind);
+  return { type: "file", ...rendered, origin: document };
 }

@@ -1,0 +1,13 @@
+From: Accounts Receivable, Harbour & Finch <ar@harbourfinch.example>
+To: ap@brightwater.example
+Date: Wed, 16 Dec 2026 08:30
+Subject: PAST DUE: invoice HF-3201 is 15 days overdue
+
+Dear Accounts Payable,
+
+Our records show that invoice HF-3201 for £2,310.00, which was due on 1 December 2026, is now 15 days past due.
+
+Please arrange payment today, or reply with the expected payment date if it has already been scheduled. If payment has been sent, please disregard this notice.
+
+Kind regards,
+Accounts Receivable, Harbour & Finch Ltd

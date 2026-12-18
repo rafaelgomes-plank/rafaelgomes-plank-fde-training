@@ -163,3 +163,17 @@ export const KINDS = Object.keys(schemas) as DocumentKind[];
 export function isDocumentKind(kind: unknown): kind is DocumentKind {
   return typeof kind === "string" && Object.hasOwn(schemas, kind);
 }
+
+// A document as stored with the request it was filed as.
+export const storedDocumentSchema = z.object({
+  id: z.uuid(),
+  requestId: z.uuid(),
+  name: z.string(),
+  kind: z.enum(KINDS),
+  record: z.record(z.string(), z.unknown()),
+  confidence: z.record(z.string(), z.number()),
+  review: z.array(z.string()),
+  createdAt: z.iso.datetime(),
+});
+
+export type StoredDocument = z.infer<typeof storedDocumentSchema>;
