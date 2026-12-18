@@ -1,3 +1,5 @@
+import { after } from "next/server";
+
 import {
   type ErrorResponse,
   VoiceBodySchema,
@@ -24,7 +26,8 @@ function toErrorResponse(error: unknown): Response {
     error instanceof InvalidVoiceError ||
     error instanceof InvalidTriageError
   ) {
-    console.error(`Voice got an unusable answer: ${error.message}`);
+    // The message can quote the caller's words.
+    console.error(`Voice got an unusable answer (${error.name}).`);
     return Response.json(
       {
         error: "WorkBot's answer couldn't be used. Try again.",
@@ -48,7 +51,8 @@ function toErrorResponse(error: unknown): Response {
   throw error;
 }
 
-// The request is already stored, so a failure here must not fail the call.
+// The request is already stored, so a failure here must not fail the call,
+// and the caller doesn't wait for it.
 async function trackFiled({ id, team, priority }: WorkRequest) {
   try {
     await track("request_submitted", {
@@ -99,6 +103,6 @@ export async function POST(request: Request) {
     return toErrorResponse(error);
   }
   if (!reply.done) return Response.json(reply satisfies VoiceResponse);
-  await trackFiled(reply.request);
+  after(() => trackFiled(reply.request));
   return Response.json(reply satisfies VoiceResponse, { status: 201 });
 }

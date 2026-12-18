@@ -14,6 +14,10 @@ import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
 import { addFillerRequests, clearRequests } from "@/lib/test-db";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+// Outside a request, run what the route defers right away.
+vi.mock("next/server", () => ({
+  after: (task: () => unknown) => void task(),
+}));
 vi.mock("@/lib/chat", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/chat")>()),
   chatModel: vi.fn(),

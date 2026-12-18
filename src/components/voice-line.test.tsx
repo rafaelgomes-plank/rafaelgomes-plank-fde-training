@@ -17,6 +17,7 @@ import {
   type Speech,
   TOO_LONG_LINE,
   VoiceLine,
+  webSpeechListener,
 } from "@/components/voice-line";
 import {
   RequestPriority,
@@ -277,5 +278,88 @@ describe("VoiceLine", () => {
       screen.getByRole("textbox", { name: "Message to WorkBot" }),
     ).toBeTruthy();
     expect(status().textContent).toBe("Listening");
+  });
+});
+
+type Result = { 0: { transcript: string }; length: 1; isFinal: boolean };
+
+class FakeRecognition {
+  static last: FakeRecognition;
+  continuous = false;
+  interimResults = false;
+  lang = "";
+  onresult:
+    ((event: { resultIndex: number; results: Result[] }) => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  onend: (() => void) | null = null;
+  start = vi.fn();
+  abort = vi.fn();
+  constructor() {
+    FakeRecognition.last = this;
+  }
+}
+
+const result = (transcript: string, isFinal: boolean): Result => ({
+  0: { transcript },
+  length: 1,
+  isFinal,
+});
+
+describe("webSpeechListener", () => {
+  beforeEach(() => {
+    vi.stubGlobal("SpeechRecognition", FakeRecognition);
+  });
+
+  it("passes on every new result in an event, from resultIndex", () => {
+    const on = vi.fn();
+    webSpeechListener().start(on);
+
+    FakeRecognition.last.onresult?.({
+      resultIndex: 1,
+      results: [
+        result("Old words.", true),
+        result("My laptop is broken.", true),
+        result("It won't", false),
+      ],
+    });
+
+    expect(on.mock.calls).toEqual([
+      ["My laptop is broken.", true],
+      ["It won't", false],
+    ]);
+  });
+
+  it("restarts when recognition ends on its own, until it stops", () => {
+    const listener = webSpeechListener();
+    listener.start(vi.fn());
+    const recognition = FakeRecognition.last;
+
+    recognition.onend?.();
+    expect(recognition.start).toHaveBeenCalledTimes(2);
+
+    listener.stop();
+    recognition.onend?.();
+    expect(recognition.start).toHaveBeenCalledTimes(2);
+    expect(recognition.abort).toHaveBeenCalledOnce();
+  });
+
+  it("doesn't restart after an error a restart can't fix", () => {
+    webSpeechListener().start(vi.fn());
+    const recognition = FakeRecognition.last;
+
+    recognition.onerror?.({ error: "not-allowed" });
+    recognition.onend?.();
+
+    expect(recognition.start).toHaveBeenCalledOnce();
+  });
+
+  it("restarts after an error a restart can fix", () => {
+    webSpeechListener().start(vi.fn());
+    const recognition = FakeRecognition.last;
+
+    recognition.onerror?.({ error: "no-speech" });
+    recognition.onend?.();
+
+    expect(recognition.start).toHaveBeenCalledTimes(2);
   });
 });

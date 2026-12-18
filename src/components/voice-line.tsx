@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   useEffect,
+  memo,
   useEffectEvent,
   useReducer,
   useRef,
@@ -62,17 +63,27 @@ type Recognition = {
   lang: string;
   onresult:
     | ((event: {
+        resultIndex: number;
         results: ArrayLike<
           ArrayLike<{ transcript: string }> & { isFinal: boolean }
         >;
       }) => void)
     | null;
+  onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;
   abort(): void;
 };
 
 type RecognitionClass = new () => Recognition;
+
+// Errors a restart can't recover from, so recognition stays stopped.
+const FATAL_ERRORS = new Set([
+  "not-allowed",
+  "service-not-allowed",
+  "audio-capture",
+  "language-not-supported",
+]);
 
 function recognitionClass(): RecognitionClass | undefined {
   const scope = globalThis as {
@@ -97,9 +108,17 @@ export function webSpeechListener(): Listener {
       active.continuous = true;
       active.interimResults = true;
       active.lang = navigator.language;
-      active.onresult = ({ results }) => {
-        const latest = results[results.length - 1];
-        on(latest[0].transcript, latest.isFinal);
+      // One event can carry several new results, such as a final and the
+      // next interim.
+      active.onresult = ({ resultIndex, results }) => {
+        for (let index = resultIndex; index < results.length; index++) {
+          on(results[index][0].transcript, results[index].isFinal);
+        }
+      };
+      active.onerror = ({ error }) => {
+        if (FATAL_ERRORS.has(error) && recognition === active) {
+          recognition = null;
+        }
       };
       // Chrome ends a continuous recognition on its own after a while.
       active.onend = () => {
@@ -165,7 +184,7 @@ function utteranceRecorder(stream: MediaStream): Clips | null {
       recorder.start();
     },
     end() {
-      recorder?.stop();
+      if (recorder?.state === "recording") recorder.stop();
       recorder = null;
     },
   };
@@ -226,6 +245,7 @@ function Waveform({ stream }: { stream: MediaStream | null }) {
     audio.createMediaStreamSource(stream).connect(analyser);
     const samples = new Uint8Array(analyser.fftSize);
     const bars = 48;
+    const color = getComputedStyle(element).color;
     let frame = 0;
 
     function draw() {
@@ -234,7 +254,7 @@ function Waveform({ stream }: { stream: MediaStream | null }) {
       const { width, height } = element;
       const barWidth = width / bars;
       context.clearRect(0, 0, width, height);
-      context.fillStyle = getComputedStyle(element).color;
+      context.fillStyle = color;
       for (let bar = 0; bar < bars; bar++) {
         const sample = samples[Math.floor((bar * samples.length) / bars)];
         const level = Math.abs(sample - 128) / 128;
@@ -267,6 +287,24 @@ function Waveform({ stream }: { stream: MediaStream | null }) {
   );
 }
 
+// Interim words change several times a second; the turns only on a new turn.
+const Turns = memo(function Turns({ turns }: { turns: readonly Turn[] }) {
+  return turns.map((turn, index) => (
+    <li
+      key={index}
+      className={cn(
+        "max-w-[85%] rounded-2xl px-4 py-2 wrap-anywhere",
+        turn.speaker === "caller" ? "self-end bg-muted" : "self-start border",
+      )}
+    >
+      <span className="sr-only">
+        {turn.speaker === "caller" ? "You: " : "WorkBot: "}
+      </span>
+      {turn.text}
+    </li>
+  ));
+});
+
 function Transcript({ voice }: { voice: Voice }) {
   if (voice.turns.length === 0 && !voice.interim) {
     return (
@@ -278,22 +316,7 @@ function Transcript({ voice }: { voice: Voice }) {
   }
   return (
     <ol aria-label="Transcript" className="flex flex-col gap-3">
-      {voice.turns.map((turn, index) => (
-        <li
-          key={index}
-          className={cn(
-            "max-w-[85%] rounded-2xl px-4 py-2 wrap-anywhere",
-            turn.speaker === "caller"
-              ? "self-end bg-muted"
-              : "self-start border",
-          )}
-        >
-          <span className="sr-only">
-            {turn.speaker === "caller" ? "You: " : "WorkBot: "}
-          </span>
-          {turn.text}
-        </li>
-      ))}
+      <Turns turns={voice.turns} />
       {voice.interim && (
         <li className="max-w-[85%] self-end rounded-2xl bg-muted/60 px-4 py-2 italic wrap-anywhere">
           <span className="sr-only">You, still speaking: </span>
@@ -367,6 +390,7 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
   const speech = useRef<Speech | null>(null);
   const clips = useRef<Clips | null>(null);
   const ending = useRef(false);
+  const state = useRef<VoiceState>("idle");
   const canListen = useSyncExternalStore(
     subscribeNothing,
     () => (injected ? Boolean(injected.listener) : hasWebSpeech()),
@@ -379,8 +403,11 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
     return speech.current;
   }
 
+  // Words heard while thinking are ignored, so they get no clip.
   function heard(text: string, final: boolean) {
-    clips.current?.begin();
+    if (state.current === "listening" || state.current === "speaking") {
+      clips.current?.begin();
+    }
     if (final) clips.current?.end();
     dispatch({ type: "heard", text, final });
   }
@@ -434,6 +461,10 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
   });
 
   const stopAll = useEffectEvent(release);
+
+  useEffect(() => {
+    state.current = voice.state;
+  }, [voice.state]);
 
   useEffect(() => {
     if (voice.state !== "thinking") return;
