@@ -627,6 +627,28 @@ describe("hostedSpeaker", () => {
     },
   );
 
+  it("unlocks its audio when the call starts, inside the caller's click", async () => {
+    const unlock = vi.fn();
+    const { voice } = fakeVoice();
+    render(
+      <VoiceLine
+        speech={speech(
+          fakeListener(),
+          hostedSpeaker({
+            synthesize: async () => audio,
+            play: fakePlayer().play,
+            unlock,
+            fallback: voice,
+          }),
+        )}
+      />,
+    );
+
+    await startCall();
+
+    expect(unlock).toHaveBeenCalledOnce();
+  });
+
   it("stops at once, before or during the audio, without the fallback", async () => {
     const player = fakePlayer();
     const { voice, spoken } = fakeVoice();

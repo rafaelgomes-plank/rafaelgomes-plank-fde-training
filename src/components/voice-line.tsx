@@ -44,6 +44,9 @@ export type Listener = {
 export type Speaker = {
   speak(text: string): Promise<void>;
   stop(): void;
+  // Runs inside the click that starts the call, so Safari lets lines play
+  // later, after their audio has been fetched.
+  prepare?(): void;
 };
 
 // A null listener means the browser can't recognize speech: the caller types.
@@ -301,32 +304,67 @@ async function transcribeOnServer(audio: Float32Array): Promise<string> {
 
 export type Playback = { finished: Promise<void>; stop(): void };
 
-// `finished` rejects only when the audio can't start, so the line can still
-// be spoken another way.
-function audioPlayer(audio: Blob): Playback {
-  const url = URL.createObjectURL(audio);
-  const element = new Audio(url);
-  let done = () => {};
-  const ended = new Promise<void>((resolve) => {
-    done = resolve;
-  });
-  function finish() {
-    URL.revokeObjectURL(url);
-    done();
-  }
-  element.onended = finish;
-  element.onerror = finish;
+export type Player = { play(audio: Blob): Playback; unlock(): void };
+
+// 0.1 s of silence: playing it in a click unlocks the element for later lines.
+function silentWav(): Blob {
+  const samples = 800;
+  const view = new DataView(new ArrayBuffer(44 + samples * 2));
+  const text = (offset: number, value: string) =>
+    [...value].forEach((char, index) =>
+      view.setUint8(offset + index, char.charCodeAt(0)),
+    );
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples * 2, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 8000, true);
+  view.setUint32(28, 16000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, samples * 2, true);
+  return new Blob([view.buffer], { type: "audio/wav" });
+}
+
+// One element for the whole call, since Safari only lets an element play
+// after a click has played it. `finished` rejects only when the audio can't
+// start, so the line can still be spoken another way.
+function audioPlayer(): Player {
+  const element = new Audio();
   return {
-    finished: element.play().then(
-      () => ended,
-      (error: unknown) => {
-        finish();
-        throw error;
-      },
-    ),
-    stop() {
-      element.pause();
-      finish();
+    unlock() {
+      element.src = URL.createObjectURL(silentWav());
+      void element.play().catch(() => {});
+    },
+    play(audio) {
+      const url = URL.createObjectURL(audio);
+      let done = () => {};
+      const ended = new Promise<void>((resolve) => {
+        done = resolve;
+      });
+      function finish() {
+        URL.revokeObjectURL(url);
+        done();
+      }
+      element.onended = finish;
+      element.onerror = finish;
+      element.src = url;
+      return {
+        finished: element.play().then(
+          () => ended,
+          (error: unknown) => {
+            finish();
+            throw error;
+          },
+        ),
+        stop() {
+          element.pause();
+          finish();
+        },
+      };
     },
   };
 }
@@ -346,10 +384,12 @@ async function speakOnServer(text: string, signal: AbortSignal): Promise<Blob> {
 export function hostedSpeaker({
   synthesize,
   play,
+  unlock,
   fallback,
 }: {
   synthesize(text: string, signal: AbortSignal): Promise<Blob>;
   play(audio: Blob): Playback;
+  unlock?(): void;
   fallback: Speaker;
 }): Speaker {
   let cancel: (() => void) | null = null;
@@ -389,10 +429,15 @@ export function hostedSpeaker({
       cancel = null;
       fallback.stop();
     },
+    prepare() {
+      unlock?.();
+      fallback.prepare?.();
+    },
   };
 }
 
 function browserSpeech(): Speech {
+  const player = audioPlayer();
   const browserVoice =
     "speechSynthesis" in globalThis ? webSpeechSpeaker() : silentSpeaker;
   return {
@@ -405,7 +450,8 @@ function browserSpeech(): Speech {
       : null,
     speaker: hostedSpeaker({
       synthesize: speakOnServer,
-      play: audioPlayer,
+      play: player.play,
+      unlock: player.unlock,
       fallback: browserVoice,
     }),
     microphone: () => navigator.mediaDevices.getUserMedia({ audio: true }),
@@ -647,7 +693,8 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
   }
 
   async function startCall() {
-    const { listener, microphone: open } = services();
+    const { listener, speaker, microphone: open } = services();
+    speaker.prepare?.();
     ending.current = false;
     setRequest(null);
     dispatch({ type: "start" });
