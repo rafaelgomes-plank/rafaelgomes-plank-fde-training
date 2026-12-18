@@ -36,6 +36,7 @@ type AnalyticsEvents = {
     toStatus: RequestStatus;
   };
   request_investigated: { requestId: string; dollars: number };
+  recording_attached: { requestId: string; seconds: number };
 };
 
 export type AnalyticsEvent = keyof AnalyticsEvents;

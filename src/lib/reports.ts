@@ -31,7 +31,7 @@ const COLUMNS = `id, report, findings, dollars,
   to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"`;
 
 // Postgres refuses NUL characters and broken surrogate pairs, which a web page can put in a finding.
-function storable(text: string): string {
+export function storable(text: string): string {
   return text.replaceAll("\0", "").toWellFormed();
 }
 

@@ -1,42 +1,112 @@
 "use client";
 
-import { createContext, use, useActionState } from "react";
+import {
+  createContext,
+  use,
+  useActionState,
+  useCallback,
+  useMemo,
+  useState,
+} from "react";
 
-import { investigateRequest } from "@/app/requests/[id]/actions";
+import {
+  attachRecording,
+  investigateRequest,
+} from "@/app/requests/[id]/actions";
 import { InvestigateButton } from "@/components/investigate-button";
 import { Notice } from "@/components/notice";
 
-type Investigation = {
+type PageAction = {
   problem?: string;
   pending: boolean;
   start?: (formData: FormData) => void;
 };
 
-const InvestigationContext = createContext<Investigation>({ pending: false });
+type PageActions = {
+  investigation: PageAction;
+  upload: PageAction & { refuse?: (problem?: string) => void };
+  // A question about a recording is being answered.
+  asking: boolean;
+  setAsking?: (asking: boolean) => void;
+};
 
-// Shares one page's investigation between its Research section and its other actions.
+const PageActionsContext = createContext<PageActions>({
+  investigation: { pending: false },
+  upload: { pending: false },
+  asking: false,
+});
+
+export function usePageActions(): PageActions {
+  return use(PageActionsContext);
+}
+
+// Next.js runs a tab's actions one at a time, so a press during another would wait for it.
+export function useBusy(): boolean {
+  const { investigation, upload, asking } = usePageActions();
+  return investigation.pending || upload.pending || asking;
+}
+
+// Shares one page's investigation and upload between its sections and its other actions.
 export function InvestigationScope({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [{ problem }, start, pending] = useActionState(investigateRequest, {});
-  return (
-    <InvestigationContext value={{ problem, pending, start }}>
-      {children}
-    </InvestigationContext>
+  const [investigation, investigate, investigating] = useActionState(
+    investigateRequest,
+    {},
   );
+  const [upload, attach, uploading] = useActionState(attachRecording, {});
+  // A file the browser refused before sending it.
+  const [refused, setRefused] = useState<string>();
+  // The upload result whose sentence was cleared, so it doesn't come back.
+  const [dismissed, setDismissed] = useState<typeof upload>();
+  const [asking, setAsking] = useState(false);
+
+  const refuse = useCallback(
+    (problem?: string) => {
+      setRefused(problem);
+      setDismissed(upload);
+    },
+    [upload],
+  );
+  const uploadProblem = dismissed === upload ? undefined : upload.problem;
+
+  const value = useMemo(
+    () => ({
+      investigation: {
+        problem: investigation.problem,
+        pending: investigating,
+        start: investigate,
+      },
+      upload: {
+        problem: refused ?? uploadProblem,
+        pending: uploading,
+        start: attach,
+        refuse,
+      },
+      asking,
+      setAsking,
+    }),
+    [
+      investigation.problem,
+      investigating,
+      investigate,
+      refused,
+      uploadProblem,
+      uploading,
+      attach,
+      refuse,
+      asking,
+    ],
+  );
+  return <PageActionsContext value={value}>{children}</PageActionsContext>;
 }
 
-// Next.js runs a tab's actions one at a time, so a press here would wait for the run to end.
-export function DisabledWhileInvestigating({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const { pending } = use(InvestigationContext);
+export function DisabledWhileBusy({ children }: { children: React.ReactNode }) {
+  const busy = useBusy();
   return (
-    <fieldset disabled={pending} className="contents">
+    <fieldset disabled={busy} className="contents">
       {children}
     </fieldset>
   );
@@ -49,20 +119,34 @@ export function InvestigateForm({
   requestId: string;
   again: boolean;
 }) {
-  const { start } = use(InvestigationContext);
+  const { investigation, upload, asking } = usePageActions();
   return (
-    <form action={start}>
+    // Starting an investigation clears a refused file's notice, which would otherwise stay.
+    <form
+      action={investigation.start}
+      onSubmit={() => upload.refuse?.(undefined)}
+    >
       <input type="hidden" name="id" value={requestId} />
-      <InvestigateButton again={again} />
+      <InvestigateButton again={again} disabled={upload.pending || asking} />
     </form>
   );
 }
 
 export function InvestigationProblem() {
-  const { problem, pending } = use(InvestigationContext);
+  const { problem, pending } = usePageActions().investigation;
   if (!problem || pending) return null;
   return (
     <Notice variant="destructive" title="No new report">
+      {problem}
+    </Notice>
+  );
+}
+
+export function RecordingProblem() {
+  const { problem, pending } = usePageActions().upload;
+  if (!problem || pending) return null;
+  return (
+    <Notice variant="destructive" title="No recording added">
       {problem}
     </Notice>
   );
