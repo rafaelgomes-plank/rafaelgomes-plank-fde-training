@@ -1,0 +1,104 @@
+import {
+  type ErrorResponse,
+  VoiceBodySchema,
+  type VoiceResponse,
+} from "@/app/api/voice/types";
+import { track } from "@/lib/analytics";
+import { chatModel, ChatUnavailableError } from "@/lib/chat";
+import { InvalidTriageError } from "@/lib/intake";
+import {
+  REQUEST_STORE_FULL_MESSAGE,
+  RequestStoreFullError,
+} from "@/lib/request-errors";
+import type { WorkRequest } from "@/lib/request-model";
+import { toRequestValidationIssues } from "@/lib/validation";
+import { InvalidVoiceError, voiceTurn, type VoiceReply } from "@/lib/voice";
+
+// Seconds a turn may take: the model's line, then intake's triage.
+export const maxDuration = 60;
+
+// TODO(auth): require an authenticated caller.
+
+function toErrorResponse(error: unknown): Response {
+  if (
+    error instanceof InvalidVoiceError ||
+    error instanceof InvalidTriageError
+  ) {
+    console.error(`Voice got an unusable answer: ${error.message}`);
+    return Response.json(
+      {
+        error: "WorkBot's answer couldn't be used. Try again.",
+      } satisfies ErrorResponse,
+      { status: 502 },
+    );
+  }
+  if (error instanceof ChatUnavailableError) {
+    console.error(`Voice is unavailable: ${error.message}`);
+    return Response.json(
+      { error: "Voice is not available right now" } satisfies ErrorResponse,
+      { status: 503 },
+    );
+  }
+  if (error instanceof RequestStoreFullError) {
+    return Response.json(
+      { error: REQUEST_STORE_FULL_MESSAGE } satisfies ErrorResponse,
+      { status: 503 },
+    );
+  }
+  throw error;
+}
+
+// The request is already stored, so a failure here must not fail the call.
+async function trackFiled({ id, team, priority }: WorkRequest) {
+  try {
+    await track("request_submitted", {
+      requestId: id,
+      team,
+      priority,
+      channel: "voice",
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.name : "unknown";
+    console.error(`Voice couldn't track request ${id} (${reason}).`);
+  }
+}
+
+export async function POST(request: Request) {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json(
+      { error: "Request body must be valid JSON" } satisfies ErrorResponse,
+      { status: 400 },
+    );
+  }
+
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return Response.json(
+      { error: "Request body must be a JSON object" } satisfies ErrorResponse,
+      { status: 400 },
+    );
+  }
+
+  const result = VoiceBodySchema.safeParse(body);
+  if (!result.success) {
+    return Response.json(
+      {
+        error: "Invalid request",
+        issues: toRequestValidationIssues(result.error),
+      } satisfies ErrorResponse,
+      { status: 422 },
+    );
+  }
+
+  let reply: VoiceReply;
+  try {
+    reply = await voiceTurn(result.data.turns, chatModel("small"));
+  } catch (error) {
+    return toErrorResponse(error);
+  }
+  if (!reply.done) return Response.json(reply satisfies VoiceResponse);
+  await trackFiled(reply.request);
+  return Response.json(reply satisfies VoiceResponse, { status: 201 });
+}

@@ -23,7 +23,7 @@ type AnalyticsEvents = {
     requestId: string;
     team: RequestTeam;
     priority: RequestPriority;
-    channel: "new_request_form" | "dashboards" | "api";
+    channel: "new_request_form" | "dashboards" | "api" | "voice";
   };
   request_viewed: {
     requestId: string;
