@@ -7,6 +7,7 @@ import { SiteNav } from "@/components/site-nav";
 
 const LABELS = [
   "Chat",
+  "Voice",
   "Dashboards",
   "Requests",
   "Policies",
