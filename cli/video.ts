@@ -81,16 +81,21 @@ async function main() {
   const { file, rate, question } = readArgs();
   const model = recordingModel();
   const seconds = await duration(file);
-  const frames = await extractFrames(file, { every: rate });
+  const frames = await extractFrames(file, { every: rate, seconds });
   const { spend, report } = meter(model);
   try {
     const scenes = await describeFrames(frames, model, { spend });
-    const timeline = await summarize(scenes, model, { seconds, spend });
+    // Both read only the notes, so they run together.
+    const [timeline, answer] = await Promise.all([
+      summarize(scenes, model, { seconds, spend }),
+      question === undefined
+        ? undefined
+        : askRecording(scenes, question, model, { spend }),
+    ]);
     console.log(
       `Length: ${clock(seconds)}\n\nTimeline:\n${printable(timeline)}`,
     );
-    if (question === undefined) return;
-    const answer = await askRecording(scenes, question, model, { spend });
+    if (answer === undefined) return;
     console.log(`\nAnswer: ${printable(answer)}`);
   } finally {
     note(report());
