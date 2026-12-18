@@ -1,0 +1,102 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        font:
+          15px/1.5 Georgia,
+          serif;
+        margin: 48px;
+        color: #222;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 16px 0;
+      }
+      td,
+      th {
+        border: 1px solid #bbb;
+        padding: 6px 8px;
+        text-align: left;
+      }
+      th {
+        background: #eee;
+      }
+      .r {
+        text-align: right;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 8px;
+      }
+      .muted {
+        color: #666;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Northwind Office Supply</h1>
+    <p class="muted">
+      412 Harbor Road, Portland, OR 97209 · billing@northwind-office.example
+    </p>
+    <h2>INVOICE</h2>
+    <table>
+      <tr>
+        <th>Invoice number</th>
+        <td>INV-2026-0412</td>
+        <th>Invoice date</th>
+        <td>11/03/2026</td>
+      </tr>
+      <tr>
+        <th>Bill to</th>
+        <td>Brightwater Logistics Inc.</td>
+        <th>Due date</th>
+        <td>12/03/2026</td>
+      </tr>
+    </table>
+    <table>
+      <tr>
+        <th>Description</th>
+        <th class="r">Qty</th>
+        <th class="r">Unit price</th>
+        <th class="r">Amount</th>
+      </tr>
+      <tr>
+        <td>Ergonomic office chair</td>
+        <td class="r">4</td>
+        <td class="r">$220.00</td>
+        <td class="r">$880.00</td>
+      </tr>
+      <tr>
+        <td>Standing desk converter</td>
+        <td class="r">2</td>
+        <td class="r">$150.00</td>
+        <td class="r">$300.00</td>
+      </tr>
+      <tr>
+        <td>Cable management kit</td>
+        <td class="r">6</td>
+        <td class="r">$10.00</td>
+        <td class="r">$60.00</td>
+      </tr>
+      <tr>
+        <td colspan="3" class="r">Subtotal</td>
+        <td class="r">$1,240.00</td>
+      </tr>
+      <tr>
+        <td colspan="3" class="r">Sales tax (8%)</td>
+        <td class="r">$99.20</td>
+      </tr>
+      <tr>
+        <th colspan="3" class="r">Total due (USD)</th>
+        <th class="r">$1,339.20</th>
+      </tr>
+    </table>
+    <p>
+      Payment terms: Net 30. Please pay by bank transfer and quote the invoice
+      number.
+    </p>
+  </body>
+</html>

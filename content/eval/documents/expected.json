@@ -1,0 +1,229 @@
+{
+  "invoice-table-usd.html": {
+    "kind": "invoice",
+    "expected": {
+      "vendor": "Northwind Office Supply",
+      "number": "INV-2026-0412",
+      "issueDate": "2026-11-03",
+      "dueDate": "2026-12-03",
+      "currency": "USD",
+      "lineItems": [
+        {
+          "description": "Ergonomic office chair",
+          "quantity": 4,
+          "amount": 880
+        },
+        {
+          "description": "Standing desk converter",
+          "quantity": 2,
+          "amount": 300
+        },
+        { "description": "Cable management kit", "quantity": 6, "amount": 60 }
+      ],
+      "subtotal": 1240,
+      "tax": 99.2,
+      "total": 1339.2,
+      "paymentTerms": "Net 30"
+    }
+  },
+  "invoice-prose-eur.html": {
+    "kind": "invoice",
+    "expected": {
+      "vendor": "Atelier Lumière",
+      "number": "F-7781",
+      "issueDate": "2026-10-14",
+      "dueDate": "2026-10-29",
+      "currency": "EUR",
+      "subtotal": 2875,
+      "tax": 575,
+      "total": 3450
+    }
+  },
+  "invoice-gbp.html": {
+    "kind": "invoice",
+    "expected": {
+      "vendor": "Harbour & Finch",
+      "number": "HF-3309",
+      "issueDate": "2026-12-02",
+      "dueDate": "2027-01-01",
+      "currency": "GBP",
+      "lineItems": [
+        {
+          "description": "Freight route consulting",
+          "quantity": 12,
+          "amount": 1140
+        },
+        {
+          "description": "Customs paperwork review",
+          "quantity": 5,
+          "amount": 400
+        }
+      ],
+      "subtotal": 1540,
+      "tax": 308,
+      "total": 1848
+    }
+  },
+  "receipt-paid.html": {
+    "kind": "invoice",
+    "expected": {
+      "vendor": "CloudDesk",
+      "number": "R-55120",
+      "currency": "USD",
+      "total": 89.97
+    }
+  },
+  "invoice-bilingual.html": {
+    "kind": "invoice",
+    "expected": {
+      "vendor": "Transportes Sierra Norte",
+      "number": "2026/1187",
+      "issueDate": "2026-11-05",
+      "dueDate": "2026-12-05",
+      "currency": "EUR",
+      "subtotal": 700,
+      "tax": 147,
+      "total": 847
+    }
+  },
+  "email-complaint.html": {
+    "kind": "email",
+    "expected": {
+      "sender": "Dana Okafor",
+      "recipients": ["orders@techhaus.example"],
+      "subject": "Laptops arrived damaged",
+      "intent": "complaint",
+      "urgency": "high"
+    }
+  },
+  "email-fyi.html": {
+    "kind": "email",
+    "expected": {
+      "sender": "facilities@brightwater.example",
+      "recipients": ["all-staff@brightwater.example"],
+      "subject": "Office closed on December 24",
+      "intent": "information"
+    }
+  },
+  "email-question.html": {
+    "kind": "email",
+    "expected": {
+      "sender": "Luis Ortega",
+      "recipients": ["finance@brightwater.example"],
+      "subject": "hotel limit",
+      "intent": "question"
+    }
+  },
+  "email-past-due.html": {
+    "kind": "email",
+    "expected": {
+      "sender": "ar@harbourfinch.example",
+      "recipients": ["ap@brightwater.example"],
+      "subject": "HF-3201",
+      "urgency": "high"
+    }
+  },
+  "email-leave.html": {
+    "kind": "email",
+    "expected": {
+      "sender": "Mei Tanaka",
+      "recipients": ["Jordan Price"],
+      "subject": "Leave request",
+      "intent": "request"
+    }
+  },
+  "job-hourly-onsite.html": {
+    "kind": "job",
+    "expected": {
+      "title": "Warehouse Associate",
+      "company": "Brightwater Logistics",
+      "location": "Reno",
+      "salary": { "min": 21, "max": 24, "currency": "USD", "period": "hour" },
+      "workplace": "onsite"
+    }
+  },
+  "job-yearly-remote.html": {
+    "kind": "job",
+    "expected": {
+      "title": "Senior Backend Engineer",
+      "company": "Tessellate Analytics",
+      "salary": {
+        "min": 160000,
+        "max": 190000,
+        "currency": "USD",
+        "period": "year"
+      },
+      "requirements": ["PostgreSQL"],
+      "workplace": "remote"
+    }
+  },
+  "job-hybrid.html": {
+    "kind": "job",
+    "expected": {
+      "title": "Product Designer",
+      "company": "Onda Mobility",
+      "location": "Lisbon",
+      "salary": {
+        "min": 65000,
+        "max": 80000,
+        "currency": "EUR",
+        "period": "year"
+      },
+      "workplace": "hybrid"
+    }
+  },
+  "job-hourly-remote.html": {
+    "kind": "job",
+    "expected": {
+      "title": "Customer Support Specialist",
+      "company": "CloudDesk",
+      "salary": { "min": 19, "max": 23, "currency": "CAD", "period": "hour" },
+      "workplace": "remote"
+    }
+  },
+  "job-yearly-onsite.html": {
+    "kind": "job",
+    "expected": {
+      "title": "Finance Analyst",
+      "company": "Harbour & Finch",
+      "location": "Manchester",
+      "salary": {
+        "min": 45000,
+        "max": 52000,
+        "currency": "GBP",
+        "period": "year"
+      },
+      "workplace": "onsite"
+    }
+  },
+  "letter-form-visitor.html": {
+    "kind": "letter",
+    "expected": {
+      "date": "2026-12-09",
+      "subject": "Visitor Registration",
+      "fields": [
+        { "value": "Priya Natarajan" },
+        { "value": "Orchard Freight Partners" },
+        { "value": "Dock safety audit" }
+      ]
+    }
+  },
+  "letter-rent.html": {
+    "kind": "letter",
+    "expected": {
+      "sender": "Greystone",
+      "recipient": "Brightwater Logistics",
+      "date": "2026-11-30",
+      "subject": "Rent adjustment"
+    }
+  },
+  "letter-permit.html": {
+    "kind": "letter",
+    "expected": {
+      "sender": "City of Reno",
+      "recipient": "Brightwater Logistics",
+      "date": "2026-12-01",
+      "subject": "BL-2025-04471"
+    }
+  }
+}
