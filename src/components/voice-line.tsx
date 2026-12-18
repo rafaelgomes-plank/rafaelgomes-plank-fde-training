@@ -37,7 +37,12 @@ import {
 export type Listener = {
   // `lost` runs once when the Listener can no longer hear, such as when
   // microphone access is revoked during the call.
-  start(on: (text: string, final: boolean) => void, lost?: () => void): void;
+  // `microphone` is the call's own stream, for a Listener that records it.
+  start(
+    on: (text: string, final: boolean) => void,
+    lost?: () => void,
+    microphone?: MediaStream,
+  ): void;
   stop(): void;
 };
 
@@ -174,7 +179,10 @@ export type ActivityHandlers = {
   onVADMisfire(): void;
 };
 export type VoiceActivity = { destroy(): Promise<void> | void };
-export type Detector = (handlers: ActivityHandlers) => Promise<VoiceActivity>;
+export type Detector = (
+  handlers: ActivityHandlers,
+  microphone?: MediaStream,
+) => Promise<VoiceActivity>;
 
 function joinWords(...parts: string[]): string {
   return parts
@@ -183,10 +191,16 @@ function joinWords(...parts: string[]): string {
     .join(" ");
 }
 
+// The browser's words for one utterance: the finished ones and the rest.
+type Words = { said: string; saying: string };
+
+const wordsSoFar = ({ said, saying }: Words) => joinWords(said, saying);
+
 // Voice activity marks each utterance, whose audio becomes the caller's turn.
 // `words` only shows what the caller is saying and covers a failed
 // transcription. Until the detector loads, or if it can't, `words` alone hears
-// the caller.
+// the caller. Utterances that end while one is still being transcribed join
+// the same turn, since the first turn would move the call on without them.
 export function hostedListener({
   words,
   detect,
@@ -199,51 +213,80 @@ export function hostedListener({
   let call = 0;
   let activity: VoiceActivity | null = null;
   return {
-    start(on, lost) {
+    start(on, lost, microphone) {
       const id = ++call;
       const live = () => call === id;
       let detecting = false;
       let uttering = false;
-      let said = "";
-      let saying = "";
+      // The latest utterance, which keeps taking the browser's late words
+      // until its turn is sent.
+      let latest: Words | null = null;
+      let batch: Promise<string>[] = [];
+      let wake = () => {};
 
-      words.start((text, final) => {
-        if (!detecting) {
-          on(text, final);
-          return;
-        }
-        // Outside an utterance, such as WorkBot's own voice, words never cut in.
-        if (!uttering) return;
-        if (final) {
-          said = joinWords(said, text);
-          saying = "";
-        }
-        if (!final) saying = text;
-        on(joinWords(said, saying), false);
-      }, lost);
-
-      void detect({
-        onSpeechStart() {
-          if (!live()) return;
-          uttering = true;
-          said = "";
-          saying = "";
-          on("", false);
-        },
-        onVADMisfire() {
-          uttering = false;
-        },
-        onSpeechEnd(audio) {
-          if (!live()) return;
-          uttering = false;
-          const fallback = joinWords(said, saying);
-          void transcribe(audio)
-            .catch(() => fallback)
-            .then((text) => {
-              if (live()) on(text, true);
+      async function deliver() {
+        for (;;) {
+          const size = batch.length;
+          await Promise.all(batch);
+          if (uttering) {
+            await new Promise<void>((resolve) => {
+              wake = resolve;
             });
+          }
+          if (batch.length === size && !uttering) break;
+        }
+        const texts = await Promise.all(batch);
+        batch = [];
+        latest = null;
+        if (live()) on(joinWords(...texts), true);
+      }
+
+      words.start(
+        (text, final) => {
+          if (!detecting) {
+            on(text, final);
+            return;
+          }
+          // Outside an utterance, such as WorkBot's own voice, words never cut in.
+          if (!latest) return;
+          if (final) latest.said = joinWords(latest.said, text);
+          latest.saying = final ? "" : text;
+          on(wordsSoFar(latest), false);
         },
-      }).then(
+        // Once voice activity hears the caller, losing the browser's words
+        // only loses the italic preview.
+        () => {
+          if (!detecting) lost?.();
+        },
+      );
+
+      void detect(
+        {
+          onSpeechStart() {
+            if (!live()) return;
+            uttering = true;
+            latest = { said: "", saying: "" };
+            on("", false);
+          },
+          onVADMisfire() {
+            if (!live()) return;
+            uttering = false;
+            wake();
+            if (batch.length > 0) return;
+            latest = null;
+            on("", false);
+          },
+          onSpeechEnd(audio) {
+            if (!live() || !latest) return;
+            uttering = false;
+            const heard = latest;
+            batch.push(transcribe(audio).catch(() => wordsSoFar(heard)));
+            wake();
+            if (batch.length === 1) void deliver();
+          },
+        },
+        microphone,
+      ).then(
         (detector) => {
           if (!live()) {
             void detector.destroy();
@@ -269,10 +312,18 @@ const VAD_ASSETS = "/vad/";
 
 async function sileroDetector(
   handlers: ActivityHandlers,
+  microphone?: MediaStream,
 ): Promise<VoiceActivity> {
   const { MicVAD } = await import("@ricky0123/vad-web");
+  // The call owns its microphone and stops it when the call ends.
+  const shared = microphone && {
+    getStream: async () => microphone,
+    pauseStream: async () => {},
+    resumeStream: async () => microphone,
+  };
   return MicVAD.new({
     ...handlers,
+    ...shared,
     model: "v5",
     baseAssetPath: VAD_ASSETS,
     onnxWASMBasePath: VAD_ASSETS,
@@ -283,15 +334,8 @@ const PROVIDER_TIMEOUT_MS = 10_000;
 const SAMPLE_RATE = 16_000;
 
 async function transcribeOnServer(audio: Float32Array): Promise<string> {
-  const { utils } = await import("@ricky0123/vad-web");
   const form = new FormData();
-  form.set(
-    "audio",
-    new Blob([utils.encodeWAV(audio, 1, SAMPLE_RATE, 1, 16)], {
-      type: "audio/wav",
-    }),
-    "utterance.wav",
-  );
+  form.set("audio", wav(audio, SAMPLE_RATE), "utterance.wav");
   form.set("language", transcribeLanguage(navigator.language));
   const response = await fetch("/api/transcribe", {
     method: "POST",
@@ -306,28 +350,34 @@ export type Playback = { finished: Promise<void>; stop(): void };
 
 export type Player = { play(audio: Blob): Playback; unlock(): void };
 
-// 0.1 s of silence: playing it in a click unlocks the element for later lines.
-function silentWav(): Blob {
-  const samples = 800;
-  const view = new DataView(new ArrayBuffer(44 + samples * 2));
+// 16-bit mono PCM WAV.
+function wav(samples: Float32Array, sampleRate: number): Blob {
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
   const text = (offset: number, value: string) =>
     [...value].forEach((char, index) =>
       view.setUint8(offset + index, char.charCodeAt(0)),
     );
   text(0, "RIFF");
-  view.setUint32(4, 36 + samples * 2, true);
+  view.setUint32(4, 36 + samples.length * 2, true);
   text(8, "WAVEfmt ");
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
   view.setUint16(22, 1, true);
-  view.setUint32(24, 8000, true);
-  view.setUint32(28, 16000, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
   view.setUint16(32, 2, true);
   view.setUint16(34, 16, true);
   text(36, "data");
-  view.setUint32(40, samples * 2, true);
+  view.setUint32(40, samples.length * 2, true);
+  samples.forEach((sample, index) => {
+    const clamped = Math.max(-1, Math.min(1, sample));
+    view.setInt16(44 + index * 2, clamped * 0x7fff, true);
+  });
   return new Blob([view.buffer], { type: "audio/wav" });
 }
+
+// 0.1 s of silence: playing it in a click unlocks the element for later lines.
+const silentWav = () => wav(new Float32Array(800), 8000);
 
 // One element for the whole call, since Safari only lets an element play
 // after a click has played it. `finished` rejects only when the audio can't
@@ -419,7 +469,9 @@ export function hostedSpeaker({
         }
         if (controller.signal.aborted) return;
         playback = play(audio);
-        return playback.finished.catch(() => fallback.speak(text));
+        return playback.finished.catch(() => {
+          if (!controller.signal.aborted) return fallback.speak(text);
+        });
       }
 
       return Promise.race([run(), stopped]);
@@ -454,7 +506,14 @@ function browserSpeech(): Speech {
       unlock: player.unlock,
       fallback: browserVoice,
     }),
-    microphone: () => navigator.mediaDevices.getUserMedia({ audio: true }),
+    microphone: () =>
+      navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      }),
   };
 }
 
@@ -706,7 +765,7 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
     }
     microphone.current = opened;
     setStream(opened);
-    listener.start(heard, lost);
+    listener.start(heard, lost, opened);
   }
 
   const answered = useEffectEvent((answer: Answer) => {

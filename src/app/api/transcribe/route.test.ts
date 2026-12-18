@@ -4,6 +4,7 @@ import { POST } from "@/app/api/transcribe/route";
 import {
   ErrorResponseSchema,
   MAX_AUDIO_BYTES,
+  MAX_BODY_BYTES,
   TranscribeResponseSchema,
 } from "@/app/api/transcribe/types";
 import { COHERE_TRANSCRIBE_MODEL, COHERE_TRANSCRIBE_URL } from "@/lib/cohere";
@@ -108,13 +109,24 @@ describe("POST /api/transcribe", () => {
 
   it.each([
     ["no audio", { language: "en" }, "audio"],
-    ["empty audio", { audio: new Blob([]), language: "en" }, "audio"],
+    [
+      "empty audio",
+      { audio: new Blob([], { type: "audio/wav" }), language: "en" },
+      "audio",
+    ],
     [
       "audio over 4 MB",
       {
-        audio: new Blob([new Uint8Array(MAX_AUDIO_BYTES + 1)]),
+        audio: new Blob([new Uint8Array(MAX_AUDIO_BYTES + 1)], {
+          type: "audio/wav",
+        }),
         language: "en",
       },
+      "audio",
+    ],
+    [
+      "audio that isn't WAV or MP3",
+      { audio: new Blob(["x"], { type: "text/plain" }), language: "en" },
       "audio",
     ],
     ["an unsupported language", { audio: wav, language: "xx" }, "language"],
@@ -124,6 +136,20 @@ describe("POST /api/transcribe", () => {
     expect(response.status).toBe(422);
     const body = ErrorResponseSchema.parse(await response.json());
     expect(body.issues?.map((issue) => issue.path)).toEqual([path]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a body over the limit before reading it", async () => {
+    const response = await postTranscribe(
+      form({ audio: wav, language: "en" }),
+      {
+        "Content-Length": String(MAX_BODY_BYTES + 1),
+      },
+    );
+
+    expect(response.status).toBe(422);
+    const body = ErrorResponseSchema.parse(await response.json());
+    expect(body.issues?.map((issue) => issue.path)).toEqual(["audio"]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

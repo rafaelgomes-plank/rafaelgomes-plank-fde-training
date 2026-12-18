@@ -465,6 +465,79 @@ describe("hostedListener", () => {
     ]);
   });
 
+  it("joins utterances that end while one is still being transcribed into one turn", async () => {
+    const pending: ((text: string) => void)[] = [];
+    const { detector, on } = await started(
+      vi.fn(
+        () =>
+          new Promise<string>((resolve) => {
+            pending.push(resolve);
+          }),
+      ),
+    );
+
+    detector.speechStart();
+    detector.speechEnd();
+    detector.speechStart();
+    pending[0]("The label printer prints blank labels.");
+    await flush();
+    expect(on).not.toHaveBeenCalledWith(expect.anything(), true);
+
+    detector.speechEnd();
+    pending[1]("Floor 2.");
+    await flush();
+
+    expect(on.mock.calls.filter(([, final]) => final)).toEqual([
+      ["The label printer prints blank labels. Floor 2.", true],
+    ]);
+  });
+
+  it("keeps the browser's late words for a failed transcription", async () => {
+    let fail = () => {};
+    const { detector, say, on } = await started(
+      vi.fn(
+        () =>
+          new Promise<string>((_resolve, reject) => {
+            fail = () => reject(new Error("503"));
+          }),
+      ),
+    );
+
+    detector.speechStart();
+    say("Floor 2");
+    detector.speechEnd();
+    say("Floor 2 since this morning", true);
+    fail();
+    await flush();
+
+    expect(on).toHaveBeenLastCalledWith("Floor 2 since this morning", true);
+  });
+
+  it("ends the call when the browser's words are lost only before voice activity loads", async () => {
+    let loseWords = () => {};
+    const words: Listener = {
+      start: (_on, lost) => {
+        loseWords = () => lost?.();
+      },
+      stop: () => {},
+    };
+    const microphone = { id: "call" } as unknown as MediaStream;
+    const detect = vi.fn(fakeDetector().detect);
+    const lost = vi.fn();
+    hostedListener({ words, detect, transcribe: vi.fn() }).start(
+      vi.fn(),
+      lost,
+      microphone,
+    );
+
+    expect(detect).toHaveBeenCalledWith(expect.anything(), microphone);
+    loseWords();
+    expect(lost).toHaveBeenCalledOnce();
+    await flush();
+    loseWords();
+    expect(lost).toHaveBeenCalledOnce();
+  });
+
   it("ignores the browser's words outside an utterance, so they never cut in", async () => {
     const { detector, say, on } = await started();
 
@@ -473,7 +546,10 @@ describe("hostedListener", () => {
     detector.misfire();
     say("cough");
 
-    expect(on.mock.calls).toEqual([["", false]]);
+    expect(on.mock.calls).toEqual([
+      ["", false],
+      ["", false],
+    ]);
   });
 
   it("uses the browser's words when the transcription fails", async () => {
@@ -626,6 +702,29 @@ describe("hostedSpeaker", () => {
       expect(spoken).toEqual([question]);
     },
   );
+
+  it("doesn't speak a line in the browser's voice once it was stopped while starting", async () => {
+    const { voice, spoken } = fakeVoice();
+    let reject: (error: Error) => void = () => {};
+    const speaker = hostedSpeaker({
+      synthesize: async () => audio,
+      play: () => ({
+        finished: new Promise<void>((_resolve, fail) => {
+          reject = fail;
+        }),
+        stop: () => reject(new DOMException("paused", "AbortError")),
+      }),
+      fallback: voice,
+    });
+
+    const speaking = speaker.speak(question);
+    await flush();
+    speaker.stop();
+    await speaking;
+    await flush();
+
+    expect(spoken).toEqual([]);
+  });
 
   it("unlocks its audio when the call starts, inside the caller's click", async () => {
     const unlock = vi.fn();

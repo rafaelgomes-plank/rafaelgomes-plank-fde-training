@@ -1,5 +1,6 @@
 import {
   type ErrorResponse,
+  MAX_BODY_BYTES,
   TranscribeBodySchema,
   type TranscribeResponse,
 } from "@/app/api/transcribe/types";
@@ -32,6 +33,19 @@ function toErrorResponse(error: unknown): Response {
 }
 
 export async function POST(request: Request) {
+  // Reading the form holds it all in memory, so a large one is refused first.
+  if (Number(request.headers.get("Content-Length")) > MAX_BODY_BYTES) {
+    return Response.json(
+      {
+        error: "Invalid request",
+        issues: [
+          { path: "audio", message: "The audio is too long: 4 MB at most." },
+        ],
+      } satisfies ErrorResponse,
+      { status: 422 },
+    );
+  }
+
   let form: FormData;
   try {
     form = await request.formData();
