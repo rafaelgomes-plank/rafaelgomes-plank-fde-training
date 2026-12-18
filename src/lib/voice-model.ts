@@ -45,11 +45,16 @@ function stop(voice: Voice): Voice {
 
 function heard(voice: Voice, text: string, final: boolean): Voice {
   if (voice.state === "speaking") {
-    return { ...voice, state: "listening", interim: text };
+    return { ...voice, state: "listening", interim: text.trim() };
   }
   if (voice.state !== "listening") return voice;
-  if (!final) return { ...voice, interim: text };
+  if (!final) return interim(voice, text);
   return finish(voice, text.trim());
+}
+
+function interim(voice: Voice, text: string): Voice {
+  if (text === voice.interim) return voice;
+  return { ...voice, interim: text };
 }
 
 function finish(voice: Voice, text: string): Voice {

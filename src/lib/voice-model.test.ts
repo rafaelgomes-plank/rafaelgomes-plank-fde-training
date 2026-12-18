@@ -60,6 +60,24 @@ describe("next", () => {
     },
   );
 
+  it("keeps the same call when the interim text repeats", () => {
+    const voice = { ...voiceIn("listening"), interim: "It's a" };
+
+    expect(next(voice, { type: "heard", text: "It's a", final: false })).toBe(
+      voice,
+    );
+  });
+
+  it("leaves no interim text when the caller cuts in with blank words", () => {
+    const voice = next(voiceIn("speaking"), {
+      type: "heard",
+      text: "  ",
+      final: true,
+    });
+
+    expect(voice).toEqual(voiceIn("listening"));
+  });
+
   it("clears the interim text and keeps listening on a blank final transcript", () => {
     const listening = { ...voiceIn("listening"), interim: "um" };
 
