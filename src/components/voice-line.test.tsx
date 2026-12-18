@@ -11,8 +11,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  type ActivityHandlers,
+  type Detector,
   ERROR_LINE,
+  hostedListener,
+  hostedSpeaker,
   type Listener,
+  type Playback,
   type Speaker,
   type Speech,
   TOO_LONG_LINE,
@@ -134,6 +139,17 @@ afterEach(() => {
 });
 
 describe("VoiceLine", () => {
+  it("tells the caller where their audio goes before the call starts", async () => {
+    const { speaker } = fakeSpeaker();
+    render(<VoiceLine speech={speech(fakeListener(), speaker)} />);
+    const notice =
+      /your voice is sent to Cohere and to your browser's speech recognizer.*Cartesia voices WorkBot's replies.*stores no audio/;
+
+    expect(screen.getByText(notice)).toBeTruthy();
+    await startCall();
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+
   it("renders an idle call with a start button", () => {
     const { speaker } = fakeSpeaker();
     render(<VoiceLine speech={speech(fakeListener(), speaker)} />);
@@ -155,8 +171,7 @@ describe("VoiceLine", () => {
 
     await startCall();
     listener.say(report);
-    await screen.findByText(question, { exact: false });
-    expect(lines).toEqual([question]);
+    await waitFor(() => expect(lines).toEqual([question]));
     await finishLine();
     expect(status().textContent).toBe("Listening");
 
@@ -212,8 +227,7 @@ describe("VoiceLine", () => {
 
       await startCall();
       listener.say(report);
-      await screen.findByText(ERROR_LINE, { exact: false });
-      expect(lines).toEqual([ERROR_LINE]);
+      await waitFor(() => expect(lines).toEqual([ERROR_LINE]));
       await finishLine();
 
       expect(status().textContent).toBe("Listening");
@@ -382,5 +396,441 @@ describe("webSpeechListener", () => {
     recognition.onend?.();
 
     expect(recognition.start).toHaveBeenCalledTimes(2);
+  });
+});
+
+const utterance = new Float32Array(1600);
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function fakeDetector(options: { fails?: boolean } = {}) {
+  let handlers: ActivityHandlers | null = null;
+  const destroy = vi.fn();
+  const detect: Detector = async (given) => {
+    if (options.fails) throw new Error("no worklet");
+    handlers = given;
+    return { destroy };
+  };
+  return {
+    detect,
+    destroy,
+    speechStart: () => handlers?.onSpeechStart(),
+    speechEnd: (audio = utterance) => handlers?.onSpeechEnd(audio),
+    misfire: () => handlers?.onVADMisfire(),
+  };
+}
+
+function fakeWords() {
+  let on: ((text: string, final: boolean) => void) | null = null;
+  const words = {
+    start: (callback: (text: string, final: boolean) => void) => {
+      on = callback;
+    },
+    stop: vi.fn(() => {}),
+  } satisfies Listener;
+  return { words, say: (text: string, final = false) => on?.(text, final) };
+}
+
+describe("hostedListener", () => {
+  async function started(transcribe = vi.fn(async () => report)) {
+    const detector = fakeDetector();
+    const { words, say } = fakeWords();
+    const listener = hostedListener({
+      words,
+      detect: detector.detect,
+      transcribe,
+    });
+    const on = vi.fn();
+    listener.start(on);
+    await flush();
+    return { detector, words, say, listener, on, transcribe };
+  }
+
+  it("makes the transcription of each utterance the caller's turn, with the browser's words as interim", async () => {
+    const { detector, say, on, transcribe } = await started();
+
+    detector.speechStart();
+    say("The label");
+    say("The label printer", true);
+    say("prints");
+    detector.speechEnd();
+    await flush();
+
+    expect(transcribe).toHaveBeenCalledWith(utterance);
+    expect(on.mock.calls).toEqual([
+      ["", false],
+      ["The label", false],
+      ["The label printer", false],
+      ["The label printer prints", false],
+      [report, true],
+    ]);
+  });
+
+  it("joins utterances that end while one is still being transcribed into one turn", async () => {
+    const pending: ((text: string) => void)[] = [];
+    const { detector, on } = await started(
+      vi.fn(
+        () =>
+          new Promise<string>((resolve) => {
+            pending.push(resolve);
+          }),
+      ),
+    );
+
+    detector.speechStart();
+    detector.speechEnd();
+    detector.speechStart();
+    pending[0]("The label printer prints blank labels.");
+    await flush();
+    expect(on).not.toHaveBeenCalledWith(expect.anything(), true);
+
+    detector.speechEnd();
+    pending[1]("Floor 2.");
+    await flush();
+
+    expect(on.mock.calls.filter(([, final]) => final)).toEqual([
+      ["The label printer prints blank labels. Floor 2.", true],
+    ]);
+  });
+
+  it("keeps the browser's late words for a failed transcription", async () => {
+    let fail = () => {};
+    const { detector, say, on } = await started(
+      vi.fn(
+        () =>
+          new Promise<string>((_resolve, reject) => {
+            fail = () => reject(new Error("503"));
+          }),
+      ),
+    );
+
+    detector.speechStart();
+    say("Floor 2");
+    detector.speechEnd();
+    say("Floor 2 since this morning", true);
+    fail();
+    await flush();
+
+    expect(on).toHaveBeenLastCalledWith("Floor 2 since this morning", true);
+  });
+
+  it("ends the call when the browser's words are lost only before voice activity loads", async () => {
+    let loseWords = () => {};
+    const words: Listener = {
+      start: (_on, lost) => {
+        loseWords = () => lost?.();
+      },
+      stop: () => {},
+    };
+    const microphone = { id: "call" } as unknown as MediaStream;
+    const detect = vi.fn(fakeDetector().detect);
+    const lost = vi.fn();
+    hostedListener({ words, detect, transcribe: vi.fn() }).start(
+      vi.fn(),
+      lost,
+      microphone,
+    );
+
+    expect(detect).toHaveBeenCalledWith(expect.anything(), microphone);
+    loseWords();
+    expect(lost).toHaveBeenCalledOnce();
+    await flush();
+    loseWords();
+    expect(lost).toHaveBeenCalledOnce();
+  });
+
+  it("ignores the browser's words outside an utterance, so they never cut in", async () => {
+    const { detector, say, on } = await started();
+
+    say("Which floor is the printer on?", true);
+    detector.speechStart();
+    detector.misfire();
+    say("cough");
+
+    expect(on.mock.calls).toEqual([
+      ["", false],
+      ["", false],
+    ]);
+  });
+
+  it("uses the browser's words when the transcription fails", async () => {
+    const { detector, say, on } = await started(
+      vi.fn(async () => {
+        throw new Error("503");
+      }),
+    );
+
+    detector.speechStart();
+    say("Floor 2", true);
+    say("since this morning");
+    detector.speechEnd();
+    await flush();
+
+    expect(on).toHaveBeenLastCalledWith("Floor 2 since this morning", true);
+  });
+
+  it("sends a blank final when the transcription fails and the browser heard nothing", async () => {
+    const { detector, on } = await started(
+      vi.fn(async () => {
+        throw new Error("timeout");
+      }),
+    );
+
+    detector.speechStart();
+    detector.speechEnd();
+    await flush();
+
+    expect(on).toHaveBeenLastCalledWith("", true);
+  });
+
+  it("hears with the browser's words alone when voice activity can't load", async () => {
+    const { words, say } = fakeWords();
+    const on = vi.fn();
+    hostedListener({
+      words,
+      detect: fakeDetector({ fails: true }).detect,
+      transcribe: vi.fn(),
+    }).start(on);
+    await flush();
+
+    say("My laptop", false);
+    say("My laptop is broken.", true);
+
+    expect(on.mock.calls).toEqual([
+      ["My laptop", false],
+      ["My laptop is broken.", true],
+    ]);
+  });
+
+  it("stops both and drops a transcription that ends after the call", async () => {
+    let finish: (text: string) => void = () => {};
+    const { detector, words, listener, on } = await started(
+      vi.fn(
+        () =>
+          new Promise<string>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    );
+
+    detector.speechStart();
+    detector.speechEnd();
+    listener.stop();
+    finish(report);
+    await flush();
+
+    expect(words.stop).toHaveBeenCalled();
+    expect(detector.destroy).toHaveBeenCalled();
+    expect(on).not.toHaveBeenCalledWith(report, true);
+  });
+});
+
+function fakePlayer(options: { fails?: boolean } = {}) {
+  const played: Blob[] = [];
+  let finish = () => {};
+  const stop = vi.fn(() => finish());
+  const play = (audio: Blob): Playback => {
+    played.push(audio);
+    const finished = new Promise<void>((resolve, reject) => {
+      if (options.fails) reject(new Error("NotAllowedError"));
+      finish = resolve;
+    });
+    return { finished, stop };
+  };
+  return { play, played, stop, end: () => finish() };
+}
+
+function fakeVoice() {
+  const spoken: string[] = [];
+  const voice = {
+    speak: async (text: string) => {
+      spoken.push(text);
+    },
+    stop: vi.fn(() => {}),
+  } satisfies Speaker;
+  return { voice, spoken };
+}
+
+describe("hostedSpeaker", () => {
+  const audio = new Blob(["mp3"], { type: "audio/mpeg" });
+
+  it("plays the hosted audio and finishes when it ends", async () => {
+    const player = fakePlayer();
+    const { voice, spoken } = fakeVoice();
+    const synthesize = vi.fn(async () => audio);
+    const speaker = hostedSpeaker({
+      synthesize,
+      play: player.play,
+      fallback: voice,
+    });
+
+    let done = false;
+    const speaking = speaker.speak(question).then(() => {
+      done = true;
+    });
+    await flush();
+    expect(synthesize).toHaveBeenCalledWith(question, expect.any(AbortSignal));
+    expect(player.played).toEqual([audio]);
+    expect(done).toBe(false);
+
+    player.end();
+    await speaking;
+    expect(spoken).toEqual([]);
+  });
+
+  it.each([
+    [
+      "the hosted voice fails or times out",
+      () =>
+        vi.fn(async () => {
+          throw new DOMException("timed out", "TimeoutError");
+        }),
+      {},
+    ],
+    ["the audio can't start", () => vi.fn(async () => audio), { fails: true }],
+  ])(
+    "speaks the line in the browser's voice when %s",
+    async (_, synthesize, options) => {
+      const { voice, spoken } = fakeVoice();
+      const speaker = hostedSpeaker({
+        synthesize: synthesize(),
+        play: fakePlayer(options).play,
+        fallback: voice,
+      });
+
+      await speaker.speak(question);
+
+      expect(spoken).toEqual([question]);
+    },
+  );
+
+  it("doesn't speak a line in the browser's voice once it was stopped while starting", async () => {
+    const { voice, spoken } = fakeVoice();
+    let reject: (error: Error) => void = () => {};
+    const speaker = hostedSpeaker({
+      synthesize: async () => audio,
+      play: () => ({
+        finished: new Promise<void>((_resolve, fail) => {
+          reject = fail;
+        }),
+        stop: () => reject(new DOMException("paused", "AbortError")),
+      }),
+      fallback: voice,
+    });
+
+    const speaking = speaker.speak(question);
+    await flush();
+    speaker.stop();
+    await speaking;
+    await flush();
+
+    expect(spoken).toEqual([]);
+  });
+
+  it("unlocks its audio when the call starts, inside the caller's click", async () => {
+    const unlock = vi.fn();
+    const { voice } = fakeVoice();
+    render(
+      <VoiceLine
+        speech={speech(
+          fakeListener(),
+          hostedSpeaker({
+            synthesize: async () => audio,
+            play: fakePlayer().play,
+            unlock,
+            fallback: voice,
+          }),
+        )}
+      />,
+    );
+
+    await startCall();
+
+    expect(unlock).toHaveBeenCalledOnce();
+  });
+
+  it("stops at once, before or during the audio, without the fallback", async () => {
+    const player = fakePlayer();
+    const { voice, spoken } = fakeVoice();
+    let signal: AbortSignal | undefined;
+    const speaker = hostedSpeaker({
+      synthesize: (...[, given]) => {
+        signal = given;
+        return new Promise<Blob>((_resolve, reject) => {
+          given.addEventListener("abort", () => reject(given.reason));
+        });
+      },
+      play: player.play,
+      fallback: voice,
+    });
+
+    const first = speaker.speak(question);
+    speaker.stop();
+    await first;
+    expect(signal?.aborted).toBe(true);
+    expect(player.played).toEqual([]);
+
+    const playing = hostedSpeaker({
+      synthesize: async () => audio,
+      play: player.play,
+      fallback: voice,
+    });
+    const second = playing.speak(question);
+    await flush();
+    playing.stop();
+    await second;
+    expect(player.stop).toHaveBeenCalled();
+    expect(spoken).toEqual([]);
+  });
+});
+
+describe("VoiceLine with hosted speech", () => {
+  it("files the transcription as the caller's turn, plays the reply in the hosted voice, and cuts in on speech", async () => {
+    fetchMock.mockResolvedValueOnce(reply({ say: question, done: false }));
+    const detector = fakeDetector();
+    const { words, say } = fakeWords();
+    const player = fakePlayer();
+    const { voice, spoken } = fakeVoice();
+    const synthesize = vi.fn(async () => new Blob(["mp3"]));
+    render(
+      <VoiceLine
+        speech={{
+          listener: hostedListener({
+            words,
+            detect: detector.detect,
+            transcribe: async () => report,
+          }),
+          speaker: hostedSpeaker({
+            synthesize,
+            play: player.play,
+            fallback: voice,
+          }),
+          microphone: async () => stream,
+        }}
+      />,
+    );
+
+    await startCall();
+    await act(flush);
+    act(() => {
+      detector.speechStart();
+      say("The label printr");
+    });
+    expect(screen.getByText("The label printr")).toBeTruthy();
+    await act(async () => {
+      detector.speechEnd();
+      await flush();
+    });
+
+    await screen.findByText(question, { exact: false });
+    expect(transcript()).toEqual([`You: ${report}`, `WorkBot: ${question}`]);
+    await waitFor(() => expect(player.played).toHaveLength(1));
+    expect(synthesize).toHaveBeenCalledWith(question, expect.any(AbortSignal));
+    expect(status().textContent).toBe("Speaking");
+
+    act(() => detector.speechStart());
+
+    expect(status().textContent).toBe("Listening");
+    expect(player.stop).toHaveBeenCalled();
+    expect(spoken).toEqual([]);
   });
 });

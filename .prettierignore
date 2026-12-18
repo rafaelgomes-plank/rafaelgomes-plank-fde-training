@@ -13,3 +13,4 @@ next-env.d.ts
 .env.production.local
 *.tsbuildinfo
 .data
+public/vad
