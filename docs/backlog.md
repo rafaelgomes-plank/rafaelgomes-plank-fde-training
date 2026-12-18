@@ -469,3 +469,9 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Answer an invalid request id.** `investigateRequest` in `src/app/requests/[id]/actions.ts` returns no message for an id that isn't a UUID. The page's own form never sends one. Fix: return "This request no longer exists."
 - [ ] **Claim a request before reading it.** `investigateAndSave` in `src/lib/request-investigation.ts` reads the request and then claims it, which is one more database call in a row than needed. The saving is small next to a run that takes many seconds. Fix: claim first, and treat a claim for a missing request as "This request no longer exists."
 - [ ] **Give the request's text a random tag.** `questionFor` in `src/lib/request-investigation.ts` escapes every "<", so the text can't close its `<request>` tag, but a model could still take a lookalike for the end of the data. Fix: add a random suffix to the tag's name on each run.
+
+### Voice call model (from the review of WB-45, PR #53)
+
+- [ ] **Cap what a voice call sends.** `next` in `src/lib/voice-model.ts` stores the caller's words in `turns` and `interim` with no length limit, so a call can post any amount of text. Fix: cap each turn's length and the number of turns in the `POST /api/voice` schema in WB-46.
+- [ ] **Trim the caller's words once.** `heard` in `src/lib/voice-model.ts` trims a cut-in, but `interim` stores raw text, so a whitespace-only interim is kept, and `"It's a "` against `"It's a"` counts as a change and causes a re-render. Fix: trim at the top of `heard` and use the result in every path, with tests for both cases.
+- [ ] **Keep the call on a blank final with no interim.** `finish` in `src/lib/voice-model.ts` returns a new object for a blank final transcript even when `interim` is already empty, which causes an extra render. Fix: return `voice` when `interim` is `""`.
