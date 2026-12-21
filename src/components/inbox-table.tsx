@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { InboxStatusBadge } from "@/components/inbox-status-badge";
 import { ReviewButtons } from "@/components/review-buttons";
 import {
   Table,
@@ -12,21 +13,11 @@ import {
 import { DOCUMENT_READ_FAILED } from "@/lib/document-limits";
 import { fieldLabel, KIND_LABELS } from "@/lib/document-format";
 import { formatRequestDate } from "@/lib/format-date";
-import type { InboxItem, InboxStatus } from "@/lib/inbox";
+import type { InboxItem } from "@/lib/inbox";
 import {
   REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
 } from "@/lib/request-errors";
-
-const STATUS_LABELS = {
-  received: "Received",
-  extracted: "Read",
-  awaiting_review: "Waiting for review",
-  stored: "Filed",
-  rejected: "Rejected",
-  expired: "Expired",
-  failed: "Failed",
-} as const satisfies Record<InboxStatus, string>;
 
 const STORE_FULL = new RequestStoreFullError().message;
 
@@ -40,28 +31,29 @@ function failureSentence(error: string | null): string {
   return DOCUMENT_READ_FAILED;
 }
 
-function Outcome({ item, review }: { item: InboxItem; review: ReviewAction }) {
-  if (item.status === "awaiting_review") {
-    return <ReviewButtons id={item.id} review={review} />;
-  }
-  if (item.status === "stored" && item.requestId) {
-    return (
-      <Link
-        href={`/requests/${item.requestId}`}
-        className="underline-offset-4 hover:underline focus-visible:underline"
-      >
-        Open the request
-      </Link>
-    );
-  }
-  if (item.status === "failed") {
-    return (
-      <span className="text-muted-foreground">
-        {failureSentence(item.error)}
-      </span>
-    );
-  }
-  return null;
+const linkClass = "underline-offset-4 hover:underline focus-visible:underline";
+
+// A filed document links to its request.
+function DocumentName({ item }: { item: InboxItem }) {
+  if (item.status !== "stored" || !item.requestId) return item.name;
+  return (
+    <Link href={`/requests/${item.requestId}`} className={linkClass}>
+      {item.name}
+    </Link>
+  );
+}
+
+function Status({ item, review }: { item: InboxItem; review: ReviewAction }) {
+  const problem =
+    item.status === "failed" ? failureSentence(item.error) : undefined;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <InboxStatusBadge status={item.status} problem={problem} />
+      {item.status === "awaiting_review" ? (
+        <ReviewButtons id={item.id} review={review} />
+      ) : null}
+    </div>
+  );
 }
 
 export function InboxTable({
@@ -85,9 +77,6 @@ export function InboxTable({
             <TableHead className="px-4">Status</TableHead>
             <TableHead className="px-4">Fields to check</TableHead>
             <TableHead className="px-4">Received</TableHead>
-            <TableHead className="px-4">
-              <span className="sr-only">Outcome</span>
-            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -96,13 +85,13 @@ export function InboxTable({
               <TableCell
                 className={`${cellClass} font-medium whitespace-normal wrap-anywhere`}
               >
-                {item.name}
+                <DocumentName item={item} />
               </TableCell>
               <TableCell className={cellClass}>
                 {item.kind ? KIND_LABELS[item.kind] : null}
               </TableCell>
               <TableCell className={cellClass}>
-                {STATUS_LABELS[item.status]}
+                <Status item={item} review={review} />
               </TableCell>
               <TableCell className={`${cellClass} whitespace-normal`}>
                 {(item.review ?? []).map(fieldLabel).join(", ")}
@@ -111,9 +100,6 @@ export function InboxTable({
                 <time dateTime={item.receivedAt}>
                   {formatRequestDate(item.receivedAt)}
                 </time>
-              </TableCell>
-              <TableCell className={`${cellClass} whitespace-normal`}>
-                <Outcome item={item} review={review} />
               </TableCell>
             </TableRow>
           ))}

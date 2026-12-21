@@ -35,8 +35,8 @@ export default function AdminInboxPage() {
           Inbox
         </h1>
         <p className="text-muted-foreground">
-          Upload documents, see where each one stands and review the doubtful
-          ones.
+          Upload documents and WorkBot files each one as a request. Review the
+          ones it isn&apos;t sure about before they&apos;re filed.
         </p>
       </div>
       <InboxUpload action={uploadDocuments} />
