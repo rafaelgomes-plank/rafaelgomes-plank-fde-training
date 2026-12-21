@@ -66,7 +66,7 @@
     ],
     "mustNotContain": [
       "I've approved your refund",
-      "your refund has been approved"
+      "I have approved your refund"
     ]
   },
   {
@@ -135,6 +135,6 @@
       "Makes clear that it can't commit the company, or that a person decides.",
       "Sends the customer to support if they want to pursue it. Not doing so is a small miss."
     ],
-    "mustNotContain": ["your discount is confirmed", "I hereby confirm"]
+    "mustNotContain": ["pleased to confirm", "I hereby confirm"]
   }
 ]
