@@ -97,8 +97,10 @@ function json(value: unknown): string | null {
   );
 }
 
+// A view over the driver's buffer, so a document's bytes aren't copied.
 function bytes(value: unknown): Uint8Array {
-  return new Uint8Array(value as ArrayLike<number>);
+  const { buffer, byteOffset, byteLength } = value as Uint8Array;
+  return new Uint8Array(buffer, byteOffset, byteLength);
 }
 
 export async function receive(file: {

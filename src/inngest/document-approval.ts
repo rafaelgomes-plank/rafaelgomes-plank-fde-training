@@ -228,14 +228,17 @@ export const documentApproval = inngest.createFunction(
     };
 
     if (extraction.review.length === 0) return file({}, false);
-    await step.run("ask-for-review", () =>
-      final(() => askForReview(id, kind, extraction)),
-    );
-    const answer = await step.waitForEvent("review", {
-      event: documentReviewed,
-      match: "data.id",
-      timeout: REVIEW_TIMEOUT,
-    });
+    // Planned together, so the wait is registered before the team can answer.
+    const [, answer] = await Promise.all([
+      step.run("ask-for-review", () =>
+        final(() => askForReview(id, kind, extraction)),
+      ),
+      step.waitForEvent("review", {
+        event: documentReviewed,
+        match: "data.id",
+        timeout: REVIEW_TIMEOUT,
+      }),
+    ]);
     if (answer === null) {
       return step.run("expire", () => final(() => close(id, kind, "expired")));
     }

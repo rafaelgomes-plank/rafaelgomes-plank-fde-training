@@ -178,6 +178,22 @@ describe("document-approval", () => {
     ]);
   });
 
+  it("registers the wait in the same round as asking for review", async () => {
+    const id = await receiveScan();
+    const engine = new InngestTestEngine({
+      function: documentApproval,
+      events: received(id),
+      steps: modelSteps(UNSURE),
+    });
+
+    const { ctx } = await engine.executeStep("ask-for-review");
+
+    expect(ctx.step.waitForEvent).toHaveBeenCalledWith(
+      "review",
+      expect.objectContaining({ match: "data.id" }),
+    );
+  });
+
   it("files an approval with the reviewer's corrections", async () => {
     const id = await receiveScan();
 
