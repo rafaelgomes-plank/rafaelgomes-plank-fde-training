@@ -9,7 +9,7 @@ import { classify } from "@/lib/classify";
 import { documentModel, NoDocumentModelError } from "@/lib/document-intake";
 import { fieldLabel } from "@/lib/document-format";
 import { type DocumentKind, schemas } from "@/lib/document-model";
-import { type ReadDocument, toRequest } from "@/lib/document-request";
+import { readDocumentSchema, team, toRequest } from "@/lib/document-request";
 import { attachDocument } from "@/lib/documents";
 import { extract, type Resolved } from "@/lib/extract";
 import {
@@ -97,16 +97,6 @@ async function source(id: string): Promise<Resolved> {
   };
 }
 
-function readDocument(
-  kind: DocumentKind,
-  extraction: Extraction,
-  record: Record<string, unknown>,
-  checked: boolean,
-): ReadDocument {
-  const { review, cut } = extraction;
-  return { kind, record, review, cut, checked } as ReadDocument;
-}
-
 async function classifyItem(id: string): Promise<DocumentKind> {
   const kind = await classify(await source(id), documentModel());
   await updateItem(id, { kind });
@@ -129,11 +119,10 @@ async function askForReview(
   kind: DocumentKind,
   extraction: Extraction,
 ) {
-  const { team } = toRequest(
-    readDocument(kind, extraction, extraction.record, false),
-  );
+  const { record, review, cut } = extraction;
+  const document = readDocumentSchema.parse({ kind, record, review, cut });
   await updateItem(id, { status: "awaiting_review" });
-  await notify(team, reviewMessage(kind, extraction.review), INBOX_LINK);
+  await notify(team(document), reviewMessage(kind, review), INBOX_LINK);
 }
 
 async function close(
@@ -155,13 +144,15 @@ async function fileItem(
   corrections: Record<string, unknown>,
   checked: boolean,
 ) {
-  const record = schemas[kind]
-    .strict()
-    .parse({ ...extraction.record, ...corrections }) as Record<string, unknown>;
-  const request = await fileRequest(
-    id,
-    toRequest(readDocument(kind, extraction, record, checked)),
-  );
+  const document = readDocumentSchema.parse({
+    kind,
+    record: { ...extraction.record, ...corrections },
+    review: extraction.review,
+    cut: extraction.cut,
+    checked,
+  });
+  const record: Record<string, unknown> = document.record;
+  const request = await fileRequest(id, toRequest(document));
   const filed: Filed = {
     id: request.id,
     title: request.title,
