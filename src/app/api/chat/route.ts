@@ -12,7 +12,9 @@ import {
 import { messageText, TOO_MANY_MESSAGES } from "@/lib/chat-message";
 import { compact, contextNote } from "@/lib/context";
 import { learn, memoryNote, recall } from "@/lib/memory";
+import { livePrompt } from "@/lib/prompts";
 import { allow } from "@/lib/rate-limit";
+import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
 import {
   type RequestValidationIssue,
   toRequestValidationIssues,
@@ -84,7 +86,8 @@ async function reply(request: Request, visitor: string, trace: TraceContext) {
   }
 
   const conversation = { visitor, chat: envelope.data.id };
-  const [{ memories, unavailable }, compacted] = await Promise.all([
+  const [chosen, { memories, unavailable }, compacted] = await Promise.all([
+    livePrompt("workbot/system", visitor, CUSTOMER_PROMPT),
     recall(visitor),
     compact(chatModel("small"), parsed.messages, {
       conversation,
@@ -100,11 +103,14 @@ async function reply(request: Request, visitor: string, trace: TraceContext) {
     after(() => withTrace(trace, () => learn(visitor, exchange, memories)));
   }
 
-  return createUIMessageStreamResponse({
-    stream: await streamChat({
+  // Only the reply's calls carry the version; summaries and memory don't.
+  const replyTrace = { ...trace, prompt: chosen.label };
+  const stream = await withTrace(replyTrace, () =>
+    streamChat({
       model,
       messages: compacted.messages,
       tools,
+      prompt: chosen.text,
       note: [memoryNote(memories), contextNote(compacted)]
         .filter(Boolean)
         .join("\n"),
@@ -112,5 +118,6 @@ async function reply(request: Request, visitor: string, trace: TraceContext) {
       onFinished,
       abortSignal: request.signal,
     }),
-  });
+  );
+  return createUIMessageStreamResponse({ stream });
 }

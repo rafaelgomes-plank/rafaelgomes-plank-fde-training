@@ -22,6 +22,14 @@ Yours to decide. From Week 6 the course moves WorkBot into a config-first
 monorepo, so a layout with room for several apps and shared packages saves a
 move later.
 
+## The chat's prompt
+
+The web chat's system prompt lives in the database once the first reply seeds
+it from `CUSTOMER_PROMPT` in `src/lib/system-prompt.ts`. After that, editing
+the code doesn't change the chat: add the new text as a version on
+`/admin/prompts`, then give it a share of the traffic. Compare versions by cost
+and latency on `/admin/traces`.
+
 ## Deploy
 
 Vercel hosts the app, in one project with two environments:

@@ -14,7 +14,8 @@ import {
 } from "@/lib/chat-test-utils";
 import * as db from "@/lib/db";
 import { type Fact, listMemories, remember } from "@/lib/memory";
-import { clearMemories, clearRateLimits } from "@/lib/test-db";
+import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
+import { clearMemories, clearRateLimits, clearTraces } from "@/lib/test-db";
 import { traced } from "@/lib/tracing";
 import { NO_VISITOR } from "@/lib/visitor";
 import { withVisitor } from "@/lib/visitor-test-utils";
@@ -82,6 +83,33 @@ describe("POST /api/chat", () => {
     expect(chunks.at(-1)).toEqual({ type: "finish", finishReason: "stop" });
     expect(error).toHaveBeenCalledWith("Couldn't record a trace: refused");
     vi.restoreAllMocks();
+  });
+
+  it("answers with the code's prompt when the prompts can't be read", async () => {
+    await clearTraces();
+    const model = mockModel(textStep(["Hi"]));
+    vi.mocked(chatModel).mockReturnValue(traced(model));
+    const query = db.query;
+    vi.spyOn(db, "query").mockImplementation((text, params) =>
+      text.includes("prompts")
+        ? Promise.reject(new Error("down"))
+        : query(text, params),
+    );
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await readChunks(await post(valid));
+    vi.restoreAllMocks();
+
+    expect(model.doStreamCalls[0].prompt[0]).toMatchObject({
+      role: "system",
+      content: CUSTOMER_PROMPT,
+    });
+    expect(error).toHaveBeenCalledWith(
+      "Couldn't read the prompt workbot/system: down",
+    );
+    expect(
+      await db.query("SELECT prompt FROM traces WHERE name = 'chat'"),
+    ).toEqual([{ prompt: "" }]);
   });
 
   it("streams a text reply as UI message chunks", async () => {
@@ -299,7 +327,7 @@ describe("POST /api/chat with memories", () => {
     await ask("Who approves this?");
     await runScheduled();
 
-    expect(large.doStreamCalls[1].prompt[0].content).toContain(finance.text);
+    expect(large.doStreamCalls[1].prompt[1].content).toContain(finance.text);
     expect(await listMemories(visitor)).toHaveLength(1);
   });
 
@@ -360,7 +388,7 @@ describe("POST /api/chat with memories", () => {
     expect(chunks).toContainEqual(
       expect.objectContaining({ type: "text-delta", delta: "Hi" }),
     );
-    expect(large.doStreamCalls[0].prompt[0].content).not.toContain(
+    expect(JSON.stringify(large.doStreamCalls[0].prompt)).not.toContain(
       finance.text,
     );
     expect(after).not.toHaveBeenCalled();

@@ -10,6 +10,7 @@ import { streamChat } from "@/lib/chat";
 import type { ChatMessage } from "@/lib/chat-message";
 import { readChunks } from "@/lib/chat-test-utils";
 import { cliModel } from "@/lib/cli-model";
+import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
 
 const delta = (text: string) =>
   JSON.stringify({
@@ -50,6 +51,7 @@ async function reply(
     model: cliModel("haiku", command),
     messages,
     tools: {},
+    prompt: CUSTOMER_PROMPT,
     abortSignal,
   });
   return createUIMessageStreamResponse({ stream });

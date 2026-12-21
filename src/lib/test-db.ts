@@ -50,6 +50,10 @@ export async function clearTraces() {
   await query("DELETE FROM traces");
 }
 
+export async function clearPrompts() {
+  await query("DELETE FROM prompts");
+}
+
 export async function clearRateLimits() {
   await query("DELETE FROM rate_limits");
 }
