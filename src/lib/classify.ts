@@ -68,7 +68,6 @@ export async function classify(
     instructions: INSTRUCTIONS,
     messages: [{ role: "user", content: await sample(source) }],
     output,
-    maxOutputTokens: 64,
     abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   return result.output.kind;

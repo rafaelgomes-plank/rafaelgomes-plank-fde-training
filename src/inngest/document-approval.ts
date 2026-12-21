@@ -1,5 +1,6 @@
 import "server-only";
 
+import { NoOutputGeneratedError } from "ai";
 import { NonRetriableError } from "inngest";
 import { z } from "zod";
 
@@ -80,6 +81,7 @@ const FINAL_ERRORS = [
   RequestStoreFullError,
   RequestValidationError,
   NoDocumentModelError,
+  NoOutputGeneratedError,
   z.ZodError,
 ];
 
