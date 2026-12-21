@@ -7,6 +7,7 @@ import {
   type LanguageModel,
   safeValidateUIMessages,
   streamText,
+  type SystemModelMessage,
   tool,
   type ToolSet,
   toUIMessageStream,
@@ -22,7 +23,6 @@ import {
 import { getEnv } from "@/lib/env";
 import { BACKENDS, ChatUnavailableError } from "@/lib/models";
 import { DEFAULT_MAX_TOKENS, MAX_ROUNDS, runTool } from "@/lib/providers";
-import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
 import type { Tool } from "@/lib/tool";
 import { customerTools } from "@/lib/tools";
 import {
@@ -152,11 +152,24 @@ function withoutSignedThinking(message: ChatMessage): ChatMessage {
   return { ...message, parts };
 }
 
+// The API rejects an empty text block, so an empty note sends nothing.
+function systemMessages(prompt: string, note?: string): SystemModelMessage[] {
+  const cached: SystemModelMessage = {
+    role: "system",
+    content: prompt,
+    providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+  };
+  if (!note) return [cached];
+  return [cached, { role: "system", content: note }];
+}
+
 type ChatTurn = {
   model: LanguageModel;
   messages: ChatMessage[];
   tools: ToolSet;
-  // Added to the system prompt.
+  // The system prompt, sent first so Anthropic can cache it with the tools.
+  prompt: string;
+  // What this visitor's turn adds, such as memories and a summary.
   note?: string;
   memoryUnavailable?: boolean;
   // Gets the reply's text once it ends normally: never for a reply that
@@ -169,6 +182,7 @@ export async function streamChat({
   model,
   messages,
   tools,
+  prompt,
   note,
   memoryUnavailable,
   onFinished,
@@ -176,7 +190,7 @@ export async function streamChat({
 }: ChatTurn) {
   const result = streamText({
     model,
-    instructions: note ? `${CUSTOMER_PROMPT}\n${note}` : CUSTOMER_PROMPT,
+    instructions: systemMessages(prompt, note),
     // A tool call that Stop cut off has no result to send back.
     messages: await convertToModelMessages(
       messages.map(withoutSignedThinking),

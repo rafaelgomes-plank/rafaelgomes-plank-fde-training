@@ -16,6 +16,7 @@ import {
   toolStep,
 } from "@/lib/chat-test-utils";
 import { anthropic, claudeCli, openai } from "@/lib/providers";
+import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
 import { customerTools } from "@/lib/tools";
 
 const question: ChatMessage = {
@@ -40,7 +41,12 @@ async function replyChunks(
   model: ReturnType<typeof mockModel>,
   messages = [question],
 ) {
-  const stream = await streamChat({ model, messages, tools: chatTools() });
+  const stream = await streamChat({
+    model,
+    messages,
+    tools: chatTools(),
+    prompt: CUSTOMER_PROMPT,
+  });
   return readChunks(createUIMessageStreamResponse({ stream }));
 }
 
@@ -239,19 +245,21 @@ describe("streamChat", () => {
     });
   });
 
-  it("adds the note after the system prompt", async () => {
+  it("sends the note as a second system message", async () => {
     const model = mockModel(textStep(["Hi"]));
     const stream = await streamChat({
       model,
       messages: [question],
       tools: {},
+      prompt: CUSTOMER_PROMPT,
       note: "The note.",
     });
     await readChunks(createUIMessageStreamResponse({ stream }));
 
-    expect(model.doStreamCalls[0].prompt[0].content).toMatch(
-      /^You are WorkBot[^]*\nThe note\.$/,
-    );
+    expect(model.doStreamCalls[0].prompt.slice(0, 2)).toMatchObject([
+      { role: "system", content: CUSTOMER_PROMPT },
+      { role: "system", content: "The note." },
+    ]);
   });
 
   it.each([
@@ -265,6 +273,7 @@ describe("streamChat", () => {
       model: mockModel(step),
       messages: [question],
       tools: chatTools(),
+      prompt: CUSTOMER_PROMPT,
       onFinished,
     });
     await readChunks(createUIMessageStreamResponse({ stream }));
@@ -278,6 +287,7 @@ describe("streamChat", () => {
       model: mockModel(textStep(["Hel", "lo"])),
       messages: [question],
       tools: {},
+      prompt: CUSTOMER_PROMPT,
       onFinished,
     });
     const reader = stream.getReader();

@@ -1,0 +1,193 @@
+import "server-only";
+
+import { query } from "@/lib/db";
+
+export type PromptVersion = {
+  name: string;
+  version: number;
+  text: string;
+  note: string;
+  share: number;
+  createdAt: Date;
+};
+
+export type ChosenPrompt = {
+  version: number;
+  text: string;
+  // How traces name it, such as workbot/system@2.
+  label: string;
+};
+
+export type Saved = { ok: true } | { ok: false; problem: string };
+
+export const MAX_TEXT = 20_000;
+export const MAX_NOTE = 200;
+export const SEED_NOTE = "Seeded from the code";
+
+export const SHARE_RANGE = "Shares must be whole numbers from 0 to 100.";
+export const SHARE_SUM = "Shares must add up to 100.";
+export const UNKNOWN_VERSION = "Shares can name only existing versions.";
+export const VERSION_REQUIRED = "Text and note are both required.";
+export const VERSION_TOO_LONG = `Text can be up to ${MAX_TEXT.toLocaleString("en-US")} characters and the note up to ${MAX_NOTE}.`;
+export const NO_PROMPTS =
+  "No prompts yet. The chat's prompt appears after its first reply.";
+export const NO_PROMPT = "There is no prompt with that name.";
+
+type Row = {
+  name: string;
+  version: number;
+  text: string;
+  note: string;
+  share: number;
+  created_at: Date;
+};
+
+const COLUMNS = "name, version, text, note, share, created_at";
+
+function toVersion(row: Row): PromptVersion {
+  return {
+    name: row.name,
+    version: row.version,
+    text: row.text,
+    note: row.note,
+    share: row.share,
+    createdAt: new Date(row.created_at),
+  };
+}
+
+export async function versions(name: string): Promise<PromptVersion[]> {
+  const rows = await query<Row>(
+    `SELECT ${COLUMNS} FROM prompts WHERE name = $1 ORDER BY version`,
+    [name],
+  );
+  return rows.map(toVersion);
+}
+
+// Every prompt with its versions, by name.
+export async function allPrompts(): Promise<PromptVersion[][]> {
+  const rows = await query<Row>(
+    `SELECT ${COLUMNS} FROM prompts ORDER BY name, version`,
+  );
+  const byName = Map.groupBy(rows.map(toVersion), ({ name }) => name);
+  return [...byName.values()];
+}
+
+function versionProblem(text: string, note: string): string | undefined {
+  if (!text.trim() || !note.trim()) return VERSION_REQUIRED;
+  if (text.length > MAX_TEXT || note.length > MAX_NOTE) return VERSION_TOO_LONG;
+}
+
+// The next version number, with no traffic until a split gives it some.
+export async function addVersion(
+  name: string,
+  text: string,
+  note: string,
+): Promise<Saved> {
+  const problem = versionProblem(text, note);
+  if (problem) return { ok: false, problem };
+  const rows = await query(
+    `INSERT INTO prompts (name, version, text, note, share)
+     SELECT $1, max(version) + 1, $2, $3, 0 FROM prompts WHERE name = $1
+     HAVING count(*) > 0
+     RETURNING version`,
+    [name, text, note.trim()],
+  );
+  if (rows.length === 0) return { ok: false, problem: NO_PROMPT };
+  return { ok: true };
+}
+
+function splitProblem(
+  shares: Record<number, number>,
+  existing: number[],
+): string | undefined {
+  const entries = Object.entries(shares);
+  const inRange = (share: number) =>
+    Number.isInteger(share) && share >= 0 && share <= 100;
+  if (!entries.every(([, share]) => inRange(share))) return SHARE_RANGE;
+  if (!entries.every(([version]) => existing.includes(Number(version)))) {
+    return UNKNOWN_VERSION;
+  }
+  const total = entries.reduce((sum, [, share]) => sum + share, 0);
+  if (total !== 100) return SHARE_SUM;
+}
+
+// Versions the split leaves out get share 0. One statement, so the shares
+// never pass through a state that doesn't add up to 100.
+export async function setShares(
+  name: string,
+  shares: Record<number, number>,
+): Promise<Saved> {
+  const existing = (await versions(name)).map(({ version }) => version);
+  if (existing.length === 0) return { ok: false, problem: NO_PROMPT };
+  const problem = splitProblem(shares, existing);
+  if (problem) return { ok: false, problem };
+  await query(
+    `UPDATE prompts SET share = coalesce(($2::jsonb ->> version::text)::int, 0)
+     WHERE name = $1`,
+    [name, JSON.stringify(shares)],
+  );
+  return { ok: true };
+}
+
+// 32-bit FNV-1a over the UTF-8 bytes.
+export function fnv1a(value: string): number {
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(value)) {
+    hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
+  }
+  return hash;
+}
+
+export function bucketOf(tenant: string): number {
+  return fnv1a(tenant) % 100;
+}
+
+// Walks the versions' cumulative shares, so each owns a range of buckets.
+function pick(live: PromptVersion[], bucket: number): PromptVersion {
+  let end = 0;
+  for (const version of live) {
+    end += version.share;
+    if (bucket < end) return version;
+  }
+  return live.findLast(({ share }) => share > 0) ?? live[0];
+}
+
+async function seed(name: string, text: string) {
+  // Two first requests at once both try; the primary key keeps one.
+  await query(
+    `INSERT INTO prompts (name, version, text, note, share)
+     VALUES ($1, 1, $2, $3, 100) ON CONFLICT DO NOTHING`,
+    [name, text, SEED_NOTE],
+  );
+}
+
+// The same tenant gets the same version while the split is unchanged.
+export async function promptOf(
+  name: string,
+  tenant: string,
+  seedText: string,
+): Promise<ChosenPrompt> {
+  let live = await versions(name);
+  if (live.length === 0) {
+    await seed(name, seedText);
+    live = await versions(name);
+  }
+  const { version, text } = pick(live, bucketOf(tenant));
+  return { version, text, label: `${name}@${version}` };
+}
+
+// Without the database, the caller still gets the seed, with no version.
+export async function livePrompt(
+  name: string,
+  tenant: string,
+  seedText: string,
+): Promise<{ text: string; label?: string }> {
+  try {
+    return await promptOf(name, tenant, seedText);
+  } catch (error) {
+    console.error(
+      `Couldn't read the prompt ${name}: ${(error as Error).message}`,
+    );
+    return { text: seedText };
+  }
+}
