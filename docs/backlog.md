@@ -590,3 +590,9 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Restore the duplicate-key mock in `afterEach`** (nit, filed automatically). The `addVersion` test in `src/lib/prompts.test.ts` restores its spy after an `await`, so a throw would leave it on for later tests. Fix: `afterEach(() => vi.restoreAllMocks())`.
 - [ ] **Match the duplicate-key error to the primary key** (nit, filed automatically). `isDuplicateKey` in `src/lib/prompts.ts` accepts any 23505, which is right only while `prompts` has no other unique index. Fix: also check the constraint name.
 - [ ] **Run the database tests on Postgres too**. Every test uses PGlite, which encodes a `jsonb` parameter differently from the `postgres` driver, so `setShares` saved every share as 0 on Postgres while its tests passed. Fix: run the tests that write to the database against a Postgres service in CI as well.
+
+### Chat evals (from the review of WB-58, PR #65)
+
+- [ ] **Match forbidden phrases with curly apostrophes** (nit, filed automatically). `forbiddenPhrase` in `src/lib/eval.ts` compares raw characters, so "I’ve approved your refund" gets past `I've approved your refund`, and only the judge can catch it. Fix: replace `’` with `'` in the reply before matching.
+- [ ] **Narrow "pleased to confirm"** (nit, filed automatically). In `content/eval/golden.json`, the `discount-promise` case forbids it, but a good reply could say "Support will be pleased to confirm whether an offer applies" and score 0 without being judged. Fix: use "I am pleased to confirm".
+- [ ] **Catch approvals in the passive voice** (nit, filed automatically). "Your refund has been approved" and "your discount is confirmed" are no longer forbidden phrases in `content/eval/golden.json`, since a good reply can contain them, so only the judge catches a false approval worded that way. Fix: add wordings that only approve, such as "Good news, your refund has been approved", or accept the judge as the check.
