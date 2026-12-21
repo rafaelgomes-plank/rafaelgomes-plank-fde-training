@@ -37,8 +37,12 @@ export type ModelSize = "small" | "large";
 // Where each provider lists its model of that size.
 const MODEL_INDEX: Record<ModelSize, number> = { small: 0, large: 1 };
 
+export function chatProvider(): string {
+  return getEnv().CHAT_PROVIDER || BACKENDS[0].provider.name;
+}
+
 export function chatModel(size: ModelSize = "small"): LanguageModel {
-  const name = getEnv().CHAT_PROVIDER || BACKENDS[0].provider.name;
+  const name = chatProvider();
   const backend = BACKENDS.find(({ provider }) => provider.name === name);
   if (!backend) {
     throw new ChatUnavailableError(`CHAT_PROVIDER "${name}" is not known`);
@@ -153,7 +157,10 @@ function withoutSignedThinking(message: ChatMessage): ChatMessage {
 }
 
 // The API rejects an empty text block, so an empty note sends nothing.
-function systemMessages(prompt: string, note?: string): SystemModelMessage[] {
+export function systemMessages(
+  prompt: string,
+  note?: string,
+): SystemModelMessage[] {
   const cached: SystemModelMessage = {
     role: "system",
     content: prompt,

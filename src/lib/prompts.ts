@@ -20,6 +20,9 @@ export type ChosenPrompt = {
 
 export type Saved = { ok: true } | { ok: false; problem: string };
 
+// The web chat's system prompt.
+export const CHAT_PROMPT = "workbot/system";
+
 export const MAX_TEXT = 20_000;
 export const MAX_NOTE = 200;
 export const SEED_NOTE = "Seeded from the code";
@@ -185,20 +188,48 @@ async function seed(name: string, text: string) {
   );
 }
 
-// The same tenant gets the same version while the split is unchanged.
-export async function promptOf(
+async function liveOrSeeded(
   name: string,
-  tenant: string,
   seedText: string,
-): Promise<ChosenPrompt> {
+): Promise<PromptVersion[]> {
   let live = await liveVersions(name);
   if (live.length === 0) {
     await seed(name, seedText);
     live = await liveVersions(name);
   }
   if (live.length === 0) throw new Error(`${name} has no version with traffic`);
-  const { version, text } = pick(live, bucketOf(tenant));
+  return live;
+}
+
+// The same tenant gets the same version while the split is unchanged.
+export async function promptOf(
+  name: string,
+  tenant: string,
+  seedText: string,
+): Promise<ChosenPrompt> {
+  const live = await liveOrSeeded(name, seedText);
+  return chosen(pick(live, bucketOf(tenant)));
+}
+
+function chosen({ name, version, text }: PromptVersion): ChosenPrompt {
   return { version, text, label: `${name}@${version}` };
+}
+
+export async function promptVersion(
+  name: string,
+  version: number,
+): Promise<ChosenPrompt | undefined> {
+  const found = (await versions(name)).find((v) => v.version === version);
+  return found && chosen(found);
+}
+
+// The version with the largest share, the newer one on a tie.
+export async function leadingPrompt(
+  name: string,
+  seedText: string,
+): Promise<ChosenPrompt> {
+  const live = await liveOrSeeded(name, seedText);
+  return chosen(live.reduce((a, b) => (b.share >= a.share ? b : a)));
 }
 
 // Without the database, the caller still gets the seed, with no version.

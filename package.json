@@ -17,6 +17,7 @@
     "extract": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/extract.ts",
     "inngest": "inngest-cli dev -u http://localhost:3000/api/inngest",
     "extract:eval": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/extract-eval.ts",
+    "eval": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/eval.ts",
     "lint": "eslint",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",

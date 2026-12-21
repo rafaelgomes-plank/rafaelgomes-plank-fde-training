@@ -79,7 +79,7 @@ export const HEADER = [
   "| --- | --- | --- | --- | --- | --- |",
 ].join("\n");
 
-function cell(text: string): string {
+export function cell(text: string): string {
   return text.replaceAll("|", "\\|").replace(/\s+/g, " ") || "–";
 }
 

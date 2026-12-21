@@ -12,7 +12,7 @@ import {
 import { messageText, TOO_MANY_MESSAGES } from "@/lib/chat-message";
 import { compact, contextNote } from "@/lib/context";
 import { learn, memoryNote, recall } from "@/lib/memory";
-import { livePrompt } from "@/lib/prompts";
+import { CHAT_PROMPT, livePrompt } from "@/lib/prompts";
 import { allow } from "@/lib/rate-limit";
 import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
 import {
@@ -87,7 +87,7 @@ async function reply(request: Request, visitor: string, trace: TraceContext) {
 
   const conversation = { visitor, chat: envelope.data.id };
   const [chosen, { memories, unavailable }, compacted] = await Promise.all([
-    livePrompt("workbot/system", visitor, CUSTOMER_PROMPT),
+    livePrompt(CHAT_PROMPT, visitor, CUSTOMER_PROMPT),
     recall(visitor),
     compact(chatModel("small"), parsed.messages, {
       conversation,
