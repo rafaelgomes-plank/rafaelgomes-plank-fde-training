@@ -81,16 +81,20 @@ function toUsage(usage: ModelUsage | undefined, metadata: Metadata): Usage {
   return result;
 }
 
+export const CANCELLED = "cancelled";
+
+// The caller left: a plain abort, or Next.js's own for a closed request.
+const ABORTS = ["AbortError", "ResponseAborted"];
+
 // What a trace stores of an error: its kind and status, never its message,
 // which can quote the prompt or the reply.
 export function errorLabel(error: unknown): string {
   if (!(error instanceof Error)) return `thrown ${typeof error}`;
+  if (ABORTS.includes(error.name)) return CANCELLED;
   const fields = error as { statusCode?: unknown; status?: unknown };
   const status = fields.statusCode ?? fields.status;
   return typeof status === "number" ? `${error.name} ${status}` : error.name;
 }
-
-export const CANCELLED = "cancelled";
 
 // Records the call once, however its stream ends.
 function recorder(context: TraceContext, model: string) {

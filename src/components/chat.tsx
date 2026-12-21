@@ -64,13 +64,16 @@ export function Chat({
     messages: initialMessages,
     throttle: THROTTLE_MS,
     onError(error) {
-      if (isRateLimited(error)) takeBack();
+      if (isRateLimited(error) && isNew.current) takeBack();
     },
   });
+  // Whether the last request sent a new message, not a retry of a saved one.
+  const isNew = useRef(false);
   const list = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const wasBusy = useRef(false);
 
+  const limited = isRateLimited(error);
   const busy = status === "submitted" || status === "streaming";
 
   // Before paint, so the list is locked as soon as the question shows.
@@ -130,7 +133,13 @@ export function Chat({
     if (!text || busy) return;
     following.current = true;
     setInput("");
+    isNew.current = true;
     sendMessage({ text });
+  }
+
+  function retry() {
+    isNew.current = false;
+    regenerate();
   }
 
   function submit(event: SubmitEvent) {
@@ -169,24 +178,23 @@ export function Chat({
               className="size-2.5 animate-pulse rounded-full bg-foreground"
             />
           )}
-          {status === "error" && isRateLimited(error) && (
-            <p role="alert" className="text-sm text-destructive">
-              {TOO_MANY_MESSAGES}
-            </p>
-          )}
-          {status === "error" && !isRateLimited(error) && (
+          {status === "error" && (
             <div role="alert" className="flex items-center gap-3 text-sm">
               <p className="text-destructive">
-                WorkBot couldn&apos;t finish this reply.
+                {limited
+                  ? TOO_MANY_MESSAGES
+                  : "WorkBot couldn't finish this reply."}
               </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => regenerate()}
-              >
-                Try again
-              </Button>
+              {(!limited || messages.at(-1)?.role === "user") && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={retry}
+                >
+                  Try again
+                </Button>
+              )}
             </div>
           )}
         </div>

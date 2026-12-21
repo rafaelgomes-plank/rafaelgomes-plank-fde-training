@@ -29,4 +29,28 @@ describe("Chat", () => {
     expect(screen.getAllByText("Who approves this?")).toEqual([box]);
     expect(save).not.toHaveBeenCalled();
   });
+
+  it("keeps the question in the conversation when the rate limit refuses a retry", async () => {
+    const answers = [
+      new Response("down", { status: 503 }),
+      Response.json({ error: TOO_MANY_MESSAGES }, { status: 429 }),
+    ];
+    vi.stubGlobal("fetch", async () => answers.shift());
+    const save = vi.fn();
+    render(<Chat id="c1" initialMessages={[]} onMessages={save} />);
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox");
+    await userEvent.type(box, "Who approves this?{Enter}");
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Try again" }),
+    );
+
+    await screen.findByText(TOO_MANY_MESSAGES);
+    expect(screen.getByText("Who approves this?")).toBeTruthy();
+    expect(box.value).toBe("");
+    expect(save).toHaveBeenLastCalledWith([
+      expect.objectContaining({ role: "user" }),
+    ]);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
 });
