@@ -137,4 +137,13 @@ export const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS traces_newest_idx
     ON traces (created_at DESC, seq DESC)`,
+  `CREATE TABLE IF NOT EXISTS prompts (
+    name text NOT NULL,
+    version integer NOT NULL,
+    text text NOT NULL,
+    note text NOT NULL,
+    share integer NOT NULL CHECK (share BETWEEN 0 AND 100),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (name, version)
+  )`,
 ] as const;
