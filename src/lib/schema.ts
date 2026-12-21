@@ -90,4 +90,33 @@ export const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS documents_newest_idx
     ON documents (request_id, created_at DESC, seq DESC)`,
+  `CREATE TABLE IF NOT EXISTS inbox (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigint GENERATED ALWAYS AS IDENTITY,
+    name text NOT NULL,
+    media_type text NOT NULL,
+    data bytea,
+    status text NOT NULL,
+    kind text,
+    record jsonb,
+    confidence jsonb,
+    review jsonb,
+    error text,
+    request_id uuid REFERENCES requests (id) ON DELETE SET NULL,
+    received_at timestamptz NOT NULL DEFAULT now(),
+    waiting_since timestamptz,
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS inbox_newest_idx
+    ON inbox (received_at DESC, seq DESC)`,
+  `CREATE TABLE IF NOT EXISTS notifications (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigint GENERATED ALWAYS AS IDENTITY,
+    recipient text NOT NULL,
+    message text NOT NULL,
+    link text,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS notifications_newest_idx
+    ON notifications (created_at DESC, seq DESC)`,
 ] as const;

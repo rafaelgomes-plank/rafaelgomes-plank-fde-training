@@ -40,3 +40,8 @@ export async function clearChunks() {
   await query("DELETE FROM chunks");
   forgetIndexSize();
 }
+
+export async function clearInbox() {
+  await query("DELETE FROM inbox");
+  await query("DELETE FROM notifications");
+}

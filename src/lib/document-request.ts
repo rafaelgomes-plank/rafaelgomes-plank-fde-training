@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 
 import {
   clip,
@@ -6,7 +6,14 @@ import {
   formatValue,
   NOT_STATED,
 } from "@/lib/document-format";
-import type { DocumentKind, schemas } from "@/lib/document-model";
+import {
+  type DocumentKind,
+  Email,
+  Invoice,
+  Job,
+  Letter,
+  type schemas,
+} from "@/lib/document-model";
 import { MAX_TEXT_CHARS } from "@/lib/extract";
 import { storable } from "@/lib/reports";
 import {
@@ -28,8 +35,35 @@ export type ReadDocument = {
     record: Records[K];
     review: string[];
     cut: boolean;
+    // A reviewer approved the fields in `review`.
+    checked?: boolean;
   };
 }[DocumentKind];
+
+const reading = {
+  review: z.array(z.string()),
+  cut: z.boolean(),
+  checked: z.boolean().optional(),
+};
+
+// Checks a record against its kind's schema, refusing fields the schema doesn't name.
+export const readDocumentSchema: z.ZodType<ReadDocument> = z.discriminatedUnion(
+  "kind",
+  [
+    z.object({
+      kind: z.literal("invoice"),
+      record: Invoice.strict(),
+      ...reading,
+    }),
+    z.object({ kind: z.literal("email"), record: Email.strict(), ...reading }),
+    z.object({
+      kind: z.literal("letter"),
+      record: Letter.strict(),
+      ...reading,
+    }),
+    z.object({ kind: z.literal("job"), record: Job.strict(), ...reading }),
+  ],
+);
 
 type Shape = {
   title: (string | false)[];
@@ -115,7 +149,7 @@ function shape(document: ReadDocument): Shape {
   return job(document.record);
 }
 
-function team(document: ReadDocument): RequestTeam {
+export function team(document: ReadDocument): RequestTeam {
   if (document.kind === "invoice") return RequestTeam.Finance;
   if (document.kind !== "email") return RequestTeam.Operations;
   const { intent } = document.record;
@@ -151,9 +185,10 @@ function details(document: ReadDocument, { summary, summarized }: Shape) {
     .map(([field, value]) => `${fieldLabel(field)}: ${formatValue(value)}`);
   const sections = [summary.trim(), fields.join("\n")];
   if (document.review.length > 0) {
-    sections.push(
-      `Fields to check: ${document.review.map(fieldLabel).join(", ")}`,
-    );
+    const heading = document.checked
+      ? "Checked by a reviewer"
+      : "Fields to check";
+    sections.push(`${heading}: ${document.review.map(fieldLabel).join(", ")}`);
   }
   // Postgres refuses a NUL character in text.
   const body = storable(sections.filter(Boolean).join("\n\n"));

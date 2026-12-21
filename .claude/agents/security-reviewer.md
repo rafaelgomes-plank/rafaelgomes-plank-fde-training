@@ -15,4 +15,4 @@ Look for:
 - Data shown to the wrong caller: records not scoped to the caller's customer or user, internal fields returned to customers
 - Prompt injection: external content (emails, documents, tickets, messages) treated as instructions instead of data, or able to trigger tools or actions
 
-Return findings only, most severe first, one per line: `file:line — problem. Fix: one-line fix`. If none, reply `No issues found.`
+Return findings only, most severe first, one per line: `file:line — problem. Fix: one-line fix. Confidence: high|medium|low`. High: you traced the path that fails in the code. Medium: it fails only if something you couldn't verify holds. Low: a possible problem you couldn't confirm. If none, reply `No issues found.`

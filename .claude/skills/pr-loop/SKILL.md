@@ -9,6 +9,8 @@ Issue: `$ARGUMENTS`. Ask for it if missing.
 
 Invoking this skill is the go-ahead for every step. Stop for the user only at the two gates. Never merge: the user does.
 
+Before each AskUserQuestion round at a gate, and when the loop ends, send a push notification with the `PushNotification` tool: one line under 200 characters that starts with the issue ID and says what the user needs to do, e.g. `WB-51: 3 review findings need your fix/file/drop decision`. A round that is skipped sends nothing.
+
 Time the whole loop. Before anything else, append `$(date +%s) start` to `.git/pr-loop-<ISSUE-ID>.log` (inside `.git/`, so never committed). Then, at the end of each step, append `$(date +%s) <step>`. Steps 1 and 2 count as one step, `spec and architecture`, which ends when the branch is created.
 
 ## 1. Read
@@ -51,14 +53,14 @@ Implementation, tests, boilerplate and refactoring are yours. Record the decisio
 
 ## 5. Gate: review points
 
-Number the findings, then ask in one AskUserQuestion round (multiSelect) which to fix now, which to file for later and which to drop. If further clarification is requested for some of the findings, provide them with clear, coherent wording, then ask again and repeat until all decisions have been made. Fix the chosen findings, run `pnpm check`, commit as `fix(<ISSUE-ID>): ...` and push.
+Only blocking and should-fix findings come to this gate. Number them, each with its confidence, then ask in one AskUserQuestion round (multiSelect) which to fix now, which to file for later and which to drop. Nits never come to the gate: list them below the numbered findings as filed automatically, and file them with the deferred findings. If a review has no blocking or should-fix finding, skip the round. If further clarification is requested for some of the findings, provide them with clear, coherent wording, then ask again and repeat until all decisions have been made. Fix the chosen findings, run `pnpm check`, commit as `fix(<ISSUE-ID>): ...` and push.
 
-After the first round of fixes, review once more, for two reviews at most: run all three `pr-review` reviewers on the fix commits (`git diff <last reviewed commit>...HEAD`), with the whole branch as context. Tell them which findings are already filed or dropped, so they don't repeat them. Bring the new findings back to this gate, numbered on from the first round, and fix what the user picks. Those fixes don't get a third review: say so in the final report. Documentation-only commits don't need the second review.
+After the first round of fixes, review once more, for two reviews at most: run all three `pr-review` reviewers on the fix commits (`git diff <last reviewed commit>...HEAD`), with the whole branch as context. Tell them which findings are already filed or dropped, so they don't repeat them. Bring the new blocking and should-fix findings back to this gate, numbered on from the first round, and fix what the user picks; file that review's nits automatically too. Those fixes don't get a third review: say so in the final report. Documentation-only commits don't need the second review.
 
-Once the rounds are over, file the deferred findings from both, never as new Linear issues:
+Once the rounds are over, file the deferred findings and the nits from both, never as new Linear issues. Mark each nit `(nit, filed automatically)` after its bold title:
 
 - Add them to the end of the `## Follow-ups` section in `docs/backlog.md`, under a `### <topic> (from the review of <ISSUE-ID>, PR #<n>)` heading, one unchecked checkbox (`- [ ]`) with a bold title each with the problem, where it is and the fix. Commit it as `docs(<ISSUE-ID>): ...` and push.
-- Post one comment on the issue that opens with **Deferred review findings** (PR #<n>), says they are also in `docs/backlog.md`, lists them with the same bullets, and ends with what the PR fixed and what was dropped.
+- Post one comment on the issue that opens with **Deferred review findings** (PR #<n>), says they are also in `docs/backlog.md`, lists them with the same bullets, nits included, and ends with what the PR fixed and what was dropped.
 
 ## 6. Report time
 
@@ -74,4 +76,4 @@ Whenever another commit is pushed to the PR, update the block.
 
 If the built flow differs from the approved diagram, update the **Data flow** in the issue's implementation notes comment instead of adding a diagram to the PR.
 
-End with the PR link, what changed and which findings remain.
+End with the PR link, what changed and which findings remain, then send the push notification that the PR is ready to merge.

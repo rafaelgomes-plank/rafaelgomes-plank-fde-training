@@ -15,4 +15,4 @@ Look for:
 - Unhandled promises: missing `await`, floating promises, swallowed errors
 - Race conditions: check-then-act, stale React state, effects without cleanup, double submits
 
-Return findings only, most severe first, one per line: `file:line — problem. Fix: one-line fix`. If none, reply `No bugs found.`
+Return findings only, most severe first, one per line: `file:line — problem. Fix: one-line fix. Confidence: high|medium|low`. High: you traced the path that fails in the code. Medium: it fails only if something you couldn't verify holds. Low: a possible problem you couldn't confirm. If none, reply `No bugs found.`
