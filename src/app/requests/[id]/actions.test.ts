@@ -11,6 +11,10 @@ import { RequestStatus, RequestTeam } from "@/lib/request-model";
 import { createRequest, getRequest } from "@/lib/requests";
 import { clearRequests } from "@/lib/test-db";
 
+import { NO_SESSION } from "@/lib/visitor";
+import { withVisitor } from "@/lib/visitor-test-utils";
+
+vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("next/cache", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/cache")>()),
   refresh: vi.fn(),
@@ -32,6 +36,7 @@ function createOpenRequest() {
 }
 
 beforeEach(async () => {
+  withVisitor();
   await clearRequests();
   vi.mocked(refresh).mockClear();
   vi.mocked(track).mockClear();
@@ -102,6 +107,15 @@ describe("changeRequestStatus", () => {
 describe("investigateRequest", () => {
   beforeEach(() => {
     vi.mocked(investigateAndSave).mockReset();
+  });
+
+  it("returns the missing session and investigates nothing without a visitor cookie", async () => {
+    withVisitor(null);
+
+    expect(
+      await investigateRequest({}, formData({ id: crypto.randomUUID() })),
+    ).toEqual({ problem: NO_SESSION });
+    expect(investigateAndSave).not.toHaveBeenCalled();
   });
 
   it("refreshes the page once the report is saved", async () => {

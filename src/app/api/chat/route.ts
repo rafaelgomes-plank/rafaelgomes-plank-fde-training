@@ -16,7 +16,8 @@ import {
   type RequestValidationIssue,
   toRequestValidationIssues,
 } from "@/lib/validation";
-import { visitorId } from "@/lib/visitor";
+import { type TraceContext, withTrace } from "@/lib/tracing";
+import { NO_VISITOR, visitorId } from "@/lib/visitor";
 
 // Seconds a reply may take, tool calls included.
 export const maxDuration = 60;
@@ -31,6 +32,17 @@ function badRequest(issues: RequestValidationIssue[]) {
 }
 
 export async function POST(request: Request) {
+  const visitor = await visitorId();
+  if (!visitor) {
+    return Response.json({ error: NO_VISITOR } satisfies ErrorResponse, {
+      status: 400,
+    });
+  }
+  const trace = { tenant: visitor, name: "chat" };
+  return withTrace(trace, () => reply(request, visitor, trace));
+}
+
+async function reply(request: Request, visitor: string, trace: TraceContext) {
   let body: unknown;
   try {
     body = await request.json();
@@ -61,10 +73,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const visitor = await visitorId();
-  const conversation = visitor
-    ? { visitor, chat: envelope.data.id }
-    : undefined;
+  const conversation = { visitor, chat: envelope.data.id };
   const [{ memories, unavailable }, compacted] = await Promise.all([
     recall(visitor),
     compact(chatModel("small"), parsed.messages, {
@@ -76,9 +85,9 @@ export async function POST(request: Request) {
 
   function onFinished(assistant: string) {
     // Without the known facts, extraction can't tell what is new.
-    if (!visitor || !question || unavailable) return;
+    if (!question || unavailable) return;
     const exchange = { user: messageText(question), assistant };
-    after(() => learn(visitor, exchange, memories));
+    after(() => withTrace(trace, () => learn(visitor, exchange, memories)));
   }
 
   return createUIMessageStreamResponse({

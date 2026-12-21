@@ -10,3 +10,10 @@ export async function visitorId(): Promise<string | undefined> {
   const value = (await cookies()).get(VISITOR_COOKIE)?.value;
   return z.uuid().safeParse(value).data;
 }
+
+// What a route answers, with a 400, to a caller without a visitor cookie.
+export const NO_VISITOR = "A visitor cookie is required";
+
+// What an action returns to a caller without a visitor cookie.
+export const NO_SESSION =
+  "Your session is missing. Reload the page and try again.";

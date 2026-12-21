@@ -26,6 +26,9 @@ import { createRequest } from "@/lib/requests";
 import { clearRequests } from "@/lib/test-db";
 import * as video from "@/lib/video";
 
+import { withVisitor } from "@/lib/visitor-test-utils";
+
+vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("next/cache", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/cache")>()),
   refresh: vi.fn(),
@@ -102,6 +105,7 @@ function attach(id: string, file: File = videoFile()) {
 }
 
 beforeEach(async () => {
+  withVisitor();
   await clearRequests();
   vi.clearAllMocks();
   vi.unstubAllEnvs();

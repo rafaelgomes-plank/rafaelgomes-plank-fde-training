@@ -6,7 +6,7 @@ import type { Embedder } from "@/lib/embeddings";
 import { investigate } from "@/lib/investigate";
 import { find, type SearchMode } from "@/lib/knowledge";
 import {
-  addUsage,
+  addTotals,
   costOf,
   DEFAULT_MAX_TOKENS,
   type Usage,
@@ -79,7 +79,7 @@ async function answerWithAgent(
     { web: false },
   );
   const usage: Usage = { input_tokens: 0, output_tokens: 0 };
-  for (const spent of Object.values(run.usage)) addUsage(usage, spent);
+  for (const spent of Object.values(run.usage)) addTotals(usage, spent);
   return { text: run.report, usage, dollars: run.total };
 }
 

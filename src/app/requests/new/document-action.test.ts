@@ -5,6 +5,9 @@ import { submitDocument } from "@/app/requests/new/actions";
 import { fileFromUpload } from "@/lib/document-intake";
 import { DOCUMENT_READ_FAILED } from "@/lib/document-limits";
 
+import { withVisitor } from "@/lib/visitor-test-utils";
+
+vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/document-intake", () => ({ fileFromUpload: vi.fn() }));
 
@@ -19,6 +22,7 @@ function withFile(value: File | string) {
 const pdf = () => new File(["%PDF"], "a.pdf", { type: "application/pdf" });
 
 beforeEach(() => {
+  withVisitor();
   vi.mocked(fileFromUpload).mockReset();
 });
 

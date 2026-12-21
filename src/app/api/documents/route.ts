@@ -23,6 +23,7 @@ import {
   REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
 } from "@/lib/request-errors";
+import { withTrace } from "@/lib/tracing";
 import { toRequestValidationIssues } from "@/lib/validation";
 
 // Seconds a filing may take, for its 2 model calls.
@@ -149,6 +150,12 @@ function toErrorResponse(error: unknown): Response {
 }
 
 export async function POST(request: Request) {
+  return withTrace({ tenant: "api", name: "documents" }, () =>
+    fileDocument(request),
+  );
+}
+
+async function fileDocument(request: Request) {
   const input = isMultipart(request)
     ? await readForm(request)
     : await readJson(request);

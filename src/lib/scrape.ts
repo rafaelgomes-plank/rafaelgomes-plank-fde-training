@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import { getEnv } from "@/lib/env";
 import { fetchRendered, FirecrawlError } from "@/lib/firecrawl";
-import type { Usage } from "@/lib/providers";
+import { addUsage, type Usage } from "@/lib/providers";
 import { siteRules, type SiteRules } from "@/lib/robots";
 import { cacheKey, type ScrapeCache } from "@/lib/scrape-cache";
 import { untrusted } from "@/lib/tools";
@@ -300,8 +300,10 @@ class Run<Item extends z.ZodObject> {
   }
 
   private spend(usage?: { inputTokens?: number; outputTokens?: number }) {
-    this.usage.input_tokens += usage?.inputTokens ?? 0;
-    this.usage.output_tokens += usage?.outputTokens ?? 0;
+    addUsage(this.usage, {
+      input_tokens: usage?.inputTokens ?? 0,
+      output_tokens: usage?.outputTokens ?? 0,
+    });
   }
 }
 

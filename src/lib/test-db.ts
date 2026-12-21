@@ -45,3 +45,7 @@ export async function clearInbox() {
   await query("DELETE FROM inbox");
   await query("DELETE FROM notifications");
 }
+
+export async function clearTraces() {
+  await query("DELETE FROM traces");
+}

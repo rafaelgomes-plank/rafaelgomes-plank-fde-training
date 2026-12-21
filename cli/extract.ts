@@ -13,7 +13,7 @@ import {
   type TokenUsage,
 } from "@/lib/extract";
 import { printable, printableJson } from "@/lib/printable";
-import { costOf } from "@/lib/providers";
+import { addUsage, costOf, type Usage } from "@/lib/providers";
 
 const USAGE = `Usage: pnpm extract <file or url> --as ${KINDS.join("|")}`;
 
@@ -51,11 +51,14 @@ function toSource(target: string): Promise<Source> | Source {
 }
 
 function meter(model: LanguageModel) {
-  const total = { calls: 0, input_tokens: 0, output_tokens: 0 };
+  const total: Usage & { calls: number } = {
+    calls: 0,
+    input_tokens: 0,
+    output_tokens: 0,
+  };
   const spend = ({ inputTokens, outputTokens }: TokenUsage) => {
     total.calls += 1;
-    total.input_tokens += inputTokens;
-    total.output_tokens += outputTokens;
+    addUsage(total, { input_tokens: inputTokens, output_tokens: outputTokens });
   };
   const report = () => {
     const id = typeof model === "string" ? model : model.modelId;

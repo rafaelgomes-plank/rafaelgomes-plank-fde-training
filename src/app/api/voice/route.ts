@@ -13,7 +13,9 @@ import {
   RequestStoreFullError,
 } from "@/lib/request-errors";
 import type { WorkRequest } from "@/lib/request-model";
+import { withTrace } from "@/lib/tracing";
 import { toRequestValidationIssues } from "@/lib/validation";
+import { NO_VISITOR, visitorId } from "@/lib/visitor";
 import { InvalidVoiceError, voiceTurn, type VoiceReply } from "@/lib/voice";
 
 // Seconds a turn may take: the model's line, then intake's triage.
@@ -68,6 +70,16 @@ async function trackFiled({ id, team, priority }: WorkRequest) {
 }
 
 export async function POST(request: Request) {
+  const visitor = await visitorId();
+  if (!visitor) {
+    return Response.json({ error: NO_VISITOR } satisfies ErrorResponse, {
+      status: 400,
+    });
+  }
+  return withTrace({ tenant: visitor, name: "voice" }, () => voice(request));
+}
+
+async function voice(request: Request) {
   let body: unknown;
   try {
     body = await request.json();

@@ -11,13 +11,44 @@ import { getClaudeCliEnv, getEnv } from "@/lib/env";
 import type { Tool, ToolContext, ToolResult } from "@/lib/tool";
 
 // USD per million tokens, as published by the vendor.
-export type Price = { input: number; output: number };
+export type Price = {
+  input: number;
+  output: number;
+  // Cache reads and writes; the input price when unset.
+  cacheRead?: number;
+  cacheWrite?: number;
+  // For prompts over LONG_PROMPT input tokens; this price when unset.
+  long?: Price;
+};
+
+export const LONG_PROMPT = 100_000;
 
 export type Model = { id: string; price?: Price };
 
+// Anthropic's rates, checked on 2026-12-21: a cache write costs 1.25x input.
 const ANTHROPIC_MODELS: Model[] = [
-  { id: "claude-haiku-5-5", price: { input: 0.1, output: 0.5 } },
-  { id: "claude-sonnet-5-5", price: { input: 2, output: 10 } },
+  {
+    id: "claude-haiku-5-5",
+    price: {
+      input: 0.1,
+      output: 0.5,
+      cacheRead: 0.01,
+      cacheWrite: 0.125,
+      long: { input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 },
+    },
+  },
+  {
+    id: "claude-sonnet-5-5",
+    price: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  },
+];
+
+// Priced, but not offered as a chat model.
+const PRICED_ONLY: Model[] = [
+  {
+    id: "claude-opus-5-5",
+    price: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+  },
 ];
 
 const OPENAI_MODELS: Model[] = [
@@ -54,25 +85,66 @@ export type StreamEvents = {
 };
 
 export type Usage = {
+  // Includes the cache reads and writes below.
   input_tokens: number;
   output_tokens: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+  // The share of these totals from prompts over LONG_PROMPT input tokens.
+  long?: Tokens;
   // What the turn would cost at API prices, when the provider reports it.
   cost_usd?: number;
   // The reply stopped at maxTokens.
   truncated?: boolean;
 };
 
-export function priced(price: Price, usage: Usage): number {
+export type Tokens = Pick<
+  Usage,
+  "input_tokens" | "output_tokens" | "cache_read_tokens" | "cache_write_tokens"
+>;
+
+function tokenDollars(rates: Price, tokens: Tokens): number {
+  const read = tokens.cache_read_tokens ?? 0;
+  const write = tokens.cache_write_tokens ?? 0;
+  const uncached = tokens.input_tokens - read - write;
   return (
-    (usage.input_tokens * price.input + usage.output_tokens * price.output) /
+    (uncached * rates.input +
+      read * (rates.cacheRead ?? rates.input) +
+      write * (rates.cacheWrite ?? rates.input) +
+      tokens.output_tokens * rates.output) /
     1_000_000
   );
 }
 
-// 0 for a model with no published price.
+function minus(tokens: Tokens, part: Tokens): Tokens {
+  return {
+    input_tokens: tokens.input_tokens - part.input_tokens,
+    output_tokens: tokens.output_tokens - part.output_tokens,
+    cache_read_tokens:
+      (tokens.cache_read_tokens ?? 0) - (part.cache_read_tokens ?? 0),
+    cache_write_tokens:
+      (tokens.cache_write_tokens ?? 0) - (part.cache_write_tokens ?? 0),
+  };
+}
+
+// Only usage built with addUsage knows which calls were long prompts.
+export function priced(price: Price, usage: Usage): number {
+  if (!usage.long) return tokenDollars(price, usage);
+  return (
+    tokenDollars(price, minus(usage, usage.long)) +
+    tokenDollars(price.long ?? price, usage.long)
+  );
+}
+
+export function priceOf(modelId: string): Price | undefined {
+  const models = [...ANTHROPIC_MODELS, ...OPENAI_MODELS, ...PRICED_ONLY];
+  return models.find(({ id }) => id === modelId)?.price;
+}
+
+// The provider's own estimate when it reports one, else 0 for a model with no published price.
 export function costOf(modelId: string, usage: Usage): number {
-  const models = [...ANTHROPIC_MODELS, ...OPENAI_MODELS];
-  const price = models.find(({ id }) => id === modelId)?.price;
+  if (usage.cost_usd !== undefined) return usage.cost_usd;
+  const price = priceOf(modelId);
   return price ? priced(price, usage) : 0;
 }
 
@@ -120,9 +192,34 @@ function requireKey(variable: string, key: string | undefined): string {
   return key;
 }
 
-export function addUsage(total: Usage, round: Partial<Usage>) {
-  total.input_tokens += round.input_tokens ?? 0;
-  total.output_tokens += round.output_tokens ?? 0;
+function addTokens(total: Tokens, more: Partial<Tokens>) {
+  total.input_tokens += more.input_tokens ?? 0;
+  total.output_tokens += more.output_tokens ?? 0;
+  if (more.cache_read_tokens) {
+    total.cache_read_tokens =
+      (total.cache_read_tokens ?? 0) + more.cache_read_tokens;
+  }
+  if (more.cache_write_tokens) {
+    total.cache_write_tokens =
+      (total.cache_write_tokens ?? 0) + more.cache_write_tokens;
+  }
+}
+
+function addLong(total: Usage, tokens: Partial<Tokens>) {
+  total.long ??= { input_tokens: 0, output_tokens: 0 };
+  addTokens(total.long, tokens);
+}
+
+// Adds one model call's usage.
+export function addUsage(total: Usage, call: Partial<Usage>) {
+  addTokens(total, call);
+  if ((call.input_tokens ?? 0) > LONG_PROMPT) addLong(total, call);
+}
+
+// Adds usage that addUsage summed, such as another agent's.
+export function addTotals(total: Usage, more: Usage) {
+  addTokens(total, more);
+  if (more.long) addLong(total, more.long);
 }
 
 function warnRoundLimit(name: string) {
@@ -317,10 +414,11 @@ type AnthropicUsage = {
 function anthropicUsage(usage: AnthropicUsage | undefined): Partial<Usage> {
   const result: Partial<Usage> = {};
   if (typeof usage?.input_tokens === "number") {
-    result.input_tokens =
-      usage.input_tokens +
-      (usage.cache_creation_input_tokens ?? 0) +
-      (usage.cache_read_input_tokens ?? 0);
+    const read = usage.cache_read_input_tokens ?? 0;
+    const write = usage.cache_creation_input_tokens ?? 0;
+    result.input_tokens = usage.input_tokens + read + write;
+    if (read) result.cache_read_tokens = read;
+    if (write) result.cache_write_tokens = write;
   }
   if (typeof usage?.output_tokens === "number") {
     result.output_tokens = usage.output_tokens;

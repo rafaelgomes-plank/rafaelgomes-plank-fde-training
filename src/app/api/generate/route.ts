@@ -5,7 +5,9 @@ import {
 import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import { streamPage } from "@/lib/generate";
 import { requestSummary } from "@/lib/requests";
+import { withTrace } from "@/lib/tracing";
 import { toRequestValidationIssues } from "@/lib/validation";
+import { NO_VISITOR, visitorId } from "@/lib/visitor";
 
 // Seconds a page may take.
 export const maxDuration = 60;
@@ -13,6 +15,18 @@ export const maxDuration = 60;
 // TODO(auth): require an authenticated caller.
 
 export async function POST(request: Request) {
+  const visitor = await visitorId();
+  if (!visitor) {
+    return Response.json({ error: NO_VISITOR } satisfies ErrorResponse, {
+      status: 400,
+    });
+  }
+  return withTrace({ tenant: visitor, name: "generate" }, () =>
+    generate(request),
+  );
+}
+
+async function generate(request: Request) {
   let body: unknown;
   try {
     body = await request.json();

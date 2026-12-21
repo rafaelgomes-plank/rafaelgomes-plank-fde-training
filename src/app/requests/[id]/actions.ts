@@ -16,7 +16,9 @@ import {
 } from "@/lib/request-investigation";
 import { RequestStatus } from "@/lib/request-model";
 import { updateRequest } from "@/lib/requests";
+import { withTrace } from "@/lib/tracing";
 import { UNREADABLE } from "@/lib/video";
+import { NO_SESSION, visitorId } from "@/lib/visitor";
 
 const statusChangeSchema = z.object({
   id: z.uuid(),
@@ -48,10 +50,14 @@ export async function investigateRequest(
   formData: FormData,
 ): Promise<InvestigationState> {
   // TODO(auth): require a signed-in user who may investigate this request.
+  const visitor = await visitorId();
+  if (!visitor) return { problem: NO_SESSION };
   const id = z.uuid().safeParse(formData.get("id"));
   if (!id.success) return {};
 
-  const state = await investigateAndSave(id.data);
+  const state = await withTrace({ tenant: visitor, name: "investigate" }, () =>
+    investigateAndSave(id.data),
+  );
   if (!state.problem) refresh();
   return state;
 }
@@ -61,12 +67,17 @@ export async function attachRecording(
   formData: FormData,
 ): Promise<AttachState> {
   // TODO(auth): require a signed-in user who may change this request.
+  const visitor = await visitorId();
+  if (!visitor) return { problem: NO_SESSION };
   const id = z.uuid().safeParse(formData.get("id"));
   if (!id.success) return {};
   const file = formData.get("recording");
   if (!(file instanceof File)) return { problem: UNREADABLE };
 
-  const state = await attachAndSave(id.data, file);
+  const state = await withTrace(
+    { tenant: visitor, name: "recording.attach" },
+    () => attachAndSave(id.data, file),
+  );
   if (!state.problem) refresh();
   return state;
 }
@@ -77,6 +88,10 @@ export async function askAboutRecording(
   formData: FormData,
 ): Promise<QuestionState> {
   // TODO(auth): require a signed-in user who may read this request.
+  const visitor = await visitorId();
+  if (!visitor) return { problem: NO_SESSION };
   const question = formData.get("question");
-  return answerAbout(recordingId, typeof question === "string" ? question : "");
+  return withTrace({ tenant: visitor, name: "recording.ask" }, () =>
+    answerAbout(recordingId, typeof question === "string" ? question : ""),
+  );
 }

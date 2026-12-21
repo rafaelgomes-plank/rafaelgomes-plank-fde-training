@@ -209,14 +209,14 @@ describe("runAgent", () => {
   it("stops once the model calls reach the dollar limit", async () => {
     const step = {
       calls: [["echo", { text: "again" }]] as [string, unknown][],
-      tokens: { input: 600_000, output: 0 },
+      tokens: { input: 60_000, output: 0 },
     };
     const model = scriptedModel(step, step, step);
 
-    expect(await run(model, { dollars: 0.1 }).result).toEqual({
+    expect(await run(model, { dollars: 0.01 }).result).toEqual({
       stopped: "dollars",
       steps: 2,
-      usage: { input_tokens: 1_200_000, output_tokens: 0 },
+      usage: { input_tokens: 120_000, output_tokens: 0 },
     });
     expect(model.doGenerateCalls).toHaveLength(2);
   });

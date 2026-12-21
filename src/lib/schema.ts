@@ -119,4 +119,22 @@ export const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS notifications_newest_idx
     ON notifications (created_at DESC, seq DESC)`,
+  `CREATE TABLE IF NOT EXISTS traces (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigint GENERATED ALWAYS AS IDENTITY,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    tenant text NOT NULL,
+    name text NOT NULL,
+    prompt text NOT NULL DEFAULT '',
+    model text NOT NULL,
+    input integer NOT NULL,
+    output integer NOT NULL,
+    cached integer NOT NULL,
+    dollars double precision NOT NULL,
+    ms integer NOT NULL,
+    ok boolean NOT NULL,
+    error text
+  )`,
+  `CREATE INDEX IF NOT EXISTS traces_newest_idx
+    ON traces (created_at DESC, seq DESC)`,
 ] as const;
