@@ -107,8 +107,31 @@ describe("traced", () => {
         input: 0,
         dollars: 0,
         ok: false,
-        error: "overloaded",
+        error: "Error",
       },
+    ]);
+  });
+
+  it("records a stream cancelled before it ends as failed", async () => {
+    const model = haiku({
+      doStream: async () => ({
+        stream: new ReadableStream<Part>({
+          start(controller) {
+            controller.enqueue({ type: "text-start", id: "t" });
+          },
+        }),
+      }),
+    });
+
+    const { stream } = await withTrace(visitor, () =>
+      model.doStream({ prompt: [] }),
+    );
+    const reader = stream.getReader();
+    await reader.read();
+    await reader.cancel();
+
+    expect(await traces()).toMatchObject([
+      { tenant: "visitor-1", ok: false, error: "cancelled" },
     ]);
   });
 });

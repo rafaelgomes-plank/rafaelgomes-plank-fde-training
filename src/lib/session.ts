@@ -9,7 +9,7 @@ import {
   type Usage,
 } from "@/lib/providers";
 import type { Tool } from "@/lib/tool";
-import { recordTrace, traceContext } from "@/lib/tracing";
+import { errorLabel, recordTrace, traceContext } from "@/lib/tracing";
 
 export type Settings = {
   effort?: Effort;
@@ -152,7 +152,7 @@ export class Session {
       usage,
       dollars: dollars(priceIn(provider, model), usage),
       ms,
-      error: error === undefined ? undefined : (error as Error).message,
+      error: error === undefined ? undefined : errorLabel(error),
     });
   }
 

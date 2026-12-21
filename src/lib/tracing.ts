@@ -81,21 +81,33 @@ function toUsage(usage: ModelUsage | undefined, metadata: Metadata): Usage {
   return result;
 }
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+// What a trace stores of an error: its kind and status, never its message,
+// which can quote the prompt or the reply.
+export function errorLabel(error: unknown): string {
+  if (!(error instanceof Error)) return `thrown ${typeof error}`;
+  const fields = error as { statusCode?: unknown; status?: unknown };
+  const status = fields.statusCode ?? fields.status;
+  return typeof status === "number" ? `${error.name} ${status}` : error.name;
 }
 
+export const CANCELLED = "cancelled";
+
+// Records the call once, however its stream ends.
 function recorder(context: TraceContext, model: string) {
   const started = performance.now();
-  return (usage: Usage, error?: unknown) =>
-    recordTrace({
+  let recorded = false;
+  return async (usage: Usage, error?: string) => {
+    if (recorded) return;
+    recorded = true;
+    await recordTrace({
       ...context,
       model,
       usage,
       dollars: costOf(model, usage),
       ms: performance.now() - started,
-      error: error === undefined ? undefined : message(error),
+      error,
     });
+  };
 }
 
 // The context is read when the call starts: a stream can end after its request's store is gone.
@@ -110,7 +122,7 @@ const tracing: LanguageModelMiddleware = {
       await record(toUsage(result.usage, result.providerMetadata));
       return result;
     } catch (error) {
-      await record(toUsage(undefined, undefined), error);
+      await record(toUsage(undefined, undefined), errorLabel(error));
       throw error;
     }
   },
@@ -122,22 +134,40 @@ const tracing: LanguageModelMiddleware = {
     try {
       result = await doStream();
     } catch (error) {
-      await record(toUsage(undefined, undefined), error);
+      await record(toUsage(undefined, undefined), errorLabel(error));
       throw error;
     }
+    const reader = result.stream.getReader();
     let usage = toUsage(undefined, undefined);
-    let failure: unknown;
-    const watch = new TransformStream<Part, Part>({
-      transform(part, controller) {
+    let failure: string | undefined;
+    const stream = new ReadableStream<Part>({
+      async pull(controller) {
+        let read: ReadableStreamReadResult<Part>;
+        try {
+          read = await reader.read();
+        } catch (error) {
+          await record(usage, errorLabel(error));
+          throw error;
+        }
+        if (read.done) {
+          await record(usage, failure);
+          controller.close();
+          return;
+        }
+        const part = read.value;
         if (part.type === "finish") {
           usage = toUsage(part.usage, part.providerMetadata);
         }
-        if (part.type === "error") failure = part.error;
+        if (part.type === "error") failure = errorLabel(part.error);
         controller.enqueue(part);
       },
-      flush: () => record(usage, failure),
+      // A Stop or an abort still spent tokens.
+      async cancel(reason) {
+        await record(usage, CANCELLED);
+        await reader.cancel(reason);
+      },
     });
-    return { ...result, stream: result.stream.pipeThrough(watch) };
+    return { ...result, stream };
   },
 };
 
