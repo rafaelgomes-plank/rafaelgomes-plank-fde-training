@@ -31,6 +31,8 @@ export const VERSION_REQUIRED = "Text and note are both required.";
 export const VERSION_TOO_LONG = `Text can be up to ${MAX_TEXT.toLocaleString("en-US")} characters and the note up to ${MAX_NOTE}.`;
 export const NO_PROMPTS =
   "No prompts yet. The chat's prompt appears after its first reply.";
+export const VERSION_CONFLICT =
+  "Another version was added at the same time. Try again.";
 export const NO_PROMPT = "There is no prompt with that name.";
 
 type Row = {
@@ -85,15 +87,25 @@ export async function addVersion(
 ): Promise<Saved> {
   const problem = versionProblem(text, note);
   if (problem) return { ok: false, problem };
-  const rows = await query(
-    `INSERT INTO prompts (name, version, text, note, share)
-     SELECT $1, max(version) + 1, $2, $3, 0 FROM prompts WHERE name = $1
-     HAVING count(*) > 0
-     RETURNING version`,
-    [name, text, note.trim()],
-  );
-  if (rows.length === 0) return { ok: false, problem: NO_PROMPT };
-  return { ok: true };
+  try {
+    const rows = await query(
+      `INSERT INTO prompts (name, version, text, note, share)
+       SELECT $1, max(version) + 1, $2, $3, 0 FROM prompts WHERE name = $1
+       HAVING count(*) > 0
+       RETURNING version`,
+      [name, text, note.trim()],
+    );
+    if (rows.length === 0) return { ok: false, problem: NO_PROMPT };
+    return { ok: true };
+  } catch (error) {
+    if (!isDuplicateKey(error)) throw error;
+    return { ok: false, problem: VERSION_CONFLICT };
+  }
+}
+
+// Two adds at once read the same max(version); the primary key refuses one.
+function isDuplicateKey(error: unknown): boolean {
+  return (error as { code?: unknown })?.code === "23505";
 }
 
 function splitProblem(
@@ -149,7 +161,17 @@ function pick(live: PromptVersion[], bucket: number): PromptVersion {
     end += version.share;
     if (bucket < end) return version;
   }
-  return live.findLast(({ share }) => share > 0) ?? live[0];
+  return live[live.length - 1];
+}
+
+// Only versions with traffic, since a long history of texts can't be picked.
+async function liveVersions(name: string): Promise<PromptVersion[]> {
+  const rows = await query<Row>(
+    `SELECT ${COLUMNS} FROM prompts WHERE name = $1 AND share > 0
+     ORDER BY version`,
+    [name],
+  );
+  return rows.map(toVersion);
 }
 
 async function seed(name: string, text: string) {
@@ -167,11 +189,12 @@ export async function promptOf(
   tenant: string,
   seedText: string,
 ): Promise<ChosenPrompt> {
-  let live = await versions(name);
+  let live = await liveVersions(name);
   if (live.length === 0) {
     await seed(name, seedText);
-    live = await versions(name);
+    live = await liveVersions(name);
   }
+  if (live.length === 0) throw new Error(`${name} has no version with traffic`);
   const { version, text } = pick(live, bucketOf(tenant));
   return { version, text, label: `${name}@${version}` };
 }

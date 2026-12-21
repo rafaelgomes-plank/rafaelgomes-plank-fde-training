@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import * as db from "@/lib/db";
 
 import {
   addVersion,
@@ -6,6 +8,7 @@ import {
   SEED_NOTE,
   setShares,
   SHARE_SUM,
+  VERSION_CONFLICT,
   versions,
 } from "@/lib/prompts";
 import { clearPrompts } from "@/lib/test-db";
@@ -98,5 +101,20 @@ describe("setShares", () => {
 
     expect(saved).toEqual({ ok: false, problem: SHARE_SUM });
     expect((await versionsOf()).map(({ share }) => share)).toEqual([100, 0]);
+  });
+});
+
+describe("addVersion", () => {
+  it("asks to try again when another version took the same number", async () => {
+    await promptOf(NAME, "visitor-0", "Version 1");
+    const duplicate = Object.assign(new Error("duplicate key"), {
+      code: "23505",
+    });
+    vi.spyOn(db, "query").mockRejectedValueOnce(duplicate);
+
+    const saved = await addVersion(NAME, "Version 2", "Shorter answers");
+    vi.restoreAllMocks();
+
+    expect(saved).toEqual({ ok: false, problem: VERSION_CONFLICT });
   });
 });
