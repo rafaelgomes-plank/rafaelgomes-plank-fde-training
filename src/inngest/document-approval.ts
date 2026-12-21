@@ -27,6 +27,7 @@ import {
   RequestStoreFullError,
   RequestValidationError,
 } from "@/lib/request-errors";
+import { withTrace } from "@/lib/tracing";
 
 // Until sign-in exists, the uploader has no name.
 export const UPLOADER = "uploader";
@@ -107,16 +108,18 @@ async function source(id: string): Promise<Resolved> {
 }
 
 async function classifyItem(id: string): Promise<DocumentKind> {
-  const kind = await classify(await source(id), documentModel());
+  const kind = await withTrace(
+    { tenant: "workflow", name: "document.classify" },
+    async () => classify(await source(id), documentModel()),
+  );
   await updateItem(id, { kind });
   return kind;
 }
 
 async function extractItem(id: string, kind: DocumentKind) {
-  const { data, confidence, review, cut } = await extract(
-    await source(id),
-    schemas[kind],
-    documentModel(),
+  const { data, confidence, review, cut } = await withTrace(
+    { tenant: "workflow", name: "document.extract" },
+    async () => extract(await source(id), schemas[kind], documentModel()),
   );
   const record = data as Record<string, unknown>;
   await updateItem(id, { status: "extracted", record, confidence, review });

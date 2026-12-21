@@ -24,6 +24,7 @@ import {
 import { research } from "@/lib/research";
 import { type ModelCost, Session } from "@/lib/session";
 import { EMPLOYEE_PROMPT } from "@/lib/system-prompt";
+import { withTrace } from "@/lib/tracing";
 import { employeeTools } from "@/lib/tools";
 
 const PROVIDERS: Provider[] = [claudeCli(), anthropic(), openai()];
@@ -241,7 +242,8 @@ async function runResearch(question: string) {
       step: (message) =>
         console.log(styleText("dim", `↳ ${printable(message)}`)),
       text: (delta) => stdout.write(printable(delta)),
-      spend: (model, usage) => session.record(model, usage, provider),
+      spend: (model, usage, ms) => session.record(model, usage, provider, ms),
+      fail: (model, error, ms) => session.fail(model, error, ms),
     });
     stdout.write("\n");
     session.remember(question, history);
@@ -302,9 +304,9 @@ async function runInvestigate(question: string) {
       },
       { on: { log: printEntry } },
     );
-    session.record(large, run.usage.analyst, provider);
-    session.record(small, run.usage.knowledge, provider);
-    session.record(small, run.usage.web, provider);
+    session.count(large, run.usage.analyst, provider);
+    session.count(small, run.usage.knowledge, provider);
+    session.count(small, run.usage.web, provider);
     session.remember(question, run.history);
     console.log(`\n${printable(run.report)}\n`);
     if (run.error) console.log(`Error: ${printable(run.error)}\n`);
@@ -314,10 +316,16 @@ async function runInvestigate(question: string) {
   }
 }
 
+// Charges a command's model calls to the terminal, as /cost does.
+async function terminal(name: string, run: () => Promise<void>) {
+  await withTrace({ tenant: "terminal", name }, run);
+  await session.flush();
+}
+
 // Runs one line; returns false to quit.
 async function handle(line: string): Promise<boolean> {
   if (!line.startsWith("/")) {
-    await ask(line);
+    await terminal("terminal.chat", () => ask(line));
     return true;
   }
   const [command, ...args] = line.split(/\s+/);
@@ -331,10 +339,14 @@ async function handle(line: string): Promise<boolean> {
       console.log(system(line.slice(command.length).trim()));
       return true;
     case "/research":
-      await runResearch(line.slice(command.length).trim());
+      await terminal("terminal.research", () =>
+        runResearch(line.slice(command.length).trim()),
+      );
       return true;
     case "/investigate":
-      await runInvestigate(line.slice(command.length).trim());
+      await terminal("terminal.investigate", () =>
+        runInvestigate(line.slice(command.length).trim()),
+      );
       return true;
     case "/cost":
       console.log(report());

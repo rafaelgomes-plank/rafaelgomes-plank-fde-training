@@ -24,7 +24,9 @@ export type ResearchResult = {
 export type ResearchEvents = {
   step(message: string): void;
   text(delta: string): void;
-  spend(model: string, usage: Usage): void;
+  spend(model: string, usage: Usage, ms: number): void;
+  // A call that threw, with how long it ran.
+  fail?(model: string, error: unknown, ms: number): void;
 };
 
 export type Plan = { policies: string[]; searches: string[] };
@@ -52,23 +54,29 @@ type Call = {
 
 async function complete(call: Call): Promise<string> {
   let text = "";
-  const usage = await call.provider.stream(
-    {
-      model: call.model,
-      system: call.system,
-      messages: call.messages,
-      // The Claude CLI has no token cap and warns when given one.
-      maxTokens:
-        call.provider.name === "claude-cli" ? undefined : call.maxTokens,
-    },
-    {
-      text(delta) {
-        text += delta;
-        call.stream?.(delta);
+  const started = performance.now();
+  const usage = await call.provider
+    .stream(
+      {
+        model: call.model,
+        system: call.system,
+        messages: call.messages,
+        // The Claude CLI has no token cap and warns when given one.
+        maxTokens:
+          call.provider.name === "claude-cli" ? undefined : call.maxTokens,
       },
-    },
-  );
-  call.on.spend(call.model, usage);
+      {
+        text(delta) {
+          text += delta;
+          call.stream?.(delta);
+        },
+      },
+    )
+    .catch((error: unknown) => {
+      call.on.fail?.(call.model, error, performance.now() - started);
+      throw error;
+    });
+  call.on.spend(call.model, usage, performance.now() - started);
   if (usage.truncated) {
     throw new Error(
       `The ${call.output} was cut off at ${call.maxTokens} tokens.`,

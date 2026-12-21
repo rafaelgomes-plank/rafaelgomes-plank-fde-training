@@ -14,7 +14,7 @@ import {
 } from "@/lib/agent";
 import { browse, type Browser, chromeBrowser } from "@/lib/browser-agent";
 import { knowledgeTools } from "@/lib/knowledge-tools";
-import { addUsage, costOf, type Usage } from "@/lib/providers";
+import { addTotals, costOf, type Usage } from "@/lib/providers";
 import {
   cited,
   cleanTitle,
@@ -431,7 +431,7 @@ export async function investigate(
   ) => {
     const id = typeof model === "string" ? model : model.modelId;
     const dollars = costOf(id, spent);
-    addUsage(usage[agent], spent);
+    addTotals(usage[agent], spent);
     cost[agent] += dollars;
     record(agent, { kind: "done", outcome: stopped, steps, dollars });
   };

@@ -3,7 +3,7 @@ import { parseArgs, styleText } from "node:util";
 import type { LanguageModel } from "ai";
 
 import { printable } from "@/lib/printable";
-import { costOf } from "@/lib/providers";
+import { addUsage, costOf, type Usage } from "@/lib/providers";
 import {
   askRecording,
   clock,
@@ -63,11 +63,14 @@ function readArgs() {
 }
 
 function meter(model: LanguageModel) {
-  const total = { calls: 0, input_tokens: 0, output_tokens: 0 };
+  const total: Usage & { calls: number } = {
+    calls: 0,
+    input_tokens: 0,
+    output_tokens: 0,
+  };
   const spend = ({ inputTokens, outputTokens }: TokenUsage) => {
     total.calls += 1;
-    total.input_tokens += inputTokens;
-    total.output_tokens += outputTokens;
+    addUsage(total, { input_tokens: inputTokens, output_tokens: outputTokens });
   };
   const report = () => {
     const id = typeof model === "string" ? model : model.modelId;

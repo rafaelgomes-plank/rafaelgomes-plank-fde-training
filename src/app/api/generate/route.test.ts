@@ -18,6 +18,10 @@ import { mockModel, textStep } from "@/lib/chat-test-utils";
 import { createRequest } from "@/lib/requests";
 import { clearRequests } from "@/lib/test-db";
 
+import { NO_VISITOR } from "@/lib/visitor";
+import { withVisitor } from "@/lib/visitor-test-utils";
+
+vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("@/lib/chat", async (original) => ({
   ...(await original<typeof import("@/lib/chat")>()),
   chatModel: vi.fn(),
@@ -91,6 +95,7 @@ function applyLines(spec: Spec, reply: string): Spec {
 let log: ReturnType<typeof vi.spyOn>;
 
 beforeEach(async () => {
+  withVisitor();
   vi.mocked(chatModel).mockReset();
   log = vi.spyOn(console, "error").mockImplementation(() => {});
   await clearRequests();
@@ -101,6 +106,16 @@ afterEach(() => {
 });
 
 describe("POST /api/generate", () => {
+  it("answers 400 and calls no model without a visitor cookie", async () => {
+    withVisitor(null);
+
+    const response = await post({ prompt: "A page of open requests" });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: NO_VISITOR });
+    expect(chatModel).not.toHaveBeenCalled();
+  });
+
   it("streams a new page and gives the model the requests", async () => {
     await createRequest({ title: "Broken badge reader", details: "Door 4." });
     const model = useModel(mockModel(textStep(NEW_PAGE)));

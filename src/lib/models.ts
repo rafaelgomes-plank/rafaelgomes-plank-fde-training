@@ -8,6 +8,7 @@ import { cliModel } from "@/lib/cli-model";
 import { getConfig } from "@/lib/config";
 import { getEnv } from "@/lib/env";
 import { anthropic, claudeCli, openai, type Provider } from "@/lib/providers";
+import { traced } from "@/lib/tracing";
 
 export class ChatUnavailableError extends Error {}
 
@@ -18,7 +19,7 @@ function localCliModel(id: string): LanguageModel {
       "claude-cli only runs locally: set CHAT_PROVIDER to anthropic or openai",
     );
   }
-  return cliModel(id);
+  return traced(cliModel(id));
 }
 
 function requireKey(name: "ANTHROPIC_API_KEY" | "OPENAI_API_KEY"): string {
@@ -32,17 +33,18 @@ export type Backend = {
   model(id: string): LanguageModel;
 };
 
-// The first one is the web chat's default.
+// The first one is the web chat's default. Every model is traced.
 export const BACKENDS: Backend[] = [
   { provider: claudeCli(), model: localCliModel },
   {
     provider: anthropic(),
     model: (id) =>
-      createAnthropic({ apiKey: requireKey("ANTHROPIC_API_KEY") })(id),
+      traced(createAnthropic({ apiKey: requireKey("ANTHROPIC_API_KEY") })(id)),
   },
   {
     provider: openai(),
-    model: (id) => createOpenAI({ apiKey: requireKey("OPENAI_API_KEY") })(id),
+    model: (id) =>
+      traced(createOpenAI({ apiKey: requireKey("OPENAI_API_KEY") })(id)),
   },
 ];
 

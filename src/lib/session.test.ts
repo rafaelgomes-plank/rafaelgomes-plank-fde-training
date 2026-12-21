@@ -1,7 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { query } from "@/lib/db";
 import type { Completion, Provider, ToolCall, Usage } from "@/lib/providers";
 import { Session } from "@/lib/session";
+import { clearTraces } from "@/lib/test-db";
+import { withTrace } from "@/lib/tracing";
 
 type Reply = { text: string[]; usage: Usage; calls?: ToolCall[] } | Error;
 
@@ -345,5 +348,48 @@ describe("remember", () => {
       { role: "assistant", content: "Within 30 days [1]." },
       { role: "user", content: "Even for faulty items?" },
     ]);
+  });
+});
+
+describe("traces", () => {
+  beforeEach(async () => {
+    await clearTraces();
+  });
+
+  it("writes a trace whose dollars match /cost, cache tokens included", async () => {
+    const cached: Usage = {
+      input_tokens: 1000,
+      output_tokens: 200,
+      cache_read_tokens: 400,
+      cache_write_tokens: 100,
+    };
+    const { provider } = fakeProvider(
+      "anthropic",
+      [{ text: ["Hi"], usage: cached }],
+      [
+        {
+          id: "claude-sonnet-5-5",
+          price: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+        },
+      ],
+    );
+    const session = new Session(provider, "claude-sonnet-5-5", "");
+
+    await withTrace({ tenant: "terminal", name: "terminal.chat" }, () =>
+      session.send("Hello", { text: () => {} }),
+    );
+
+    const [row] = await query<{
+      tenant: string;
+      cached: number;
+      dollars: number;
+    }>("SELECT tenant, cached, dollars FROM traces");
+    expect(row).toEqual({
+      tenant: "terminal",
+      cached: 400,
+      dollars: session.cost().usd,
+    });
+    // 500 uncached at $2, 400 read at $0.10, 100 written at $2.50, 200 out at $10.
+    expect(row.dollars).toBeCloseTo(0.00329, 12);
   });
 });

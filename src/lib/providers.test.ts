@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import {
+  addUsage,
   anthropic,
   claudeCli,
   type Completion,
@@ -195,7 +196,12 @@ describe("streaming", () => {
 
     expect(await collect(fakeAnthropic())).toEqual({
       texts: ["Hel", "lo"],
-      usage: { input_tokens: 17, output_tokens: 7 },
+      usage: {
+        input_tokens: 17,
+        output_tokens: 7,
+        cache_read_tokens: 2,
+        cache_write_tokens: 5,
+      },
       calls: [],
     });
   });
@@ -213,7 +219,13 @@ describe("streaming", () => {
   it("claude-cli passes text deltas in order and takes usage and cost from the result", async () => {
     expect(await collect(fakeCli())).toEqual({
       texts: ["Hel", "lo"],
-      usage: { input_tokens: 17, output_tokens: 7, cost_usd: 0.0042 },
+      usage: {
+        input_tokens: 17,
+        output_tokens: 7,
+        cache_read_tokens: 2,
+        cache_write_tokens: 5,
+        cost_usd: 0.0042,
+      },
       calls: [],
     });
   });
@@ -806,11 +818,26 @@ describe("strictSchema", () => {
 });
 
 describe("costOf", () => {
-  const usage = { input_tokens: 1_000_000, output_tokens: 2_000_000 };
+  const usage = { input_tokens: 10_000, output_tokens: 20_000 };
 
   it("prices tokens at the model's listed price", () => {
-    expect(costOf("claude-haiku-5-5", usage)).toBeCloseTo(1.1, 12);
-    expect(costOf("gpt-5.5", usage)).toBeCloseTo(65, 12);
+    expect(costOf("claude-haiku-5-5", usage)).toBeCloseTo(0.011, 12);
+    expect(costOf("gpt-5.5", usage)).toBeCloseTo(0.65, 12);
+  });
+
+  it("prices a Haiku 5.5 prompt over 100K tokens at its higher prices", () => {
+    const total = { input_tokens: 0, output_tokens: 0 };
+    addUsage(total, { input_tokens: 50_000, output_tokens: 10_000 });
+    addUsage(total, {
+      input_tokens: 200_000,
+      output_tokens: 10_000,
+      cache_read_tokens: 100_000,
+      cache_write_tokens: 40_000,
+    });
+
+    // The short call: 50K in at $0.10, 10K out at $0.50. The long one: 60K
+    // uncached at $0.50, 100K read at $0.05, 40K written at $0.625, 10K out at $2.50.
+    expect(costOf("claude-haiku-5-5", total)).toBeCloseTo(0.01 + 0.085, 12);
   });
 
   it.each(["haiku", "unknown"])("costs 0 for %s, which has no price", (id) => {

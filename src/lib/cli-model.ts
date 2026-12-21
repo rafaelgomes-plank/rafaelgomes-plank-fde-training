@@ -28,16 +28,23 @@ function textMessages(prompt: Prompt): Message[] {
   });
 }
 
+// Where tracing finds the CLI's own cost estimate.
+export const CLI_METADATA = "claudeCli";
+
 function finish(usage: Usage): Extract<Part, { type: "finish" }> {
   return {
     type: "finish",
     finishReason: { unified: "stop", raw: undefined },
+    providerMetadata:
+      usage.cost_usd === undefined
+        ? undefined
+        : { [CLI_METADATA]: { costUsd: usage.cost_usd } },
     usage: {
       inputTokens: {
         total: usage.input_tokens,
         noCache: undefined,
-        cacheRead: undefined,
-        cacheWrite: undefined,
+        cacheRead: usage.cache_read_tokens,
+        cacheWrite: usage.cache_write_tokens,
       },
       outputTokens: {
         total: usage.output_tokens,
@@ -71,11 +78,12 @@ export function cliModel(modelId: string, command?: string): Model {
         },
         { text: (delta) => (text += delta) },
       );
-      const { finishReason, usage } = finish(cliUsage);
+      const { finishReason, usage, providerMetadata } = finish(cliUsage);
       return {
         content: [{ type: "text", text }],
         finishReason,
         usage,
+        providerMetadata,
         warnings: [],
       };
     },

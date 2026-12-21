@@ -2,7 +2,7 @@ import { closeDatabase } from "@/lib/db";
 import { getEmbedder } from "@/lib/embeddings";
 import { languageModel } from "@/lib/models";
 import { printable } from "@/lib/printable";
-import { addUsage, type Usage } from "@/lib/providers";
+import { addTotals, type Usage } from "@/lib/providers";
 import {
   type Answer,
   type Compared,
@@ -33,7 +33,7 @@ ${answerBlock("Agent", agent)}`);
 
 function total(name: string, answers: Answer[]): string {
   const usage: Usage = { input_tokens: 0, output_tokens: 0 };
-  for (const answer of answers) addUsage(usage, answer.usage);
+  for (const answer of answers) addTotals(usage, answer.usage);
   const dollars = answers.reduce((all, answer) => all + answer.dollars, 0);
   return `${name}: ${spent({ usage, dollars })}`;
 }

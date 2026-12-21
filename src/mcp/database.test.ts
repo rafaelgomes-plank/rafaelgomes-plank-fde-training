@@ -141,5 +141,6 @@ it("lists tables in the tables resource", async () => {
     "recordings",
     "reports",
     "requests",
+    "traces",
   ]);
 });

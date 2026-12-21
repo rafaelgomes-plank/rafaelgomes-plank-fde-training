@@ -11,6 +11,7 @@ import {
   RequestStoreFullError,
 } from "@/lib/request-errors";
 import type { WorkRequest } from "@/lib/request-model";
+import { withTrace } from "@/lib/tracing";
 import { toRequestValidationIssues } from "@/lib/validation";
 
 // Seconds an intake may take, the model call included.
@@ -61,6 +62,12 @@ async function trackFiled({ id, team, priority }: WorkRequest) {
 }
 
 export async function POST(request: Request) {
+  return withTrace({ tenant: "api", name: "intake" }, () =>
+    fileIntake(request),
+  );
+}
+
+async function fileIntake(request: Request) {
   let body: unknown;
   try {
     body = await request.json();

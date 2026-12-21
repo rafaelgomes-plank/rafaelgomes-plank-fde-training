@@ -13,6 +13,10 @@ import { RequestPriority, RequestTeam } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
 import { addFillerRequests, clearRequests } from "@/lib/test-db";
 
+import { NO_VISITOR } from "@/lib/visitor";
+import { withVisitor } from "@/lib/visitor-test-utils";
+
+vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 // Outside a request, run what the route defers right away.
 vi.mock("next/server", () => ({
@@ -56,6 +60,7 @@ async function expectNothingFiled() {
 }
 
 beforeEach(async () => {
+  withVisitor();
   await clearRequests();
   vi.mocked(track).mockClear();
   vi.mocked(chatModel).mockReset().mockReturnValue(filing());
@@ -67,6 +72,17 @@ afterEach(() => {
 });
 
 describe("POST /api/voice", () => {
+  it("answers 400 and calls no model without a visitor cookie", async () => {
+    withVisitor(null);
+
+    const response = await send({ turns });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: NO_VISITOR });
+    expect(chatModel).not.toHaveBeenCalled();
+    await expectNothingFiled();
+  });
+
   it("returns 200 with WorkBot's question and files nothing", async () => {
     vi.mocked(chatModel).mockReturnValue(
       scriptedModel(line("Since when?", false)),

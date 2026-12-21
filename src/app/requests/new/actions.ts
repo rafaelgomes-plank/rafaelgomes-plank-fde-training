@@ -25,6 +25,8 @@ import {
 } from "@/lib/request-model";
 import type { WorkRequest } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
+import { withTrace } from "@/lib/tracing";
+import { NO_SESSION, visitorId } from "@/lib/visitor";
 
 type RawFormValues = Record<string, FormDataEntryValue | null>;
 
@@ -103,10 +105,15 @@ export async function submitDocument(
   formData: FormData,
 ): Promise<DocumentState> {
   // TODO(auth): require a signed-in user and record them on the request.
+  const visitor = await visitorId();
+  if (!visitor) return { problem: NO_SESSION };
   const file = formData.get("document");
   if (!(file instanceof File)) return { problem: DOCUMENT_READ_FAILED };
 
-  const filed = await fileFromUpload(file);
+  const filed = await withTrace(
+    { tenant: visitor, name: "submit-document" },
+    () => fileFromUpload(file),
+  );
   if (!("requestId" in filed)) return filed;
   redirect(`/requests/${filed.requestId}`);
 }

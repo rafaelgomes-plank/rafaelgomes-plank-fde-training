@@ -1,4 +1,3 @@
-import { cookies } from "next/headers";
 import { after } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,7 +14,9 @@ import {
 import * as db from "@/lib/db";
 import { type Fact, listMemories, remember } from "@/lib/memory";
 import { clearMemories } from "@/lib/test-db";
-import { VISITOR_COOKIE } from "@/proxy";
+import { traced } from "@/lib/tracing";
+import { NO_VISITOR } from "@/lib/visitor";
+import { withVisitor } from "@/lib/visitor-test-utils";
 
 vi.mock("@/lib/chat", async (original) => ({
   ...(await original<typeof import("@/lib/chat")>()),
@@ -26,13 +27,6 @@ vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
   after: vi.fn(),
 }));
-
-function withVisitor(id: string | undefined) {
-  vi.mocked(cookies).mockResolvedValue({
-    get: (name: string) =>
-      name === VISITOR_COOKIE && id ? { name, value: id } : undefined,
-  } as unknown as Awaited<ReturnType<typeof cookies>>);
-}
 
 // Runs what the route scheduled with after().
 async function runScheduled() {
@@ -62,10 +56,32 @@ function post(body: unknown) {
 beforeEach(() => {
   vi.mocked(chatModel).mockReset();
   vi.mocked(after).mockReset();
-  withVisitor(undefined);
+  withVisitor();
 });
 
 describe("POST /api/chat", () => {
+  it("streams the whole reply when a trace can't be written", async () => {
+    vi.mocked(chatModel).mockReturnValue(
+      traced(mockModel(textStep(["Hel", "lo"]))),
+    );
+    const query = db.query;
+    vi.spyOn(db, "query").mockImplementation((text, params) =>
+      text.includes("INSERT INTO traces")
+        ? Promise.reject(new Error("refused"))
+        : query(text, params),
+    );
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const chunks = await readChunks(await post(valid));
+
+    expect(
+      chunks.flatMap((c) => (c.type === "text-delta" ? c.delta : [])),
+    ).toEqual(["Hel", "lo"]);
+    expect(chunks.at(-1)).toEqual({ type: "finish", finishReason: "stop" });
+    expect(error).toHaveBeenCalledWith("Couldn't record a trace: refused");
+    vi.restoreAllMocks();
+  });
+
   it("streams a text reply as UI message chunks", async () => {
     vi.mocked(chatModel).mockReturnValue(mockModel(textStep(["Hel", "lo"])));
 
@@ -262,18 +278,20 @@ describe("POST /api/chat with memories", () => {
     expect(await listMemories(visitor)).toHaveLength(1);
   });
 
-  it.each([undefined, "not-a-uuid"])(
-    "replies and stores nothing for the visitor %s",
+  it.each([null, "not-a-uuid"])(
+    "answers 400 and calls no model for the visitor %s",
     async (id) => {
       withVisitor(id);
-      const { small } = withModels([finance], textStep(["Hi"]));
+      const { large, small } = withModels([finance], textStep(["Hi"]));
 
-      const chunks = await ask("I work in finance.");
-      await runScheduled();
+      const response = await post(valid);
 
-      expect(chunks.at(-1)).toEqual({ type: "finish", finishReason: "stop" });
+      expect(response.status).toBe(400);
+      expect(ErrorResponseSchema.parse(await response.json())).toEqual({
+        error: NO_VISITOR,
+      });
+      expect(large.doStreamCalls).toHaveLength(0);
       expect(small.doGenerateCalls).toHaveLength(0);
-      expect(await db.query("SELECT id FROM memories")).toEqual([]);
     },
   );
 
