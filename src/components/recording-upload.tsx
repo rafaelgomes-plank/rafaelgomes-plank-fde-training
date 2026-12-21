@@ -19,7 +19,7 @@ export function RecordingUpload({ requestId, maxBytes }: RecordingUploadProps) {
       accept="video/*"
       label="Attach recording"
       busyLabel="Reading recording…"
-      check={(file) => (file.size > maxBytes ? TOO_LARGE : undefined)}
+      check={([file]) => (file.size > maxBytes ? TOO_LARGE : undefined)}
       onRefuse={upload.refuse}
       disabled={investigation.pending || asking}
     >

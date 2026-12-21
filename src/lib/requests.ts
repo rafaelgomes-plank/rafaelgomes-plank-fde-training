@@ -249,3 +249,14 @@ export async function requestSummary(): Promise<RequestSummary> {
     latest: row.latest.map(toWorkRequest),
   };
 }
+
+// Open requests created over this many days ago, oldest first.
+export async function staleRequests(days: number): Promise<WorkRequest[]> {
+  const rows = await query(
+    `SELECT ${COLUMNS} FROM requests
+     WHERE status = $1 AND created_at < now() - make_interval(days => $2::int)
+     ORDER BY created_at, seq`,
+    [RequestStatus.Open, days],
+  );
+  return rows.map(toWorkRequest);
+}

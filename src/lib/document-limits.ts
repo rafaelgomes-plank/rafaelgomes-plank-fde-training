@@ -37,5 +37,30 @@ export function fileProblem(file: {
   return undefined;
 }
 
+export const START_FAILED =
+  "WorkBot couldn't start reading the documents, so nothing was uploaded. Try again later.";
+
+export const MAX_BATCH_FILES = 10;
+export const TOO_MANY_FILES = "Choose up to 10 files.";
+
+// Rounded up, so a batch just over the limit doesn't read as equal to it.
+function megabytes(bytes: number): string {
+  return `${(Math.ceil(bytes / 100_000) / 10).toFixed(1)} MB`;
+}
+
+// Why a batch can't be uploaded. The whole batch must fit in one request body.
+export function batchProblem(
+  files: { name: string; type: string; size: number }[],
+): string | undefined {
+  if (files.length === 0 || files.length > MAX_BATCH_FILES) {
+    return TOO_MANY_FILES;
+  }
+  const wrong = files.find((file) => !isDocumentType(file.type));
+  if (wrong) return `${wrong.name}: ${WRONG_TYPE}`;
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  if (total <= MAX_DOCUMENT_BYTES) return undefined;
+  return `These files add up to ${megabytes(total)}; choose up to ${megabytes(MAX_DOCUMENT_BYTES)}.`;
+}
+
 // Says why no request was filed. Anyone can read it, so raw errors go to the log.
 export type DocumentState = { problem?: string };

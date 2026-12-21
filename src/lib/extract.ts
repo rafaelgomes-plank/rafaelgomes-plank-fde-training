@@ -27,7 +27,6 @@ export const DEFAULT_THRESHOLD = 0.7;
 // Parts extracted at the same time.
 export const PARALLEL_PARTS = 3;
 
-const MAX_RECORD_TOKENS = 8192;
 const MODEL_TIMEOUT_MS = 90_000;
 
 export const FILE_TYPES = {
@@ -217,7 +216,7 @@ export function missReason(error: NoObjectGeneratedError): string {
     return parser.message;
   }
   if (error.finishReason === "length") {
-    return `the output was cut off at ${MAX_RECORD_TOKENS} tokens`;
+    return "the output was cut off at the model's output limit";
   }
   return error.message;
 }
@@ -268,7 +267,6 @@ async function extractPart<T>(
         instructions: INSTRUCTIONS,
         messages,
         output,
-        maxOutputTokens: MAX_RECORD_TOKENS,
         abortSignal: deadline(signal),
       });
       spent(spend, result.usage);

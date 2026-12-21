@@ -34,15 +34,16 @@ Then, starting with one AskUserQuestion round:
 - **Confirm** the details the issue locks in: behaviour, limits, defaults, names, env vars, file locations, along with the three points above. Skip this for an approved issue.
 - **Ask** about any real gap, where it leaves the behavior unclear, incomplete or undefined, and anything that contradicts its comments, the designs, the code or `AGENTS.md`.
 - **Ask** about architecture decisions: module boundaries, data flow, interfaces, new dependencies.
+- **Ask** about tests: propose one for each acceptance criterion, invariant or named failure that no test in the issue's Test section covers, saying what it proves that the listed tests don't. Add only the ones the user approves.
 
 Skip the round if nothing is left to confirm or ask. If an answer opens a new question or leaves one unsettled, ask again, and repeat until the gate's conditions are met. Never fill a gap with an assumption.
 
-Implementation, tests, boilerplate and refactoring are yours. Record the decisions, including any spec change, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: a more detailed Mermaid `flowchart` of the same flow, and its summary. Give each step its function or component and its file path relative to `src/`, group the steps into browser and server, show external systems and the database outside the groups, and label the arrows with the data they carry. Leave out validation, error statuses and retries. Then post the plan in five lines or fewer.
+Implementation, boilerplate and refactoring are yours; tests are the issue's Test section plus the ones approved here. Record the decisions, including any spec change and the approved extra tests, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: a more detailed Mermaid `flowchart` of the same flow, and its summary. Give each step its function or component and its file path relative to `src/`, group the steps into browser and server, show external systems and the database outside the groups, and label the arrows with the data they carry. Leave out validation, error statuses and retries. Then post the plan in five lines or fewer.
 
 ## 3. Build
 
 1. Branch `feat/<ISSUE-ID>` from `origin/main`, and move the issue to In Progress.
-2. Implement, with tests for each acceptance criterion, the issue's Test section, and each failure path.
+2. Implement, with the tests the issue's Test section lists and the extra ones approved at the spec gate, and no others. Test each behavior once, at the layer that shows it most directly: never write a test that checks what another test already checks.
 3. Run `pnpm check` until it passes, and smoke-test anything runnable (a server, route or page).
 
 ## 4. Ship
@@ -53,7 +54,7 @@ Implementation, tests, boilerplate and refactoring are yours. Record the decisio
 
 ## 5. Gate: review points
 
-Only blocking and should-fix findings come to this gate. Number them, each with its confidence, then ask in one AskUserQuestion round (multiSelect) which to fix now, which to file for later and which to drop. Nits never come to the gate: list them below the numbered findings as filed automatically, and file them with the deferred findings. If a review has no blocking or should-fix finding, skip the round. If further clarification is requested for some of the findings, provide them with clear, coherent wording, then ask again and repeat until all decisions have been made. Fix the chosen findings, run `pnpm check`, commit as `fix(<ISSUE-ID>): ...` and push.
+Only blocking and should-fix findings come to this gate. Number them, each with its confidence, then ask in one AskUserQuestion round (multiSelect) which to fix now, which to file for later and which to drop. A fix may add one regression test that fails without it; say so in that finding's option. Nits never come to the gate: list them below the numbered findings as filed automatically, and file them with the deferred findings. If a review has no blocking or should-fix finding, skip the round. If further clarification is requested for some of the findings, provide them with clear, coherent wording, then ask again and repeat until all decisions have been made. Fix the chosen findings, run `pnpm check`, commit as `fix(<ISSUE-ID>): ...` and push.
 
 After the first round of fixes, review once more, for two reviews at most: run all three `pr-review` reviewers on the fix commits (`git diff <last reviewed commit>...HEAD`), with the whole branch as context. Tell them which findings are already filed or dropped, so they don't repeat them. Bring the new blocking and should-fix findings back to this gate, numbered on from the first round, and fix what the user picks; file that review's nits automatically too. Those fixes don't get a third review: say so in the final report. Documentation-only commits don't need the second review.
 

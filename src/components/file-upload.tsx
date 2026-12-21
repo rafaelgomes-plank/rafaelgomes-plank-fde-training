@@ -11,8 +11,9 @@ type FileUploadProps = {
   accept: string;
   label: string;
   busyLabel: string;
-  // Why a chosen file can't be sent, checked before it is.
-  check?: (file: File) => string | undefined;
+  // Why the chosen files can't be sent, checked before they are.
+  check?: (files: File[]) => string | undefined;
+  multiple?: boolean;
   // Gets the refused file's problem, or undefined to clear it.
   onRefuse?: (problem?: string) => void;
   disabled?: boolean;
@@ -27,6 +28,7 @@ export function FileUpload({
   label,
   busyLabel,
   check,
+  multiple,
   onRefuse,
   disabled,
   children,
@@ -36,9 +38,9 @@ export function FileUpload({
   // Choosing a file submits the form, so the pending state works as for any form.
   function choose(event: React.ChangeEvent<HTMLInputElement>) {
     const field = event.currentTarget;
-    const file = field.files?.[0];
-    if (!file) return;
-    const problem = check?.(file);
+    const files = Array.from(field.files ?? []);
+    if (files.length === 0) return;
+    const problem = check?.(files);
     if (problem) {
       field.value = "";
       onRefuse?.(problem);
@@ -56,6 +58,7 @@ export function FileUpload({
         type="file"
         name={name}
         accept={accept}
+        multiple={multiple}
         hidden
         onChange={choose}
       />
