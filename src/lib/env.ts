@@ -20,6 +20,9 @@ export function getEnv() {
     // Server-only: speech provider keys. Unset makes voice calls use the browser's own speech.
     COHERE_API_KEY: process.env.COHERE_API_KEY,
     CARTESIA_API_KEY: process.env.CARTESIA_API_KEY,
+    // Server-only: Inngest Cloud's keys. Unset runs the workflows against the local dev server.
+    INNGEST_EVENT_KEY: process.env.INNGEST_EVENT_KEY,
+    INNGEST_SIGNING_KEY: process.env.INNGEST_SIGNING_KEY,
     // PostHog MCP server only.
     POSTHOG_HOST: process.env.POSTHOG_HOST,
     POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,

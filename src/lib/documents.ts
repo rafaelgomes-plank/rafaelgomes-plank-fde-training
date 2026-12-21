@@ -115,6 +115,38 @@ export async function fileDocument(
   };
 }
 
+// Saves a request's document unless it has one, so a retry returns the first.
+export async function attachDocument(
+  requestId: string,
+  document: NewDocument,
+): Promise<StoredDocument> {
+  const { name, kind, record, confidence, review } =
+    newDocumentSchema.parse(document);
+  const [row] = await query(
+    `WITH existing AS (
+       SELECT ${COLUMNS} FROM documents WHERE request_id = $1::uuid
+       ORDER BY created_at, seq LIMIT 1
+     ), added AS (
+       INSERT INTO documents (request_id, name, kind, record, confidence, review)
+       SELECT $1::uuid, $2, $3, $4::text::jsonb, $5::text::jsonb, $6::text::jsonb
+       WHERE NOT EXISTS (SELECT 1 FROM existing)
+       RETURNING ${COLUMNS}
+     )
+     SELECT row_to_json(document) AS document FROM (
+       SELECT * FROM existing UNION ALL SELECT * FROM added
+     ) document`,
+    [
+      requestId,
+      storable(name),
+      kind,
+      json(record),
+      json(confidence),
+      json(review),
+    ],
+  );
+  return toDocument(row.document);
+}
+
 // A bad row is left out, so it can't take the whole request page down.
 function parse(row: unknown): StoredDocument | undefined {
   try {

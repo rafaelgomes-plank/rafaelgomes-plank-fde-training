@@ -43,6 +43,7 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui (`base
 - `pnpm extract <file or url> --as invoice|email|letter|job`: Extracts a typed record from a PDF, an image, a page or a text file, with the small model of `CHAT_PROVIDER`, and prints it as JSON. Each field's confidence, the fields under 0.7 to check, and what it spent go to stderr. A record that misses the schema goes back to the model with the reason, up to 3 attempts. A PDF over 20 pages is read in parts of 20 pages
 - `pnpm extract:eval`: Extracts the 18 labelled documents in `content/eval/documents`, with Chrome rendering the HTML ones and the text ones sent as text, and prints a Markdown row per document, then the fields right out of fields scored. A wrong field is a question, not a verdict: the label in `expected.json` may be the one to fix
 - `pnpm test:live`: Runs the tests that call the real Anthropic API and Claude CLI, for an estimated $0.12 with both API keys, plus a fraction of a cent with the Cohere and Cartesia keys. Run it after changing `src/lib/providers.ts`, `src/lib/models.ts`, `src/lib/chat.ts`, `src/lib/agent.ts`, `src/lib/browser-agent.ts`, `src/lib/investigate.ts`, `src/lib/generate.ts`, `src/lib/memory.ts`, `src/lib/context.ts`, `src/lib/intake.ts`, `src/lib/voice.ts`, `src/lib/cohere.ts`, `src/lib/cartesia.ts`, `src/lib/explainer.ts`, `src/lib/knowledge.ts`, `src/lib/knowledge-tools.ts`, `src/lib/scrape.ts`, `src/lib/video.ts`, `src/lib/extract.ts`, `src/lib/classify.ts`, `src/lib/web.ts` or `src/lib/system-prompt.ts`; CI never runs it. The browser's, the recording's and the extraction's tests need Chrome. The scraper's test waits the 30 seconds that Hacker News asks for between pages. The explainer's test uses the Claude Code sign-in, outside that estimate
+- `pnpm inngest`: Starts Inngest's dev server, the workflow engine on this machine, pointed at `pnpm dev`'s `/api/inngest`, with a dashboard of runs at `localhost:8288`. Deploys use Inngest Cloud, with `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY`
 - `pnpm check`: Runs lint, Prettier check, typegen, typecheck, tests and build. CI runs the same command.
 
 ## Project structure
@@ -57,6 +58,7 @@ src/
 │   ├── ui/         # shadcn/ui generated components
 │   └── *.tsx       # custom components, built from ui/
 ├── hooks/          # custom React hooks
+├── inngest/        # Inngest's client, events and durable workflows
 └── lib/
     ├── utils.ts    # cn() and shared helpers
     └── env.ts      # the only module that reads process.env

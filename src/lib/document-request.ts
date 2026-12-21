@@ -28,6 +28,8 @@ export type ReadDocument = {
     record: Records[K];
     review: string[];
     cut: boolean;
+    // A reviewer approved the fields in `review`.
+    checked?: boolean;
   };
 }[DocumentKind];
 
@@ -151,9 +153,10 @@ function details(document: ReadDocument, { summary, summarized }: Shape) {
     .map(([field, value]) => `${fieldLabel(field)}: ${formatValue(value)}`);
   const sections = [summary.trim(), fields.join("\n")];
   if (document.review.length > 0) {
-    sections.push(
-      `Fields to check: ${document.review.map(fieldLabel).join(", ")}`,
-    );
+    const heading = document.checked
+      ? "Checked by a reviewer"
+      : "Fields to check";
+    sections.push(`${heading}: ${document.review.map(fieldLabel).join(", ")}`);
   }
   // Postgres refuses a NUL character in text.
   const body = storable(sections.filter(Boolean).join("\n\n"));

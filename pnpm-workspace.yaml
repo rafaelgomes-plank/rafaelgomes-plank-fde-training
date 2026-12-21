@@ -7,6 +7,7 @@ allowBuilds:
   esbuild: false
   protobufjs: false
   ffmpeg-static: true
+  inngest-cli: true
   "@ffprobe-installer/darwin-arm64": true
   "@ffprobe-installer/darwin-x64": true
   "@ffprobe-installer/linux-arm64": true

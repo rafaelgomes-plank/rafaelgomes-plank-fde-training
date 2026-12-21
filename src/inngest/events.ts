@@ -1,0 +1,16 @@
+import { eventType } from "inngest";
+import { z } from "zod";
+
+// A document waits in the inbox under this id.
+export const documentReceived = eventType("document/received", {
+  schema: z.object({ id: z.uuid() }),
+});
+
+// `fields` holds corrected values, by field name, for an approval.
+export const documentReviewed = eventType("document/reviewed", {
+  schema: z.object({
+    id: z.uuid(),
+    decision: z.enum(["approved", "rejected"]),
+    fields: z.record(z.string(), z.unknown()).optional(),
+  }),
+});
