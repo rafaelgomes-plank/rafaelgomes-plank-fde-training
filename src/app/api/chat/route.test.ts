@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/chat/route";
 import { ErrorResponseSchema } from "@/app/api/chat/types";
 import { chatModel, ChatUnavailableError } from "@/lib/chat";
+import { TOO_MANY_MESSAGES } from "@/lib/chat-message";
 import {
   mockModel,
   mockObjectModel,
@@ -14,7 +15,7 @@ import {
 import * as db from "@/lib/db";
 import { type Fact, listMemories, remember } from "@/lib/memory";
 import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
-import { clearMemories, clearTraces } from "@/lib/test-db";
+import { clearMemories, clearRateLimits, clearTraces } from "@/lib/test-db";
 import { traced } from "@/lib/tracing";
 import { NO_VISITOR } from "@/lib/visitor";
 import { withVisitor } from "@/lib/visitor-test-utils";
@@ -54,7 +55,8 @@ function post(body: unknown) {
   );
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await clearRateLimits();
   vi.mocked(chatModel).mockReset();
   vi.mocked(after).mockReset();
   withVisitor();
@@ -240,6 +242,29 @@ describe("POST /api/chat", () => {
 
     expect(response.status).toBe(400);
     ErrorResponseSchema.parse(await response.json());
+  });
+
+  it("refuses a visitor's 21st message in 5 minutes and still answers another visitor", async () => {
+    const model = mockModel(textStep(["Hi"]));
+    vi.mocked(chatModel).mockReturnValue(model);
+    for (let i = 0; i < 20; i++) await readChunks(await post(valid));
+    expect(model.doStreamCalls).toHaveLength(20);
+
+    const refused = await post(valid);
+
+    expect(refused.status).toBe(429);
+    expect(ErrorResponseSchema.parse(await refused.json())).toEqual({
+      error: TOO_MANY_MESSAGES,
+    });
+    expect(model.doStreamCalls).toHaveLength(20);
+
+    withVisitor(crypto.randomUUID());
+    const other = await post(valid);
+
+    expect(other.status).toBe(200);
+    expect(await readChunks(other)).toContainEqual(
+      expect.objectContaining({ type: "text-delta", delta: "Hi" }),
+    );
   });
 
   it("answers 503 without the cause when the model isn't available", async () => {

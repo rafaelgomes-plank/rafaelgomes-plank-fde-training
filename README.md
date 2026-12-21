@@ -30,6 +30,39 @@ the code doesn't change the chat: add the new text as a version on
 `/admin/prompts`, then give it a share of the traffic. Compare versions by cost
 and latency on `/admin/traces`.
 
+## Deploy
+
+Vercel hosts the app, in one project with two environments:
+
+| Environment | Deployed from                                           |
+| ----------- | ------------------------------------------------------- |
+| Staging     | Preview deployments, one for each push to a branch      |
+| Production  | The production branch, `main`, each time it's merged to |
+
+Each environment has its own database, its own provider keys, and its own
+project in outside services such as PostHog. Set them as Vercel environment
+variables, with one value for Preview and another for Production.
+
+- **Keys:** `.env.example` lists every key and what happens when it's unset,
+  including `ALERT_DAILY_DOLLARS`, the 24-hour model spend that alerts `ops`.
+  Deploys need `CHAT_PROVIDER` set to `anthropic` or `openai`, with its key.
+- **Database:** a Postgres with the pgvector extension, in `DATABASE_URL`. The
+  app creates its tables on its first query.
+- **Workflows:** Inngest Cloud runs them. Its Vercel integration sets
+  `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY`, and syncs the functions on
+  each deploy.
+- **Before each release:** run `/pre-deploy` in Claude Code. It runs
+  `pnpm check`, looks for stray `console.log` calls and lists missing
+  environment variables.
+
+### Personal data
+
+- Traces hold no content: no prompts, messages, replies or tool data.
+- Analytics events hold ids.
+- The memory store is per visitor and erasable.
+
+A hosted trace tool needs the same restraint, or a filter in front of it.
+
 ## Your profile
 
 Every verified day appears on your public profile at

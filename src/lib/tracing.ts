@@ -81,16 +81,20 @@ function toUsage(usage: ModelUsage | undefined, metadata: Metadata): Usage {
   return result;
 }
 
+export const CANCELLED = "cancelled";
+
+// The caller left: a plain abort, or Next.js's own for a closed request.
+const ABORTS = ["AbortError", "ResponseAborted"];
+
 // What a trace stores of an error: its kind and status, never its message,
 // which can quote the prompt or the reply.
 export function errorLabel(error: unknown): string {
   if (!(error instanceof Error)) return `thrown ${typeof error}`;
+  if (ABORTS.includes(error.name)) return CANCELLED;
   const fields = error as { statusCode?: unknown; status?: unknown };
   const status = fields.statusCode ?? fields.status;
   return typeof status === "number" ? `${error.name} ${status}` : error.name;
 }
-
-export const CANCELLED = "cancelled";
 
 // Records the call once, however its stream ends.
 function recorder(context: TraceContext, model: string) {
@@ -175,6 +179,21 @@ const tracing: LanguageModelMiddleware = {
 
 export function traced(model: Model): Model {
   return wrapLanguageModel({ model, middleware: tracing });
+}
+
+export type TraceTotals = { calls: number; failed: number; dollars: number };
+
+// A cancelled call is neither counted nor failed, but its spend is real.
+export async function traceTotals(hours: number): Promise<TraceTotals> {
+  const [totals] = await query<TraceTotals>(
+    `SELECT
+       (count(*) FILTER (WHERE error IS DISTINCT FROM $2))::int AS calls,
+       (count(*) FILTER (WHERE NOT ok AND error IS DISTINCT FROM $2))::int AS failed,
+       coalesce(sum(dollars), 0)::float AS dollars
+     FROM traces WHERE created_at > now() - make_interval(hours => $1::int)`,
+    [hours, CANCELLED],
+  );
+  return totals;
 }
 
 export type TenantSpend = { tenant: string; calls: number; dollars: number };

@@ -9,10 +9,11 @@ import {
   parseMessages,
   streamChat,
 } from "@/lib/chat";
-import { messageText } from "@/lib/chat-message";
+import { messageText, TOO_MANY_MESSAGES } from "@/lib/chat-message";
 import { compact, contextNote } from "@/lib/context";
 import { learn, memoryNote, recall } from "@/lib/memory";
 import { livePrompt } from "@/lib/prompts";
+import { allow } from "@/lib/rate-limit";
 import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
 import {
   type RequestValidationIssue,
@@ -23,6 +24,9 @@ import { NO_VISITOR, visitorId } from "@/lib/visitor";
 
 // Seconds a reply may take, tool calls included.
 export const maxDuration = 60;
+
+// Messages one visitor may send in any 5 minutes.
+const RATE = { limit: 20, per: 5 * 60_000 };
 
 // TODO(auth): require an authenticated caller.
 
@@ -73,6 +77,12 @@ async function reply(request: Request, visitor: string, trace: TraceContext) {
       { error: "Chat is not available right now" } satisfies ErrorResponse,
       { status: 503 },
     );
+  }
+
+  if (!(await allow(`chat:${visitor}`, RATE))) {
+    return Response.json({ error: TOO_MANY_MESSAGES } satisfies ErrorResponse, {
+      status: 429,
+    });
   }
 
   const conversation = { visitor, chat: envelope.data.id };
