@@ -23,6 +23,8 @@ export function getEnv() {
     // Server-only: Inngest Cloud's keys. Unset runs the workflows against the local dev server.
     INNGEST_EVENT_KEY: process.env.INNGEST_EVENT_KEY,
     INNGEST_SIGNING_KEY: process.env.INNGEST_SIGNING_KEY,
+    // Server-only: the 24-hour spend, in dollars, that alerts ops. Unset uses 5.
+    ALERT_DAILY_DOLLARS: process.env.ALERT_DAILY_DOLLARS,
     // PostHog MCP server only.
     POSTHOG_HOST: process.env.POSTHOG_HOST,
     POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,

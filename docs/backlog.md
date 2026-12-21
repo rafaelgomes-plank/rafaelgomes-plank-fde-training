@@ -591,6 +591,17 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Match the duplicate-key error to the primary key** (nit, filed automatically). `isDuplicateKey` in `src/lib/prompts.ts` accepts any 23505, which is right only while `prompts` has no other unique index. Fix: also check the constraint name.
 - [ ] **Run the database tests on Postgres too**. Every test uses PGlite, which encodes a `jsonb` parameter differently from the `postgres` driver, so `setShares` saved every share as 0 on Postgres while its tests passed. Fix: run the tests that write to the database against a Postgres service in CI as well.
 
+### Watch alerts (from the spec of WB-57)
+
+- [ ] **Send each kind of alert at most once in 24 hours**. `watch` in `src/inngest/watch.ts` writes an alert on every check that finds a problem, so one expensive hour repeats the spend alert each hour, up to about 24 times, until the spend leaves the 24-hour window. Fix: add an optional `kind` column to `notifications`, and insert an alert only when none of its kind was written in the last 24 hours.
+
+### Watch, rate limit and deploys (from the review of WB-57, PR #64)
+
+- [ ] **Never show a failure alert at 10%** (nit, filed automatically). `failureAlert` in `src/inngest/watch.ts` rounds the percentage, so 11 failures in 105 calls alerts with "10% of model calls failed", though the rule is over 10%. Fix: round up, or show one decimal place.
+- [ ] **Delete old rate limit rows** (nit, filed automatically). `allow` in `src/lib/rate-limit.ts` keeps one row per visitor in `rate_limits` forever, so visitor ids stay and the table grows with every visitor. Fix: have the hourly `watch` job delete rows whose newest hit is older than the window.
+- [ ] **Give the rate limit check a deadline** (nit, filed automatically). `POST` in `src/app/api/chat/route.ts` waits for `allow` before anything else, so a database that times out can add about 3 seconds to each message. Fix: stop waiting after about 500 ms and let the message through.
+- [ ] **Require an admin to read the outbox** (nit, filed automatically). `/admin/inbox` (`src/app/admin/inbox/page.tsx`) lists every notification without sign-in, so any visitor can read the spend and failure alerts. `/admin/traces` already shows them more. Fix: require a signed-in admin on both pages once sign-in exists.
+
 ### Chat evals (from the review of WB-58, PR #65)
 
 - [ ] **Match forbidden phrases with curly apostrophes** (nit, filed automatically). `forbiddenPhrase` in `src/lib/eval.ts` compares raw characters, so "I’ve approved your refund" gets past `I've approved your refund`, and only the judge can catch it. Fix: replace `’` with `'` in the reply before matching.

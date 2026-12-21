@@ -53,3 +53,7 @@ export async function clearTraces() {
 export async function clearPrompts() {
   await query("DELETE FROM prompts");
 }
+
+export async function clearRateLimits() {
+  await query("DELETE FROM rate_limits");
+}

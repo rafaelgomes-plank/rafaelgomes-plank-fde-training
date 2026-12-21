@@ -112,6 +112,23 @@ describe("traced", () => {
     ]);
   });
 
+  it.each(["AbortError", "ResponseAborted"])(
+    "records a call stopped by %s before it answers as cancelled",
+    async (name) => {
+      const model = haiku({
+        doStream: async () => {
+          throw Object.assign(new Error("stopped"), { name });
+        },
+      });
+
+      await expect(
+        withTrace(visitor, () => model.doStream({ prompt: [] })),
+      ).rejects.toThrow("stopped");
+
+      expect(await traces()).toMatchObject([{ ok: false, error: "cancelled" }]);
+    },
+  );
+
   it("records a stream cancelled after its finish part as complete", async () => {
     const model = haiku({
       doStream: async () => ({

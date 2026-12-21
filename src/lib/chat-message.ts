@@ -1,6 +1,10 @@
 import { isToolUIPart, type UIMessage } from "ai";
 import { z } from "zod";
 
+// What a visitor past the chat's rate limit reads.
+export const TOO_MANY_MESSAGES =
+  "You've sent a lot of messages. Try again in a few minutes.";
+
 export const ChatMetadataSchema = z
   .object({
     // The reply stopped at the token or step limit.

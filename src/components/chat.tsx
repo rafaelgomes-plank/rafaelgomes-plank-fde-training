@@ -1,6 +1,7 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import { APICallError } from "ai";
 import {
   type KeyboardEvent,
   type SubmitEvent,
@@ -13,7 +14,12 @@ import {
 import { Message } from "@/components/message";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { type ChatMessage, isToolPart } from "@/lib/chat-message";
+import {
+  type ChatMessage,
+  isToolPart,
+  messageText,
+  TOO_MANY_MESSAGES,
+} from "@/lib/chat-message";
 
 // Renders the stream at most this often, in milliseconds.
 const THROTTLE_MS = 100;
@@ -25,6 +31,10 @@ function hasContent(message: ChatMessage | undefined): boolean {
   return message.parts.some(
     (part) => isToolPart(part) || (part.type === "text" && part.text !== ""),
   );
+}
+
+function isRateLimited(error: Error | undefined): boolean {
+  return APICallError.isInstance(error) && error.statusCode === 429;
 }
 
 type ChatProps = {
@@ -40,17 +50,30 @@ export function Chat({
   onBusyChange,
   onMessages,
 }: ChatProps) {
-  const { messages, sendMessage, status, stop, regenerate } =
-    useChat<ChatMessage>({
-      id,
-      messages: initialMessages,
-      throttle: THROTTLE_MS,
-    });
   const [input, setInput] = useState("");
+  // Whether the last request was a retry of a saved question, not a new message.
+  const [retried, setRetried] = useState(false);
+  const {
+    messages,
+    setMessages,
+    sendMessage,
+    status,
+    error,
+    stop,
+    regenerate,
+  } = useChat<ChatMessage>({
+    id,
+    messages: initialMessages,
+    throttle: THROTTLE_MS,
+    onError(error) {
+      if (isRateLimited(error) && !retried) takeBack();
+    },
+  });
   const list = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const wasBusy = useRef(false);
 
+  const limited = isRateLimited(error);
   const busy = status === "submitted" || status === "streaming";
 
   // Before paint, so the list is locked as soon as the question shows.
@@ -59,7 +82,7 @@ export function Chat({
     wasBusy.current = busy;
     onBusyChange?.(busy);
     // Once per reply, however it ends, not once per token.
-    if (!busy) onMessages?.(messages);
+    if (!busy && messages.length > 0) onMessages?.(messages);
   }, [busy, messages, onBusyChange, onMessages]);
 
   const latest = useRef({ messages, busy, stop, onMessages });
@@ -87,6 +110,18 @@ export function Chat({
     list.current.scrollTop = list.current.scrollHeight;
   }, [messages, status]);
 
+  // Moves the refused message from the list to the box, before anything typed since.
+  function takeBack() {
+    let refused = "";
+    setMessages((current) => {
+      const last = current.findLastIndex(({ role }) => role === "user");
+      if (last === -1) return current;
+      refused = messageText(current[last]);
+      return current.slice(0, last);
+    });
+    setInput((typed) => [refused, typed].filter(Boolean).join("\n\n"));
+  }
+
   function trackPosition() {
     if (!list.current) return;
     const { scrollHeight, scrollTop, clientHeight } = list.current;
@@ -98,7 +133,13 @@ export function Chat({
     if (!text || busy) return;
     following.current = true;
     setInput("");
+    setRetried(false);
     sendMessage({ text });
+  }
+
+  function retry() {
+    setRetried(true);
+    regenerate();
   }
 
   function submit(event: SubmitEvent) {
@@ -140,16 +181,20 @@ export function Chat({
           {status === "error" && (
             <div role="alert" className="flex items-center gap-3 text-sm">
               <p className="text-destructive">
-                WorkBot couldn&apos;t finish this reply.
+                {limited
+                  ? TOO_MANY_MESSAGES
+                  : "WorkBot couldn't finish this reply."}
               </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => regenerate()}
-              >
-                Try again
-              </Button>
+              {(!limited || retried) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={retry}
+                >
+                  Try again
+                </Button>
+              )}
             </div>
           )}
         </div>

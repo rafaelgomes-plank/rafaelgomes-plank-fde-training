@@ -146,4 +146,8 @@ export const SCHEMA_STATEMENTS = [
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (name, version)
   )`,
+  `CREATE TABLE IF NOT EXISTS rate_limits (
+    key text PRIMARY KEY,
+    hits timestamptz[] NOT NULL
+  )`,
 ] as const;
