@@ -242,3 +242,22 @@ export async function listInbox(): Promise<InboxItem[]> {
   );
   return rows.map((row) => inboxItemSchema.parse(row));
 }
+
+// Undoes an upload whose workflow couldn't be started.
+export async function discard(ids: string[]): Promise<void> {
+  const valid = ids.filter(isId);
+  if (valid.length === 0) return;
+  await query(`DELETE FROM inbox WHERE id = ANY($1::uuid[])`, [valid]);
+}
+
+// Documents waiting for a review for over this many hours, oldest first.
+export async function waitingSince(hours: number): Promise<InboxItem[]> {
+  const rows = await query(
+    `SELECT ${COLUMNS} FROM inbox
+     WHERE status = 'awaiting_review'
+       AND waiting_since < now() - make_interval(hours => $1::int)
+     ORDER BY waiting_since, seq`,
+    [hours],
+  );
+  return rows.map((row) => inboxItemSchema.parse(row));
+}

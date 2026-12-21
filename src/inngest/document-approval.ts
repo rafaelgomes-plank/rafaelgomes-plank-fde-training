@@ -39,10 +39,17 @@ const NOUNS = {
   job: "job posting",
 } as const satisfies Record<DocumentKind, string>;
 
-export function reviewMessage(kind: DocumentKind, review: string[]): string {
+function aNoun(kind: DocumentKind): string {
   const noun = NOUNS[kind];
-  const article = /^[aeiou]/.test(noun) ? "An" : "A";
-  return `${article} ${noun} in the inbox needs a review: check ${review.map(fieldLabel).join(", ")}.`;
+  return `${/^[aeiou]/.test(noun) ? "An" : "A"} ${noun}`;
+}
+
+export function reviewMessage(kind: DocumentKind, review: string[]): string {
+  return `${aNoun(kind)} in the inbox needs a review: check ${review.map(fieldLabel).join(", ")}.`;
+}
+
+export function waitedMessage(kind: DocumentKind): string {
+  return `${aNoun(kind)} has waited over a day for a review.`;
 }
 
 export function filedMessage(kind: DocumentKind, title: string): string {

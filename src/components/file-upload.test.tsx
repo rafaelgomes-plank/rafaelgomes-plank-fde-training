@@ -7,7 +7,7 @@ import { FileUpload } from "@/components/file-upload";
 
 function renderUpload(
   action: (formData: FormData) => Promise<void>,
-  check?: (file: File) => string | undefined,
+  check?: (files: File[]) => string | undefined,
   onRefuse?: (problem?: string) => void,
 ) {
   const { container } = render(

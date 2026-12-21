@@ -15,13 +15,14 @@ describe("AdminNav", () => {
     navigation.pathname = "/admin";
   });
 
-  it("links to Overview, Assistant and Settings in that order", () => {
+  it("links to Overview, Assistant, Inbox and Settings in that order", () => {
     const markup = renderToStaticMarkup(<AdminNav />);
 
     expect(markup).toContain('aria-label="Admin"');
     expect(links(markup).map(({ text, href }) => [text, href])).toEqual([
       ["Overview", "/admin"],
       ["Assistant", "/admin/assistant"],
+      ["Inbox", "/admin/inbox"],
       ["Settings", "/admin/settings"],
     ]);
   });
@@ -31,6 +32,7 @@ describe("AdminNav", () => {
 
     expect(links(markup).map(({ current }) => current)).toEqual([
       true,
+      false,
       false,
       false,
     ]);
@@ -44,6 +46,7 @@ describe("AdminNav", () => {
       false,
       true,
       false,
+      false,
     ]);
   });
 
@@ -52,6 +55,7 @@ describe("AdminNav", () => {
     const markup = renderToStaticMarkup(<AdminNav />);
 
     expect(links(markup).map(({ current }) => current)).toEqual([
+      false,
       false,
       false,
       true,
@@ -65,6 +69,7 @@ describe("AdminNav", () => {
     expect(links(markup).map(({ current }) => current)).toEqual([
       false,
       false,
+      false,
       true,
     ]);
   });
@@ -74,6 +79,7 @@ describe("AdminNav", () => {
     const markup = renderToStaticMarkup(<AdminNav />);
 
     expect(links(markup).map(({ current }) => current)).toEqual([
+      false,
       false,
       false,
       false,

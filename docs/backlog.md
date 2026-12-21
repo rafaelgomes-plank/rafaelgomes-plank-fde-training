@@ -548,3 +548,7 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Limit the inbox list** (nit, filed automatically). `listInbox` in `src/lib/inbox.ts` has no `LIMIT`; WB-53 decided its table lists every row. Fix: add paging once the inbox grows.
 - [ ] **Guard `bytes()` against other types** (nit, filed automatically). `bytes()` in `src/lib/inbox.ts` reads `buffer`, `byteOffset` and `byteLength`, so a value that isn't a `Uint8Array` becomes an empty document without an error. Fix: check `instanceof Uint8Array` and throw otherwise.
 - [ ] **Copy document bytes before keeping or changing them** (nit, filed automatically). `bytes()` returns a view over the driver's buffer, which may be pooled, so keeping the view keeps that memory alive and writing to it changes the buffer. Fix: copy only where the bytes are stored or changed.
+
+### Document inbox (from planning WB-53)
+
+- [ ] **Correct the doubtful fields before approving**. The Inbox page in `src/app/admin/inbox/page.tsx` offers only Approve as-is or Reject, though `document/reviewed` already carries corrected `fields`. Fix: let the reviewer edit the fields to check, and send them with the approval.

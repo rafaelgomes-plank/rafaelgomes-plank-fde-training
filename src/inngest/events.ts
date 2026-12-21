@@ -14,3 +14,8 @@ export const documentReviewed = eventType("document/reviewed", {
     fields: z.record(z.string(), z.unknown()).optional(),
   }),
 });
+
+// Runs the daily reminders now.
+export const remindersRequested = eventType("reminders/requested", {
+  schema: z.object({}),
+});

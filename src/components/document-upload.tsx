@@ -29,7 +29,7 @@ export function DocumentUpload({ action }: DocumentUploadProps) {
         accept={DOCUMENT_ACCEPT}
         label="File it from a document"
         busyLabel="Reading document…"
-        check={fileProblem}
+        check={([file]) => fileProblem(file)}
         onRefuse={(next) => {
           setRefused(next);
           setDismissed(state);
