@@ -15,6 +15,11 @@ export const documentReviewed = eventType("document/reviewed", {
   }),
 });
 
+// Checks the traces for failures and spend now.
+export const watchRequested = eventType("watch/requested", {
+  schema: z.object({}),
+});
+
 // Runs the daily reminders now.
 export const remindersRequested = eventType("reminders/requested", {
   schema: z.object({}),

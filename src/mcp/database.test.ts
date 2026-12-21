@@ -138,6 +138,7 @@ it("lists tables in the tables resource", async () => {
     "memories",
     "notes",
     "notifications",
+    "rate_limits",
     "recordings",
     "reports",
     "requests",

@@ -49,3 +49,7 @@ export async function clearInbox() {
 export async function clearTraces() {
   await query("DELETE FROM traces");
 }
+
+export async function clearRateLimits() {
+  await query("DELETE FROM rate_limits");
+}

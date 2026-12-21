@@ -177,6 +177,21 @@ export function traced(model: Model): Model {
   return wrapLanguageModel({ model, middleware: tracing });
 }
 
+export type TraceTotals = { calls: number; failed: number; dollars: number };
+
+// A cancelled call is neither counted nor failed, but its spend is real.
+export async function traceTotals(hours: number): Promise<TraceTotals> {
+  const [totals] = await query<TraceTotals>(
+    `SELECT
+       (count(*) FILTER (WHERE error IS DISTINCT FROM $2))::int AS calls,
+       (count(*) FILTER (WHERE NOT ok AND error IS DISTINCT FROM $2))::int AS failed,
+       coalesce(sum(dollars), 0)::float AS dollars
+     FROM traces WHERE created_at > now() - make_interval(hours => $1::int)`,
+    [hours, CANCELLED],
+  );
+  return totals;
+}
+
 export type TenantSpend = { tenant: string; calls: number; dollars: number };
 
 export type PromptSpend = {

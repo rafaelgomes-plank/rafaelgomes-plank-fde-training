@@ -578,3 +578,7 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Don't hold a stream's error for the insert** (nit, filed automatically). `pull` in `traced`'s stream awaits the insert before it rethrows a read error. Fix: start the insert without awaiting it; `recorded` already prevents a double write.
 - [ ] **Keep the status of a plain-object error** (nit, filed automatically). `errorLabel` in `src/lib/tracing.ts` labels every non-Error `thrown object`, so a stream `error` part's status is lost. Fix: read `statusCode` or `status` from any object.
 - [ ] **Don't close a stream that was cancelled** (nit, filed automatically). After `cancel`, a pending `pull` in `traced`'s stream can call `controller.close()` on a closed stream, which is harmless today. Fix: return early once cancelled.
+
+### Watch alerts (from the spec of WB-57)
+
+- [ ] **Send each kind of alert at most once in 24 hours**. `watch` in `src/inngest/watch.ts` writes an alert on every check that finds a problem, so one expensive hour repeats the spend alert each hour, up to about 24 times, until the spend leaves the 24-hour window. Fix: add an optional `kind` column to `notifications`, and insert an alert only when none of its kind was written in the last 24 hours.

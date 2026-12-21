@@ -1,6 +1,7 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import { APICallError } from "ai";
 import {
   type KeyboardEvent,
   type SubmitEvent,
@@ -13,7 +14,12 @@ import {
 import { Message } from "@/components/message";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { type ChatMessage, isToolPart } from "@/lib/chat-message";
+import {
+  type ChatMessage,
+  isToolPart,
+  messageText,
+  TOO_MANY_MESSAGES,
+} from "@/lib/chat-message";
 
 // Renders the stream at most this often, in milliseconds.
 const THROTTLE_MS = 100;
@@ -25,6 +31,10 @@ function hasContent(message: ChatMessage | undefined): boolean {
   return message.parts.some(
     (part) => isToolPart(part) || (part.type === "text" && part.text !== ""),
   );
+}
+
+function isRateLimited(error: Error | undefined): boolean {
+  return APICallError.isInstance(error) && error.statusCode === 429;
 }
 
 type ChatProps = {
@@ -40,13 +50,23 @@ export function Chat({
   onBusyChange,
   onMessages,
 }: ChatProps) {
-  const { messages, sendMessage, status, stop, regenerate } =
-    useChat<ChatMessage>({
-      id,
-      messages: initialMessages,
-      throttle: THROTTLE_MS,
-    });
   const [input, setInput] = useState("");
+  const {
+    messages,
+    setMessages,
+    sendMessage,
+    status,
+    error,
+    stop,
+    regenerate,
+  } = useChat<ChatMessage>({
+    id,
+    messages: initialMessages,
+    throttle: THROTTLE_MS,
+    onError(error) {
+      if (isRateLimited(error)) takeBack();
+    },
+  });
   const list = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const wasBusy = useRef(false);
@@ -59,7 +79,7 @@ export function Chat({
     wasBusy.current = busy;
     onBusyChange?.(busy);
     // Once per reply, however it ends, not once per token.
-    if (!busy) onMessages?.(messages);
+    if (!busy && messages.length > 0) onMessages?.(messages);
   }, [busy, messages, onBusyChange, onMessages]);
 
   const latest = useRef({ messages, busy, stop, onMessages });
@@ -86,6 +106,18 @@ export function Chat({
     if (!list.current || !following.current) return;
     list.current.scrollTop = list.current.scrollHeight;
   }, [messages, status]);
+
+  // Moves the refused message from the list to the box, before anything typed since.
+  function takeBack() {
+    let refused = "";
+    setMessages((current) => {
+      const last = current.findLastIndex(({ role }) => role === "user");
+      if (last === -1) return current;
+      refused = messageText(current[last]);
+      return current.slice(0, last);
+    });
+    setInput((typed) => [refused, typed].filter(Boolean).join("\n\n"));
+  }
 
   function trackPosition() {
     if (!list.current) return;
@@ -137,7 +169,12 @@ export function Chat({
               className="size-2.5 animate-pulse rounded-full bg-foreground"
             />
           )}
-          {status === "error" && (
+          {status === "error" && isRateLimited(error) && (
+            <p role="alert" className="text-sm text-destructive">
+              {TOO_MANY_MESSAGES}
+            </p>
+          )}
+          {status === "error" && !isRateLimited(error) && (
             <div role="alert" className="flex items-center gap-3 text-sm">
               <p className="text-destructive">
                 WorkBot couldn&apos;t finish this reply.
