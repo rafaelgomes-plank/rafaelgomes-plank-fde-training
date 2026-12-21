@@ -140,6 +140,7 @@ const tracing: LanguageModelMiddleware = {
     const reader = result.stream.getReader();
     let usage = toUsage(undefined, undefined);
     let failure: string | undefined;
+    let finished = false;
     const stream = new ReadableStream<Part>({
       async pull(controller) {
         let read: ReadableStreamReadResult<Part>;
@@ -157,13 +158,14 @@ const tracing: LanguageModelMiddleware = {
         const part = read.value;
         if (part.type === "finish") {
           usage = toUsage(part.usage, part.providerMetadata);
+          finished = true;
         }
         if (part.type === "error") failure = errorLabel(part.error);
         controller.enqueue(part);
       },
-      // A Stop or an abort still spent tokens.
+      // A Stop or an abort still spent tokens; a reply that already finished is complete.
       async cancel(reason) {
-        await record(usage, CANCELLED);
+        await record(usage, finished ? failure : CANCELLED);
         await reader.cancel(reason);
       },
     });

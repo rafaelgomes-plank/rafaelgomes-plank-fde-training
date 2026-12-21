@@ -112,6 +112,29 @@ describe("traced", () => {
     ]);
   });
 
+  it("records a stream cancelled after its finish part as complete", async () => {
+    const model = haiku({
+      doStream: async () => ({
+        stream: new ReadableStream<Part>({
+          start(controller) {
+            controller.enqueue({ type: "finish", finishReason, usage });
+          },
+        }),
+      }),
+    });
+
+    const { stream } = await withTrace(visitor, () =>
+      model.doStream({ prompt: [] }),
+    );
+    const reader = stream.getReader();
+    await reader.read();
+    await reader.cancel();
+
+    expect(await traces()).toMatchObject([
+      { tenant: "visitor-1", input: 1000, cached: 400, ok: true, error: null },
+    ]);
+  });
+
   it("records a stream cancelled before it ends as failed", async () => {
     const model = haiku({
       doStream: async () => ({
