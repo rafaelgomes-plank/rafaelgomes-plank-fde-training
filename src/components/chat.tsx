@@ -51,6 +51,8 @@ export function Chat({
   onMessages,
 }: ChatProps) {
   const [input, setInput] = useState("");
+  // Whether the last request was a retry of a saved question, not a new message.
+  const [retried, setRetried] = useState(false);
   const {
     messages,
     setMessages,
@@ -64,11 +66,9 @@ export function Chat({
     messages: initialMessages,
     throttle: THROTTLE_MS,
     onError(error) {
-      if (isRateLimited(error) && isNew.current) takeBack();
+      if (isRateLimited(error) && !retried) takeBack();
     },
   });
-  // Whether the last request sent a new message, not a retry of a saved one.
-  const isNew = useRef(false);
   const list = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const wasBusy = useRef(false);
@@ -133,12 +133,12 @@ export function Chat({
     if (!text || busy) return;
     following.current = true;
     setInput("");
-    isNew.current = true;
+    setRetried(false);
     sendMessage({ text });
   }
 
   function retry() {
-    isNew.current = false;
+    setRetried(true);
     regenerate();
   }
 
@@ -185,7 +185,7 @@ export function Chat({
                   ? TOO_MANY_MESSAGES
                   : "WorkBot couldn't finish this reply."}
               </p>
-              {(!limited || messages.at(-1)?.role === "user") && (
+              {(!limited || retried) && (
                 <Button
                   type="button"
                   variant="outline"
