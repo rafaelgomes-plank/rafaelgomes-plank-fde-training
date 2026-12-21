@@ -133,8 +133,10 @@ export async function setShares(
   if (existing.length === 0) return { ok: false, problem: NO_PROMPT };
   const problem = splitProblem(shares, existing);
   if (problem) return { ok: false, problem };
+  // Through text, since the two drivers encode a jsonb parameter differently.
   await query(
-    `UPDATE prompts SET share = coalesce(($2::jsonb ->> version::text)::int, 0)
+    `UPDATE prompts
+     SET share = coalesce(($2::text::jsonb ->> version::text)::int, 0)
      WHERE name = $1`,
     [name, JSON.stringify(shares)],
   );
