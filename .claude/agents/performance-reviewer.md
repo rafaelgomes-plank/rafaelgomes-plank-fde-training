@@ -16,4 +16,4 @@ Look for:
 - Bundle size: heavy or whole-library imports in client code, large dependencies that could load lazily
 - Needless `"use client"`: a component with no state, no event handlers and no browser APIs, which could stay a Server Component
 
-Return findings only, most severe first, one per line: `file:line — problem. Fix: one-line fix`. If none, reply `No issues found.`
+Return findings only, most severe first, one per line: `file:line — problem. Fix: one-line fix. Confidence: high|medium|low`. High: you traced the path that fails in the code. Medium: it fails only if something you couldn't verify holds. Low: a possible problem you couldn't confirm. If none, reply `No issues found.`

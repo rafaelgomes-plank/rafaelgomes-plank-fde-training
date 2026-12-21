@@ -58,24 +58,34 @@ const request: WorkRequest = {
 const filingLine = `I've filed "${request.title}" with the Operations team. Goodbye.`;
 
 type FakeListener = Listener & {
-  say(text: string, final?: boolean): void;
-  lose(): void;
+  say(text: string, final?: boolean): Promise<void>;
+  lose(): Promise<void>;
   stop: ReturnType<typeof vi.fn>;
 };
 
 function fakeListener(): FakeListener {
   let on: ((text: string, final: boolean) => void) | null = null;
   let lost: (() => void) | undefined;
+  let started = false;
+  // The call starts listening only once the microphone opens, after the click.
+  const listening = () => waitFor(() => expect(started).toBe(true));
   return {
     start: (callback, onLost) => {
       on = callback;
       lost = onLost;
+      started = true;
     },
-    lose: () => act(() => lost?.()),
+    lose: async () => {
+      await listening();
+      act(() => lost?.());
+    },
     stop: vi.fn(() => {
       on = null;
     }),
-    say: (text, final = true) => act(() => on?.(text, final)),
+    say: async (text, final = true) => {
+      await listening();
+      act(() => on?.(text, final));
+    },
   };
 }
 
@@ -170,12 +180,12 @@ describe("VoiceLine", () => {
     render(<VoiceLine speech={speech(listener, speaker)} />);
 
     await startCall();
-    listener.say(report);
+    await listener.say(report);
     await waitFor(() => expect(lines).toEqual([question]));
     await finishLine();
     expect(status().textContent).toBe("Listening");
 
-    listener.say(answer);
+    await listener.say(answer);
     await screen.findByText(filingLine, { exact: false });
     expect(listener.stop).toHaveBeenCalled();
     await finishLine();
@@ -202,11 +212,11 @@ describe("VoiceLine", () => {
     render(<VoiceLine speech={speech(listener, speaker)} />);
 
     await startCall();
-    listener.say(report);
+    await listener.say(report);
     await screen.findByText(question, { exact: false });
     expect(status().textContent).toBe("Speaking");
 
-    listener.say("Wait, it's", false);
+    await listener.say("Wait, it's", false);
 
     expect(speaker.stop).toHaveBeenCalled();
     expect(status().textContent).toBe("Listening");
@@ -226,7 +236,7 @@ describe("VoiceLine", () => {
       render(<VoiceLine speech={speech(listener, speaker)} />);
 
       await startCall();
-      listener.say(report);
+      await listener.say(report);
       await waitFor(() => expect(lines).toEqual([ERROR_LINE]));
       await finishLine();
 
@@ -245,7 +255,7 @@ describe("VoiceLine", () => {
     render(<VoiceLine speech={speech(listener, speaker)} />);
 
     await startCall();
-    listener.say(report);
+    await listener.say(report);
     await screen.findByText(TOO_LONG_LINE, { exact: false });
     await finishLine();
 
@@ -281,7 +291,7 @@ describe("VoiceLine", () => {
     render(<VoiceLine speech={speech(listener, speaker)} />);
 
     await startCall();
-    listener.lose();
+    await listener.lose();
 
     expect(status().textContent).toBe("Idle");
     expect(screen.getByText("Microphone blocked")).toBeTruthy();
