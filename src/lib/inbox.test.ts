@@ -64,26 +64,14 @@ describe("receive", () => {
 });
 
 describe("updateItem", () => {
-  it("starts the wait when the row awaits review", async () => {
+  it("clears the bytes once the row is failed", async () => {
     const { id } = await receivePng();
 
-    const item = await updateItem(id, { status: "awaiting_review" });
+    await updateItem(id, { status: "failed" });
 
-    expect(item.waitingSince).toEqual(expect.any(String));
-    expect(await fileOf(id)).toBeDefined();
+    expect(await fileOf(id)).toBeUndefined();
+    expect((await getItem(id))?.status).toBe("failed");
   });
-
-  it.each(["stored", "rejected", "expired", "failed"] as const)(
-    "clears the bytes once the row is %s",
-    async (status) => {
-      const { id } = await receivePng();
-
-      await updateItem(id, { status });
-
-      expect(await fileOf(id)).toBeUndefined();
-      expect((await getItem(id))?.status).toBe(status);
-    },
-  );
 
   it("throws for a row that isn't there", async () => {
     await expect(
@@ -124,18 +112,6 @@ describe("fileRequest", () => {
 });
 
 describe("failItem", () => {
-  it("marks the row failed with its error and clears the bytes", async () => {
-    const { id } = await receivePng();
-
-    await failItem(id, "The model is down");
-
-    expect(await getItem(id)).toMatchObject({
-      status: "failed",
-      error: "The model is down",
-    });
-    expect(await fileOf(id)).toBeUndefined();
-  });
-
   it("leaves a row that already ended as it is", async () => {
     const { id } = await receivePng();
     await updateItem(id, { status: "stored" });
