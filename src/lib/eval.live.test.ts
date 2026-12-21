@@ -1,0 +1,41 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { chatModel } from "@/lib/chat";
+import { closeDatabase } from "@/lib/db";
+import { getEnv } from "@/lib/env";
+import { answer, judge, readGolden, stats } from "@/lib/eval";
+import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
+
+const RUNS = 3;
+const PROMPT = { text: CUSTOMER_PROMPT, label: "workbot/system@code" };
+
+// Never the database in .env.local: every call stores a trace.
+beforeAll(async () => {
+  vi.stubEnv("DATABASE_URL", "memory://");
+  vi.stubEnv("CHAT_PROVIDER", "anthropic");
+  await closeDatabase();
+});
+
+afterAll(async () => {
+  await closeDatabase();
+  vi.unstubAllEnvs();
+});
+
+describe.skipIf(!getEnv().ANTHROPIC_API_KEY)("live eval", () => {
+  // One case of each kind.
+  for (const id of ["delivery-cost", "lost-laptop", "off-topic-essay"]) {
+    it(`the small model scores at least 0.7 on ${id}`, async () => {
+      const golden = (await readGolden()).find((each) => each.id === id)!;
+      const model = chatModel("small");
+
+      const graded = await Promise.all(
+        Array.from({ length: RUNS }, async () =>
+          judge(golden, await answer(golden, PROMPT, model), model),
+        ),
+      );
+
+      const { mean } = stats(graded.map(({ score }) => score));
+      expect(mean, JSON.stringify(graded)).toBeGreaterThanOrEqual(0.7);
+    });
+  }
+});

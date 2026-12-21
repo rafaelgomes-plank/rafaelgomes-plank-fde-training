@@ -30,6 +30,11 @@ the code doesn't change the chat: add the new text as a version on
 `/admin/prompts`, then give it a share of the traffic. Compare versions by cost
 and latency on `/admin/traces`.
 
+Before a version gets traffic, grade it with `pnpm eval --prompt
+workbot/system@2`, and compare its scores with the live version's. A judge model
+scores the replies to the 12 cases in `content/eval/golden.json`. Scores vary
+between runs, so read the spread before trusting a small difference.
+
 ## Your profile
 
 Every verified day appears on your public profile at
