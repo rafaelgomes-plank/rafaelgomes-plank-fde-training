@@ -106,4 +106,25 @@ describe("reminders", () => {
     );
     expect(await listNotifications()).toHaveLength(2);
   });
+
+  it("still reminds the others when a waiting row no longer fits its schema", async () => {
+    const broken = await waitingInvoice(25);
+    await query(
+      `UPDATE inbox SET record = '{"vendor": 7}' WHERE id = $1::uuid`,
+      [broken],
+    );
+    const late = await waitingInvoice(25);
+    const engine = new InngestTestEngine({
+      function: reminders,
+      events: [{ name: "reminders/requested", data: {} }],
+    });
+
+    const { result, ctx, error } = await engine.execute();
+
+    expect(error).toBeUndefined();
+    expect(result).toEqual({ reminded: 1, checkedIn: 0 });
+    const ids = vi.mocked(ctx.step.run).mock.calls.map(([id]) => id);
+    expect(ids).toContain(`remind-${late}`);
+    expect(ids).not.toContain(`remind-${broken}`);
+  });
 });

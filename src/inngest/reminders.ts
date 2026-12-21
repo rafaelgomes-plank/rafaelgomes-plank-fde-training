@@ -17,22 +17,24 @@ export function checkInMessage(title: string): string {
   return `"${title}" has been open for over a week.`;
 }
 
-function teamOf(item: InboxItem): string {
-  return team(
-    readDocumentSchema.parse({
-      kind: item.kind,
-      record: item.record,
-      review: item.review ?? [],
-      cut: false,
-    }),
-  );
+// A row that no longer fits its schema is skipped, so it can't stop the others.
+function teamOf(item: InboxItem): string | undefined {
+  const document = readDocumentSchema.safeParse({
+    kind: item.kind,
+    record: item.record,
+    review: item.review ?? [],
+    cut: false,
+  });
+  return document.success ? team(document.data) : undefined;
 }
 
 async function findWaiting() {
   const items = await waitingSince(WAITING_HOURS);
-  return items.flatMap((item) =>
-    item.kind ? [{ id: item.id, kind: item.kind, team: teamOf(item) }] : [],
-  );
+  return items.flatMap((item) => {
+    const recipient = teamOf(item);
+    if (!item.kind || !recipient) return [];
+    return [{ id: item.id, kind: item.kind, team: recipient }];
+  });
 }
 
 async function findStale() {

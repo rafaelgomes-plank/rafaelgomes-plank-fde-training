@@ -47,7 +47,9 @@ export async function uploadDocuments(
     await inngest.send(ids.map((id) => documentReceived.create({ id })));
   } catch (error) {
     console.error(`Uploading documents: ${(error as Error).message}`);
-    await discard(ids);
+    await discard(ids).catch((undo: Error) =>
+      console.error(`Undoing the upload: ${undo.message}`),
+    );
     return { problem: START_FAILED };
   }
   refresh();
