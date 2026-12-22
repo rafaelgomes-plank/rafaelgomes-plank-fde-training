@@ -81,18 +81,18 @@ The other AI features are fixed pipelines: request intake, document classificati
 
 ### Why these patterns
 
-A chat question usually needs a few lookups in one short exchange, so one agent with one prompt and one set of tools is enough. An investigation reads many sources, and specialists keep that reading out of the analyst's context, so only the findings and their sources reach the report. A document can wait days for a person, longer than any request can stay open, so it needs a saved run that an event resumes; plus, if one of the extraction pipeline's steps fails, an agent can pick up from it and use the saved checkpoints to proceed. The remaining features have steps that are known in advance, so plain code runs them and no agent has to choose.
+A chat question usually needs a few lookups in one short exchange, so one agent with one prompt and one set of tools is enough. An investigation reads many sources, and specialists keep that reading out of the analyst's context, so only the findings and their sources reach the report. A document can wait days for a person, longer than any request can stay open, so it needs a saved run that an event resumes; plus, if a step fails, Inngest retries it from the last saved step. The remaining features have steps that are known in advance, so plain code runs them and no agent has to choose.
 
 ### Models and prices
 
 The [diagram](#system) shows which size answers each task. Prices are in dollars per million tokens, input / output:
 
-| Size  | Anthropic                          | OpenAI                        |
-| ----- | ---------------------------------- | ----------------------------- |
-| Large | `claude-sonnet-5-5`: $2 / $10      | `gpt-5.5`: $5 / $30           |
-| Small | `claude-haiku-5-5`: $0.10 / $0.50* | `gpt-5.4-mini`: $0.75 / $4.50 |
+| Size  | Anthropic                         | OpenAI                        |
+| ----- | --------------------------------- | ----------------------------- |
+| Large | `claude-sonnet-5-5`: $2 / $10     | `gpt-5.5`: $5 / $30           |
+| Small | `claude-haiku-5-5`: $0.10 / $0.50 | `gpt-5.4-mini`: $0.75 / $4.50 |
 
-$0.50 / $2.50 for prompts over 100,000 tokens.
+`claude-haiku-5-5` costs $0.50 / $2.50 for prompts over 100,000 tokens.
 
 ## Data
 
