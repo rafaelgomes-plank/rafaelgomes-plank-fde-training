@@ -128,3 +128,37 @@ The app is one Next.js codebase on Vercel, with shadcn/ui for the interface, so 
 - **Risks at intake and research on demand over running both at once**, because no contract goes unchecked and slow research runs only when it's useful, at the price of a lawyer deciding when to ask.
 - **Shared tables with row-level security over one database per client**, because there is one database to run and update, at the price of separation that depends on correct policies.
 - **Reports from saved terms and risks over the raw contract**, because a report can't contradict what a lawyer settled, at the price of missing what extraction missed.
+
+# Feature proposal
+
+The features are in build order, and the weeks assume 2 engineers.
+
+| Feature                                                                                    | Impact                                                      | Effort                                                                     | Order                                               |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------- |
+| **1. Key terms (MVP):** extracts each term with its quote, and asks a lawyer when in doubt | High: every other feature reads these terms                 | Medium: extraction is simple, but review screens and client access are not | Weeks 1–3. First because all the others need it     |
+| **2. Playbook check (MVP):** gives every rule a verdict of `ok`, `risk` or `unclear`       | High: finds the risks, which is why the firm reviews at all | Medium: the firm's rules must be written down before code can apply them   | Weeks 4–5. Before the report, which needs its risks |
+| **3. Report draft (MVP):** writes the summary for a lawyer to approve                      | High: it's the finished work, and saves the writing         | Low: one model call over terms and risks already saved                     | Week 6                                              |
+| **4. Client history:** shows what a client accepted in past contracts                      | Medium: helps negotiation, but only once contracts add up   | Low: a query over saved terms                                              | Week 7                                              |
+| **5. Precedent research:** finds support for a risk in the firm's guidance and in case law | Medium: valuable, but only for the few risks that need it   | High: agents that choose their own steps, and an outside case law source   | Weeks 8–10                                          |
+
+## MVP
+
+The MVP is the first 3 features, and it lands in week 6. Together they cover the whole brief: a lawyer uploads a contract, settles the terms in doubt, sees which playbook rules it breaks, and approves a report. It leaves out client history, which is worth little until contracts add up, and precedent research, which takes the most work and serves only a few risks. It goes live once it meets the evaluation targets on contracts that the firm's lawyers labelled.
+
+## What to promise
+
+Each promise can be measured:
+
+- Every term accepted without a lawyer has a quote that code found in the contract.
+- Every playbook rule that applies gets a verdict, and every statement in a report leads back to a term or a risk.
+- No report is final until a lawyer approves it.
+- A draft is ready within 15 minutes when nothing needs review.
+- The share of marked risks found and of wrong terms let through is reported after each evaluation.
+
+## What to caveat
+
+- **It will miss some risks.** Finding 95% still means missing 1 in 20, so a lawyer stays responsible for every contract.
+- **A real quote can still be misread.** Code proves that the words are in the contract, not that they were understood.
+- **It's only as good as the playbook.** A risk that no rule describes isn't flagged, so one lawyer must own the rules and keep them current.
+- **Scans take longer.** Their quotes can't be checked by code, so a lawyer confirms the terms.
+- **Case law is US only**, and a lawyer still checks that each case is good law.
