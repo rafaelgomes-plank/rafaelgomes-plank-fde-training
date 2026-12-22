@@ -1,0 +1,202 @@
+# WorkBot's architecture
+
+WorkBot is a hybrid: it uses 4 patterns, each where it fits.
+
+- **Monolithic agent:** one agent with tools, which decides its own next step. The chat and terminal assistants use it to answer questions, and the browser agent to finish a task on a site.
+- **Orchestrator with specialists:** one agent splits the work and hands each part to an agent with its own prompt and tools. The research analyst uses it to investigate a request, and `pnpm explain` to write a reviewed reply.
+- **Event-driven workflow:** an event or a schedule starts a run, and each step is saved, so the run can wait for days. Document approval uses it to wait for a reviewer, `reminders` to chase late work, and `watch` to alert on failures and spend.
+- **Fixed pipeline:** the code sets the steps, and the model only fills one in. Intake, extraction, voice, page generation and the other features use it to turn an input into a set result, such as a request or a record.
+
+To check a claim, read it against these 4 files:
+
+| File                   | What it settles                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| `src/lib/agent.ts`     | The agent loop and its default step limits. `src/lib/investigate.ts` sets its own. |
+| `src/lib/schema.ts`    | The tables                                                                         |
+| `src/lib/tools.ts`     | The tools                                                                          |
+| `src/lib/providers.ts` | The models and prices                                                              |
+
+## System
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
+flowchart TB
+  subgraph entry["Entry points"]
+    web["Web app<br/>chat, voice, requests, dashboards, admin"]
+    terminal["Terminal<br/>pnpm commands"]
+    api["API<br/>/api/intake, /api/documents, /api/requests"]
+  end
+
+  subgraph app["App: Next.js on Vercel"]
+    routes["Pages, Server Actions and API routes"]
+    lib["Shared modules in src/lib<br/>agents, pipelines, tools"]
+  end
+
+  engine["Workflow engine: Inngest<br/>document-approval, reminders, watch"]
+  db[("Database: Postgres with pgvector<br/>Work: requests, reports, recordings, documents<br/>Inbox: uploads in progress, notifications<br/>Chat: memories, summaries, notes<br/>Knowledge: chunks, searched by words and meaning<br/>Operations: traces, prompt versions, rate limits")]
+
+  subgraph models["Models: each task has a fixed size, CHAT_PROVIDER picks the provider"]
+    large["Large: claude-sonnet-5-5 or gpt-5.5<br/>chat replies, research analyst, page generation"]
+    small["Small: claude-haiku-5-5 or gpt-5.4-mini<br/>specialists, browser agent, intake, voice,<br/>classification, extraction, recordings,<br/>chat memory and summaries"]
+  end
+
+  subgraph outside["Outside services"]
+    services["Public web pages<br/>Brave: web search<br/>Firecrawl: page rendering<br/>Voyage: embeddings<br/>Cohere and Cartesia: speech<br/>PostHog: analytics"]
+  end
+
+  web --> routes
+  api --> routes
+  terminal --> lib
+  routes --> lib
+  routes -- "sends events" --> engine
+  engine -- "runs each step through /api/inngest" --> routes
+  lib --> db
+  lib -- "writes for a person" --> large
+  lib -- "reads, sorts and extracts" --> small
+  lib --> outside
+```
+
+The terminal calls the shared modules directly, without going through the API.
+
+**Not built yet:** the CRM, ticketing and ERP clients, and the Slack, WhatsApp, SMS and iMessage channels.
+
+## Agents
+
+"Large" and "small" are the sizes in [Models and prices](#models-and-prices).
+
+| Agent                                           | Pattern               | Model                           | Tools                                                                                          | What ends a run                                                    |
+| ----------------------------------------------- | --------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Chat assistant (`/chat`, `/admin/assistant`)    | Monolithic            | Large                           | `find`, `ls`, `cat` and `grep` on the FAQ and policies, `calculator`, `read_url`               | An answer, 8 steps or 60 seconds                                   |
+| Terminal assistant (`pnpm chat`)                | Monolithic            | Small by default                | The same on every section, plus `save_note`, and `web_search` with a Brave key                 | An answer or 8 rounds                                              |
+| Browser agent (`pnpm browse`, `browse_site`)    | Monolithic            | Small                           | Click, type, press, scroll, wait, go to an address                                             | Done, given up, 5 minutes, or 20 steps (8 inside an investigation) |
+| Research analyst (request page, `/investigate`) | Orchestrator          | Large                           | `ask_knowledge_base`, `ask_web`, `write_report`                                                | The report, 15 steps, $0.50 or 300 seconds                         |
+| Its knowledge specialist                        | Specialist            | Small                           | `find`, `ls`, `cat`, `grep`, `save_finding`                                                    | An answer, 8 steps, $0.20 or 90 seconds                            |
+| Its web specialist                              | Specialist            | Small                           | `web_search`, `read_url`, `browse_site`, `save_finding`                                        | An answer, 8 steps, $0.20 or 90 seconds                            |
+| Reply explainer (`pnpm explain`)                | Orchestrator          | Sonnet, with a Haiku researcher | It runs a researcher (`find`, `ls`, `cat`, `grep`), a writer and an editor, both without tools | The editor's verdict, after up to 2 revisions, or 24 turns         |
+| Document approval                               | Event-driven workflow | Small                           | None                                                                                           | The document is filed, rejected, expired after 3 days, or failed   |
+
+Two more event-driven workflows call no model. `reminders` runs daily at 9:00 UTC and chases waiting reviews and requests open for over a week. `watch` runs hourly and alerts on failed calls and spend. Both also run on demand, through their own events.
+
+The other AI features are fixed pipelines: request intake, document classification and extraction, page generation, voice, recordings, the chat's memory and summaries, `/research`, `pnpm scrape` and `pnpm eval`.
+
+### Why these patterns
+
+A chat question usually needs a few lookups in one short exchange, so one agent with one prompt and one set of tools is enough. An investigation reads many sources, and specialists keep that reading out of the analyst's context, so only the findings and their sources reach the report. A document can wait days for a person, longer than any request can stay open, so it needs a saved run that an event resumes; plus, if one of the extraction pipeline's steps fails, an agent can pick up from it and use the saved checkpoints to proceed. The remaining features have steps that are known in advance, so plain code runs them and no agent has to choose.
+
+### Models and prices
+
+The [diagram](#system) shows which size answers each task. Prices are in dollars per million tokens, input / output:
+
+| Size  | Anthropic                          | OpenAI                        |
+| ----- | ---------------------------------- | ----------------------------- |
+| Large | `claude-sonnet-5-5`: $2 / $10      | `gpt-5.5`: $5 / $30           |
+| Small | `claude-haiku-5-5`: $0.10 / $0.50* | `gpt-5.4-mini`: $0.75 / $4.50 |
+
+$0.50 / $2.50 for prompts over 100,000 tokens.
+
+## Data
+
+- **Work** is in Postgres (`requests`, `reports`, `recordings`, `documents`), so every employee using WB and agent used by WB sees the same requests.
+- **Uploads in progress** are in Postgres (`inbox`), so a retried step reads the same file, and are cleared at the end.
+- **Conversations** are in the browser, since there is no sign-in; Postgres keeps only `memories` and summaries, for later replies.
+- **Knowledge** is in files in `content/knowledge`, so they can be easily accessed and changed, with edits on them reviewed in git; Postgres holds its search index (`chunks` , by heading).
+- **Operations** are in Postgres (`traces`, `prompts`, `rate_limits`), so cost, versions and limits hold across servers.
+
+### A chat message
+
+1. The browser sends the whole conversation to `POST /api/chat`, with the visitor's cookie.
+2. The route checks the messages' shape, then the visitor's limit of 20 messages in 5 minutes.
+3. It reads the visitor's prompt version and their `memories`. When the conversation is over 24,000 tokens, the small model summarizes the older messages into `conversation_summaries`.
+4. The large model gets the prompt, the memories, the summary and the recent messages. It streams the reply, calling tools for up to 8 steps.
+5. After a complete reply, the small model picks out up to 3 new facts about the person and saves them in the `memories` table, for the next message. The browser saves the conversation.
+
+So a message's memory has 3 sources: facts from `memories`, a summary from `conversation_summaries`, and the recent messages, which the browser sends.
+
+### A document
+
+1. An admin uploads up to 10 files, 4.5 MB in all, on `/admin/inbox`. Each becomes an `inbox` row, and `document/received` starts its workflow.
+2. The small model names the document's kind, then extracts its fields with a confidence for each.
+3. When every field is sure, the workflow files a request, attaches the record and notifies the uploader.
+4. A field is doubtful when its confidence is under 0.7 or parts of a long PDF disagree on it. The document then waits, and its team is notified. The reviewer's answer, `document/reviewed`, resumes the run:
+   - **Approved:** it's filed, marked as checked by a reviewer.
+   - **Rejected, or no answer in 3 days:** it's closed without a request, and the uploader is notified.
+5. When a step still fails after its retries, the document shows as failed on `/admin/inbox`, and nobody is notified.
+6. Every ending clears the file's bytes.
+
+A document sent through `/requests/new` or `POST /api/documents` skips the workflow. It's read and filed right away, and its doubtful fields are listed in the work request under "Fields to check".
+
+Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
+
+## Technology
+
+| Need                     | Choice                               | Reason                                                                                  |
+| ------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------- |
+| Web app and API          | Next.js 16 on Vercel                 | Pages, Server Actions and routes share one codebase and one deploy                      |
+| Interface                | shadcn/ui on Base UI, Tailwind CSS   | Accessible components that live in the repo                                             |
+| Model calls              | AI SDK 7                             | One interface for Anthropic, OpenAI and the Claude CLI, with streaming and typed output |
+| Reply explainer          | Claude Agent SDK                     | Runs subagents, with hooks that check each result, on the Claude Code sign-in           |
+| Workflows                | Inngest                              | Saves each step, retries it, and waits days for an event without holding a server       |
+| Database                 | Postgres with pgvector               | Records, word search and vector search in one place; PGlite runs the same SQL locally   |
+| Validation               | Zod                                  | One schema checks request bodies, tool inputs and model output                          |
+| Embeddings               | Voyage `voyage-4`                    | Finds passages by meaning when the words differ                                         |
+| Web search and rendering | Brave, Firecrawl                     | Search results through an API, and pages that JavaScript draws                          |
+| Browser                  | Playwright with the installed Chrome | Reads sites that need clicks or scripts                                                 |
+| Speech                   | Cohere, Cartesia                     | Transcribe the caller and voice WorkBot, with the browser's own speech behind them      |
+| Analytics                | PostHog                              | Follows the request funnel by ids, without content                                      |
+
+## Tradeoffs
+
+- **One agent over specialists for the chat**, because a person is waiting for a streamed reply, at the price of one prompt and one context that carry every kind of question.
+- **Specialists over a single call with retrieved text for research**, because they gave 20 of 20 complete answers against 8 of 20, at the price of about 3 times the cost. The [comparison](retrieval-comparison.md) has the figures, which no person has confirmed yet.
+- **An event-driven workflow over a single request for document approval**, because a review can take days, at the price of depending on a workflow engine.
+- **Fixed pipelines over agents for the other features**, because their steps are known in advance, at the price of handling only the cases the code foresees.
+- **One Postgres over a separate vector store and cache**, because there is one service to run and back up, at the price of one outage reaching requests, the inbox and search together.
+- **Conversations in the browser over the server**, because nothing about them needs sign-in, at the price of losing them with the browser's data and trusting the history it sends, which a caller can forge.
+
+## Reliability
+
+### As built
+
+**Limits**
+
+- Every agent has a step or turn limit. The analyst and its specialists also stop on dollars and seconds, checked after each step, so the last step can go slightly over.
+- A chat visitor can send 20 messages in 5 minutes.
+- Calls to outside services have a time limit, such as 10 seconds for a web page and 90 for an extraction.
+- One investigation runs per request at a time.
+
+**Retries**
+
+- The AI SDK retries a failed model call twice. The terminal assistant's API clients retry 3 times.
+- Inngest retries a failed step 3 times, without repeating the finished ones.
+- Extraction asks again, up to 3 attempts, when the answer misses the schema.
+
+**When a service is down**
+
+| Service                     | What happens                                                                                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Model provider              | **No fallback.** Every AI feature fails after its retries, and WorkBot never switches to another provider                                                                                              |
+| Postgres                    | Requests, the inbox and `find`, which searches `chunks`, stop. The chat still replies and can read documents with `ls`, `cat` and `grep`, with the prompt from the code, no memories and no rate limit |
+| Inngest                     | Inbox uploads are refused, and approvals and schedules stop. Documents can still be filed through `/requests/new`                                                                                      |
+| Voyage                      | Search uses words only                                                                                                                                                                                 |
+| Cohere or Cartesia          | The browser's own speech takes over                                                                                                                                                                    |
+| Firecrawl                   | The page is fetched without JavaScript                                                                                                                                                                 |
+| Chrome, in an investigation | It's tried twice, then the page's text is read instead                                                                                                                                                 |
+| PostHog                     | The event is lost and logged, and nothing else changes                                                                                                                                                 |
+
+**Guards**
+
+- Text from web pages and documents is marked as data, so the model is told not to follow instructions in it.
+- `read_url` refuses private addresses, and the web specialist opens only addresses that a search returned or the question names.
+- The chat reads only the FAQ and policies, and has no tool that writes.
+- The browser agent is read-only: every request that could send data is blocked.
+- `write_report` refuses a citation that no saved finding has.
+- `watch` alerts `ops` when over 10% of the last hour's calls failed, once there are at least 10, or when a day's spend passes `ALERT_DAILY_DOLLARS`.
+
+### Missing: proposed backlog items
+
+- [ ] **Fallback chain:** when the model provider fails, try the other one. Today its outage stops every AI feature.
+- [ ] **Circuit breaker:** stop calling a service for a while after repeated failures. Today each request waits through its own retries.
+- [ ] **Response cache:** reuse the answer to a repeated question. Today only Anthropic's prompt cache lowers the chat's cost, and `pnpm scrape` keeps its results for 24 hours.
+- [ ] **Shared rate limit:** one limit across every route that calls a model. Today only the chat has one, so voice, page generation, intake, documents and investigations have none.
+- [ ] **Audio transcripts:** keep what was said. Today a voice call's words are turned into a request and the transcript isn't saved, and an attached recording is read only from its frames, so its audio is ignored.
+- [ ] **Sign-in:** know who is calling ([WB-21](https://linear.app/workbot-rmg/issue/WB-21/require-sign-in-for-requests-and-show-each-user-their-own)). Today a visitor is a random cookie, and anyone who reaches the admin pages can use them.
