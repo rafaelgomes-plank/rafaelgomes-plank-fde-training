@@ -162,3 +162,74 @@ Each promise can be measured:
 - **It's only as good as the playbook.** A risk that no rule describes isn't flagged, so one lawyer must own the rules and keep them current.
 - **Scans take longer.** Their quotes can't be checked by code, so a lawyer confirms the terms.
 - **Case law is US only**, and a lawyer still checks that each case is good law.
+
+# Pitch
+
+5 minutes, in 6 parts. The brief's only number is 200+ contracts a month, and the others are estimates.
+
+## 1. The problem, in the founder's numbers (30 seconds)
+
+- 200+ contracts a month, or 10 per working day, at about 2 hours each: **400 lawyer hours, worth $200,000 a month**.
+- Much of that goes on searching and writing up, not on legal judgment.
+
+This assumes 20 pages a contract, 6 minutes a page and $500 an hour. A [study of 510 contracts](https://arxiv.org/abs/2103.06268) gives 18 pages on average, 5 to 10 minutes a page, and $500 to $900 an hour at large US firms.
+
+## 2. What we build (45 seconds)
+
+| Capability                          | Business outcome                    |
+| ----------------------------------- | ----------------------------------- |
+| Key terms, each with its quote      | Less time searching                 |
+| Every playbook rule checked         | The same standard on every contract |
+| Report drafted from checked results | Lawyers correct instead of writing  |
+| Client history                      | Stronger negotiation                |
+| Precedent research                  | Positions backed by sources         |
+
+## 3. Why its quality is guaranteed (45 seconds)
+
+We guarantee the checks, not that the AI is never wrong:
+
+- Code checks every quote and that no rule was skipped, and lawyers settle the doubts.
+- No report is final without a lawyer's approval.
+- It goes live only if it finds 95% of the risks that the firm's lawyers marked.
+
+## 4. The plan and the numbers (60 seconds)
+
+**Plan and cost to build:** $153,000 over 10 weeks, for 2 engineers at $4,000 a week each and 146 lawyer hours, 100 of them to label contracts.
+
+| Weeks | What lands                                                 | Engineers | Lawyers |
+| ----- | ---------------------------------------------------------- | --------- | ------- |
+| 1–3   | Key terms                                                  | $24,000   | $53,000 |
+| 4–5   | Playbook check                                             | $16,000   | $15,000 |
+| 6     | Report draft, which completes the first version ($117,000) | $8,000    | $1,000  |
+| 7     | Client history                                             | $8,000    | $1,000  |
+| 8–10  | Precedent research                                         | $24,000   | $3,000  |
+
+**AI cost:** $0.40 a contract, **$4 a day**, $80 a month.
+
+| Per contract                         | Model | Calls  | Tokens in   | Tokens out | Cost                  |
+| ------------------------------------ | ----- | ------ | ----------- | ---------- | --------------------- |
+| Classify and extract terms           | Small | 2      | 24,000      | 3,200      | $0.004                |
+| Check 40 playbook rules              | Large | 2      | 44,000      | 8,000      | $0.168                |
+| Write the report                     | Large | 1      | 8,000       | 3,000      | $0.046                |
+| Research, for 1 contract in 2        | Large | 3      | 30,000      | 2,100      | $0.081                |
+| Research, for 1 contract in 2        | Small | 6      | 90,000      | 3,000      | $0.011                |
+| **Total, then with 30% for retries** |       | **14** | **196,000** | **19,300** | **$0.31, then $0.40** |
+
+Tokens are the pieces of text that models are billed by, and a 20-page contract has about 18,000. [Per million](https://platform.claude.com/docs/en/about-claude/pricing), the large model costs $2 in and $10 out, and the small one $0.10 and $0.50.
+
+**Cost to run:** about $8,200 a month. That's $130 for AI, including tests, $245 for hosting and services, $3,500 for an engineer 1 day a week, and $4,300 for the playbook's owner 2 hours a week. The case law agreement isn't included, because it needs a quote.
+
+**Return:** 1 hour saved per contract is worth $100,000 a month, which pays the build back in 1.7 months. Half an hour takes 3.7 months.
+
+## 5. What we need (30 seconds)
+
+- Approval of the first version: 6 weeks and $117,000.
+- One lawyer who owns the playbook, and 50 past contracts to label.
+- The real hours spent on 20 recent contracts, to replace our estimates.
+
+## 6. Questions (90 seconds)
+
+- **What if it misses a risk?** It will miss some, so a lawyer stays responsible for every contract.
+- **We bill by the hour. Do we lose revenue?** Only if the freed hours go unused. Fixed fees gain the most.
+- **Is client data safe?** Each client's records are locked apart, and the AI provider must agree to keep none.
+- **Why not buy a tool?** We build only what holds the firm's own view of risk, and buy the rest.
