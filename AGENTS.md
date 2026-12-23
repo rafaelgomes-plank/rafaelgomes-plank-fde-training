@@ -43,7 +43,7 @@ The commands below call real models, so they can cost money. Their options are i
 - `pnpm chat`: Chats with WorkBot in the terminal, where `/help` lists the commands
 - `pnpm explain "<question>"`: Researches, writes and reviews a reply from the policies. Its usage counts toward the machine's Claude Code account
 - `pnpm scrape <url>`: Extracts the suppliers on a page as JSON. Read a site's terms of use before scraping it
-- `pnpm browse --start <url> "<task>"`: Lets an agent finish a task in the installed Chrome. It's read-only: only GET and HEAD requests pass, so it can send data in a GET address, though not to another site when the start is private or a file
+- `pnpm browse --start <url> "<task>"`: Lets an agent finish a task in the installed Chrome. It's read-only: every request that could send data is blocked
 - `pnpm video <file>`: Turns a recording of up to 90 frames, 3 minutes by default, into a timeline
 - `pnpm extract <file or url> --as invoice|email|letter|job`: Extracts a typed record as JSON, and lists the fields under 0.7 confidence for a person to check
 - `pnpm extract:eval`: Extracts the 18 labelled documents in `content/eval/documents` and scores the fields. When a field is wrong, check its label in `expected.json` too
