@@ -8,6 +8,7 @@ import {
 import { track } from "@/lib/analytics";
 import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import { InvalidTriageError } from "@/lib/intake";
+import { allow } from "@/lib/rate-limit";
 import {
   REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
@@ -20,6 +21,10 @@ import { InvalidVoiceError, voiceTurn, type VoiceReply } from "@/lib/voice";
 
 // Seconds a turn may take: the model's line, then intake's triage.
 export const maxDuration = 60;
+
+// Calls one address may make in any 5 minutes.
+const RATE = { limit: 60, per: 5 * 60_000 };
+const TOO_MANY_CALLS = "Too many voice calls. Try again in a few minutes.";
 
 // TODO(auth): require an authenticated caller.
 
@@ -51,6 +56,12 @@ function toErrorResponse(error: unknown): Response {
     );
   }
   throw error;
+}
+
+// Vercel sets the header. Callers without it share one key.
+function callerAddress(request: Request) {
+  const forwarded = request.headers.get("x-forwarded-for");
+  return forwarded?.split(",")[0].trim() || "unknown";
 }
 
 // The request is already stored, so a failure here must not fail the call,
@@ -106,6 +117,12 @@ async function voice(request: Request) {
       } satisfies ErrorResponse,
       { status: 422 },
     );
+  }
+
+  if (!(await allow(`voice:${callerAddress(request)}`, RATE))) {
+    return Response.json({ error: TOO_MANY_CALLS } satisfies ErrorResponse, {
+      status: 429,
+    });
   }
 
   let reply: VoiceReply;
