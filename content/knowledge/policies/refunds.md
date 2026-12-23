@@ -2,7 +2,7 @@
 title: Refunds
 summary: When customers get their money back, how much you can approve and how fast it's paid.
 owner: Support
-updated: 2026-12-16
+updated: 2026-12-23
 ---
 
 ## What the refunds policy covers
@@ -11,15 +11,20 @@ This policy covers refunds to customers for products and services they paid for.
 
 ## When a customer gets a refund
 
-- The customer asks within **30 days** of the purchase.
+A customer gets a refund when they ask within **30 days** of the purchase and at least one of these is true. A faulty product has no time limit.
+
 - The product is faulty, or it doesn't match what was sold.
 - The service wasn't delivered, or it was delivered late through the company's fault.
+- The parcel never arrived and the items are out of stock. If they're in stock, we send them again for free.
 
 ## When a customer doesn't get a refund
+
+Any one of these rules out a refund, even if the customer meets the conditions above:
 
 - The customer asks more than 30 days after the purchase, unless the product is faulty.
 - The customer damaged the product.
 - The purchase was a final-sale item, marked as such at checkout.
+- The customer changed their mind. For an unused product, they can get an exchange or store credit, not cash, within **30 days** of the purchase.
 
 ## Refund limits
 
