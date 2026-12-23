@@ -24,7 +24,7 @@ _2026-12-09, WB-19_
 
 _2026-12-10, WB-25_
 
-- **What:** Each task uses either the large or the small model, and `CHAT_PROVIDER` decides which company provides them ([`models.ts`](../../src/lib/models.ts)).
+- **What:** Each task uses either the large or the small model, and `CHAT_PROVIDER` picks the company that provides them ([`models.ts`](../../src/lib/models.ts)). It doesn't change `pnpm chat`, `pnpm explain`, `pnpm browse`, `pnpm scrape` or `pnpm compare:retrieval`.
 - **Why:** Features don't depend on a provider. The large model writes for people, while the small one reads, sorts and extracts for much less.
 - **Cost:** There is no fallback, so when the provider is down, every AI feature stops.
 - **To reverse:** Moderate. The code changes in one place, but every prompt would need testing again.
@@ -87,8 +87,8 @@ _2026-12-17, WB-43_
 
 _2026-12-17, WB-42_
 
-- **What:** The browser agent can click and type, but every request that could send data is blocked ([`browser-agent.ts`](../../src/lib/browser-agent.ts)).
-- **Why:** Every change outside WorkBot must wait for approval, and blocking all of them keeps that promise without an approval step.
+- **What:** The browser agent can click and type, but only GET and HEAD requests pass ([`browser-agent.ts`](../../src/lib/browser-agent.ts)). It can still send data in a GET address, though not to another site when the start is private or a file.
+- **Why:** Every change outside WorkBot must wait for approval, and blocking every other method stops forms sent by POST without an approval step.
 - **Cost:** The agent can't finish a task that submits data, such as a form sent by POST.
 - **To reverse:** Moderate. We would have to build the approval step first.
 
