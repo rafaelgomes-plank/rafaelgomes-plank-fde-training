@@ -9,3 +9,8 @@ export const ChatRequestSchema = z.object({
 });
 
 export type ChatRequest = z.infer<typeof ChatRequestSchema>;
+
+// Only the newest message's text is capped: the browser sends its whole history.
+export const NewestTextSchema = z.object({
+  messages: z.string().max(10_000, "Message is over 10,000 characters"),
+});

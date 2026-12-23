@@ -237,6 +237,37 @@ describe("POST /api/chat", () => {
     expect(chatModel).not.toHaveBeenCalled();
   });
 
+  it("refuses a newest message over 10,000 characters and calls no model", async () => {
+    const half = { type: "text", text: "a".repeat(5_000) };
+    const oversized = {
+      ...user(""),
+      parts: [half, half, { type: "text", text: "a" }],
+    };
+
+    const response = await post({ id: "c1", messages: [oversized] });
+
+    expect(response.status).toBe(400);
+    const { issues } = ErrorResponseSchema.parse(await response.json());
+    expect(issues?.[0].path).toBe("messages");
+    expect(chatModel).not.toHaveBeenCalled();
+  });
+
+  it("answers a long history of normal messages", async () => {
+    vi.mocked(chatModel).mockReturnValue(mockModel(textStep(["Hi"])));
+    const history = Array.from({ length: 11 }, (_, i) => ({
+      ...user("a".repeat(1_000)),
+      id: `m${i}`,
+      role: i % 2 ? "assistant" : "user",
+    }));
+
+    const response = await post({ id: "c1", messages: history });
+
+    expect(response.status).toBe(200);
+    expect(await readChunks(response)).toContainEqual(
+      expect.objectContaining({ type: "text-delta", delta: "Hi" }),
+    );
+  });
+
   it.each(["not json", "null", "[]"])("rejects %s with 400", async (body) => {
     const response = await post(body);
 

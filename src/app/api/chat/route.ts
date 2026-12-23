@@ -1,7 +1,11 @@
 import { createUIMessageStreamResponse, type LanguageModel } from "ai";
 import { after } from "next/server";
 
-import { ChatRequestSchema, type ErrorResponse } from "@/app/api/chat/types";
+import {
+  ChatRequestSchema,
+  type ErrorResponse,
+  NewestTextSchema,
+} from "@/app/api/chat/types";
 import {
   chatModel,
   chatTools,
@@ -66,6 +70,12 @@ async function reply(request: Request, visitor: string, trace: TraceContext) {
   const tools = chatTools();
   const parsed = await parseMessages(envelope.data.messages, tools);
   if (!parsed.ok) return badRequest(parsed.issues);
+  const newest = NewestTextSchema.safeParse({
+    messages: messageText(parsed.messages.at(-1)!),
+  });
+  if (!newest.success) {
+    return badRequest(toRequestValidationIssues(newest.error));
+  }
 
   let model: LanguageModel;
   try {
