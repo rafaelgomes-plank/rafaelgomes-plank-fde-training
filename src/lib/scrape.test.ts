@@ -442,6 +442,42 @@ describe("scrape", () => {
       expect((await run({ [FIRST]: ["Bo"] }, { cache })).names).toEqual(["Bo"]);
     });
 
+    it.each([
+      ["a rate limit", () => new Response("", { status: 429 })],
+      ["an unreachable Firecrawl", () => Response.error()],
+    ])(
+      "reads pages again that it read without one after %s",
+      async (_, down) => {
+        vi.stubEnv("FIRECRAWL_API_KEY", "fc-key");
+        web = {
+          [FIRECRAWL_URL]: () => {
+            const response = down();
+            if (response.type === "error") throw new TypeError("fetch failed");
+            return response;
+          },
+          [FIRST]: listing("?p=2"),
+          [SECOND]: listing(),
+        };
+        const answers = { [FIRST]: ["Ana"], [SECOND]: ["Bo"] };
+        const { cache } = memoryCache();
+        await run(answers, { cache, pages: 2 });
+
+        web[FIRECRAWL_URL] = () =>
+          Response.json({
+            success: true,
+            data: {
+              rawHtml: listing("?p=2"),
+              metadata: { url: FIRST, statusCode: 200 },
+            },
+          });
+        fetchMock.mockClear();
+        await run(answers, { cache });
+        await run(answers, { cache }, SECOND);
+
+        expect(pagesRead()).toEqual([FIRECRAWL_URL, FIRECRAWL_URL]);
+      },
+    );
+
     it("doesn't keep failed or empty pages", async () => {
       web = { [FIRST]: listing("?p=2") };
       const { cache, saved } = memoryCache();
