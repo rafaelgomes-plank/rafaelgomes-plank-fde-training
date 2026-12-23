@@ -106,7 +106,7 @@ function SplitForm({
                   type="number"
                   name={`share-${row.version}`}
                   aria-label={`Share of version ${row.version}`}
-                  defaultValue={row.share}
+                  defaultValue={state.shares?.[row.version] ?? row.share}
                   min={0}
                   max={100}
                   step={1}
