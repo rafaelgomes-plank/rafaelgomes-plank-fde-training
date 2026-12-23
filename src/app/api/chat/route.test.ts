@@ -252,6 +252,18 @@ describe("POST /api/chat", () => {
     expect(chatModel).not.toHaveBeenCalled();
   });
 
+  it("accepts a newest message of exactly 10,000 characters", async () => {
+    vi.mocked(chatModel).mockReturnValue(mockModel(textStep(["Hi"])));
+
+    const response = await post({
+      id: "c1",
+      messages: [user("a".repeat(10_000))],
+    });
+
+    expect(response.status).toBe(200);
+    await readChunks(response);
+  });
+
   it("answers a long history of normal messages", async () => {
     vi.mocked(chatModel).mockReturnValue(mockModel(textStep(["Hi"])));
     const history = Array.from({ length: 11 }, (_, i) => ({
