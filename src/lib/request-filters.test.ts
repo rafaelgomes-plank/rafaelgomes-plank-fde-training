@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { parseRequestFilters, requestFiltersHref } from "@/lib/request-filters";
+import {
+  parseRequestFilters,
+  parseRequestPage,
+  requestFiltersHref,
+} from "@/lib/request-filters";
 import { RequestStatus, RequestTeam } from "@/lib/request-model";
 
 describe("parseRequestFilters", () => {
@@ -45,6 +49,25 @@ describe("parseRequestFilters", () => {
   });
 });
 
+describe("parseRequestPage", () => {
+  it("reads a page number", () => {
+    expect(parseRequestPage({ page: "3" })).toBe(3);
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["empty", ""],
+    ["zero", "0"],
+    ["negative", "-2"],
+    ["a fraction", "1.5"],
+    ["not a number", "two"],
+    ["too large", "99999999999"],
+    ["repeated", ["2", "3"]],
+  ])("is 1 when the page is %s", (_, page) => {
+    expect(parseRequestPage({ page })).toBe(1);
+  });
+});
+
 describe("requestFiltersHref", () => {
   it("links to the unfiltered list when both are All", () => {
     expect(requestFiltersHref({})).toBe("/requests");
@@ -63,6 +86,13 @@ describe("requestFiltersHref", () => {
         team: RequestTeam.Finance,
       }),
     ).toBe("/requests?team=finance&status=done");
+  });
+
+  it("adds a page after the first, keeping the filters", () => {
+    expect(requestFiltersHref({ team: RequestTeam.Finance }, 2)).toBe(
+      "/requests?team=finance&page=2",
+    );
+    expect(requestFiltersHref({}, 1)).toBe("/requests");
   });
 
   it("round-trips through parseRequestFilters", () => {
