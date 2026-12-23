@@ -136,7 +136,7 @@ fs.writeFileSync(${JSON.stringify(fakeClaudeLog)}, JSON.stringify({ args: proces
 const script = JSON.parse(fs.readFileSync(${JSON.stringify(fakeClaudeScript)}, "utf8"));
 for (const line of script.output) console.log(typeof line === "string" ? line : JSON.stringify(line));
 process.stderr.write(script.stderr);
-process.exit(script.exit);
+process.exitCode = script.exit;
 `,
 );
 chmodSync(fakeClaude, 0o755);
@@ -418,7 +418,7 @@ describe("failures", () => {
   });
 
   it("claude-cli keeps only the end of a very long stderr", async () => {
-    const provider = fakeCli([], 2, `${"x".repeat(100_000)}boom`);
+    const provider = fakeCli([], 2, `${"x".repeat(1_000_000)}boom`);
 
     await expect(collect(provider)).rejects.toThrow(
       /^claude-cli failed: x{4092}boom$/,
