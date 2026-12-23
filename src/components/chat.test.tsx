@@ -98,7 +98,8 @@ describe("Chat", () => {
       role: "user" as const,
       parts: [{ type: "text" as const, text: "A very long question" }],
     };
-    render(<Chat id="c1" initialMessages={[question]} />);
+    const save = vi.fn();
+    render(<Chat id="c1" initialMessages={[question]} onMessages={save} />);
     const box = screen.getByRole<HTMLTextAreaElement>("textbox");
 
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -108,6 +109,26 @@ describe("Chat", () => {
     );
     expect(box.value).toBe("A very long question");
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(save).toHaveBeenLastCalledWith([]);
+  });
+
+  it("empties a chat saved since it opened when its retry is too long", async () => {
+    const answers = [new Response("down", { status: 503 }), tooLong()];
+    // A reply that takes no time never shows as busy, so nothing is saved.
+    vi.stubGlobal("fetch", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return answers.shift();
+    });
+    const save = vi.fn();
+    render(<Chat id="c1" initialMessages={[]} onMessages={save} />);
+    await userEvent.type(screen.getByRole("textbox"), "A question{Enter}");
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Try again" }),
+    );
+
+    await screen.findByText(MESSAGE_TOO_LONG);
+    expect(save).toHaveBeenLastCalledWith([]);
   });
 
   it("offers to try again when a saved conversation ends on a question", async () => {

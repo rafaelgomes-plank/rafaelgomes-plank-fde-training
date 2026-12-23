@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/chat/route";
-import { ErrorResponseSchema } from "@/app/api/chat/types";
+import { ErrorResponseSchema, MESSAGE_TOO_LONG } from "@/app/api/chat/types";
 import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import { TOO_MANY_MESSAGES } from "@/lib/chat-message";
 import {
@@ -248,8 +248,25 @@ describe("POST /api/chat", () => {
 
     expect(response.status).toBe(400);
     const { issues } = ErrorResponseSchema.parse(await response.json());
-    expect(issues?.[0].path).toBe("messages");
+    expect(issues?.[0]).toEqual({
+      path: "messages",
+      message: MESSAGE_TOO_LONG,
+    });
     expect(chatModel).not.toHaveBeenCalled();
+  });
+
+  it("counts only typed text toward the limit", async () => {
+    vi.mocked(chatModel).mockReturnValue(mockModel(textStep(["Hi"])));
+    const message = user("a".repeat(10_000));
+    const reasoning = { type: "reasoning", text: "a".repeat(20_000) };
+
+    const response = await post({
+      id: "c1",
+      messages: [{ ...message, parts: [...message.parts, reasoning] }],
+    });
+
+    expect(response.status).toBe(200);
+    await readChunks(response);
   });
 
   it("accepts a newest message of exactly 10,000 characters", async () => {

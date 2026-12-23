@@ -86,6 +86,8 @@ export function Chat({
   const list = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const wasBusy = useRef(false);
+  // A saved chat that is emptied must be saved too; a new one gets no entry.
+  const saved = useRef(initialMessages.length > 0);
 
   const retryable = !isTooLong(error) && (!isRateLimited(error) || retried);
   const busy = status === "submitted" || status === "streaming";
@@ -97,7 +99,9 @@ export function Chat({
     wasBusy.current = busy;
     onBusyChange?.(busy);
     // Once per reply, however it ends, not once per token.
-    if (!busy && messages.length > 0) onMessages?.(messages);
+    if (busy || (messages.length === 0 && !saved.current)) return;
+    saved.current = true;
+    onMessages?.(messages);
   }, [busy, messages, onBusyChange, onMessages]);
 
   const latest = useRef({ messages, busy, stop, onMessages });
