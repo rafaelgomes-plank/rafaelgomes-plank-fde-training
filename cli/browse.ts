@@ -1,10 +1,14 @@
 import { parseArgs, styleText } from "node:util";
 
-import { type Action, browse, chromeBrowser } from "@/lib/browser-agent";
+import {
+  type Action,
+  browse,
+  chromeBrowser,
+  startBounds,
+} from "@/lib/browser-agent";
 import { languageModel } from "@/lib/models";
 import { printable } from "@/lib/printable";
 import { costOf } from "@/lib/providers";
-import { bounds } from "@/lib/web";
 
 const MODEL = "claude-haiku-5-5";
 const USAGE = 'Usage: pnpm browse --start <url> "<task>"';
@@ -55,7 +59,7 @@ function printCost({ usage }: Run) {
 async function main() {
   const { start, task } = readArgs();
   const model = languageModel("anthropic", MODEL);
-  const browser = await chromeBrowser(bounds(start));
+  const browser = await chromeBrowser(startBounds(start));
   const run = await browse(task, start, model, browser, {
     on: { action: printAction },
   });

@@ -18,10 +18,10 @@ const replySchema = z.object({ text: z.string() });
 
 // Cohere reads the format from the file name.
 function extension(audio: Blob): string {
-  return audio.type === "audio/mpeg" ? "mp3" : "wav";
+  return /^audio\/(mpeg|mp3)\b/.test(audio.type) ? "mp3" : "wav";
 }
 
-// The words in one WAV utterance; blank when Cohere heard none.
+// The words in one WAV or MP3 utterance; blank when Cohere heard none.
 export async function transcribe(
   audio: Blob,
   language: TranscribeLanguage,

@@ -4,7 +4,9 @@ import {
   TranscribeBodySchema,
   type TranscribeResponse,
 } from "@/app/api/transcribe/types";
+import { BodyTooLargeError, readCapped } from "@/lib/body";
 import { transcribe } from "@/lib/cohere";
+import { allow } from "@/lib/rate-limit";
 import {
   SpeechProviderError,
   SpeechUnavailableError,
@@ -12,6 +14,9 @@ import {
 import { toRequestValidationIssues } from "@/lib/validation";
 
 export const maxDuration = 30;
+
+// Calls one address may make in any 5 minutes.
+const RATE = { limit: 60, per: 5 * 60_000 };
 
 // TODO(auth): require an authenticated caller.
 
@@ -32,9 +37,26 @@ function toErrorResponse(error: unknown): Response {
   throw error;
 }
 
-export async function POST(request: Request) {
-  // Reading the form holds it all in memory, so a large one is refused first.
-  if (Number(request.headers.get("Content-Length")) > MAX_BODY_BYTES) {
+// Vercel puts the caller's address first. Callers without one share a key.
+function rateKey(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for") ?? "";
+  return `transcribe:${forwarded.split(",")[0].trim() || "unknown"}`;
+}
+
+// Reading the form holds it all in memory, so the body is capped first.
+async function readForm(request: Request): Promise<FormData | Response> {
+  try {
+    const body = await readCapped(request, MAX_BODY_BYTES);
+    return await new Response(body, { headers: request.headers }).formData();
+  } catch (error) {
+    if (!(error instanceof BodyTooLargeError)) {
+      return Response.json(
+        {
+          error: "Request body must be multipart form data",
+        } satisfies ErrorResponse,
+        { status: 400 },
+      );
+    }
     return Response.json(
       {
         error: "Invalid request",
@@ -45,18 +67,20 @@ export async function POST(request: Request) {
       { status: 422 },
     );
   }
+}
 
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
+export async function POST(request: Request) {
+  if (!(await allow(rateKey(request), RATE))) {
     return Response.json(
       {
-        error: "Request body must be multipart form data",
+        error: "Too many transcriptions. Try again in a few minutes.",
       } satisfies ErrorResponse,
-      { status: 400 },
+      { status: 429 },
     );
   }
+
+  const form = await readForm(request);
+  if (form instanceof Response) return form;
 
   const result = TranscribeBodySchema.safeParse({
     audio: form.get("audio"),
