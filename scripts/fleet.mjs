@@ -29,6 +29,8 @@ const FIRST_SECONDS = 10_000;
 // The CLI can't tell when a cloud session has stopped, so its slot is freed after this long.
 const CLOUD_LIMIT = 120 * MINUTE;
 const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"];
+// Each local agent runs the whole test suite, and Vitest would use every core.
+const TEST_WORKERS = "2";
 const LOCAL_COMMANDS = [
   "pnpm",
   "git",
@@ -245,6 +247,7 @@ async function startLocal(issue, base) {
     {
       cwd: path,
       detached: true,
+      env: { ...process.env, VITEST_MAX_WORKERS: TEST_WORKERS },
       stdio: ["ignore", output.fd, output.fd],
     },
   );
