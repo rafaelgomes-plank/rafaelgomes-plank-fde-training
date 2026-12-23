@@ -1,4 +1,5 @@
-import { InngestTestEngine } from "@inngest/test";
+import { InngestTestEngine, mockCtx } from "@inngest/test";
+import type { Context } from "inngest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { watch } from "@/inngest/watch";
@@ -21,10 +22,26 @@ async function calls(total: number, failed: number, dollars = 0) {
   }
 }
 
+// The engine can start a parallel step again before its first run is recorded.
+// Inngest doesn't, so each step's work runs once here too.
+function stepsOnce() {
+  const done = new Map<string, Promise<unknown>>();
+  return (ctx: Context.Any) => {
+    const run = (id: string, work: () => Promise<unknown>) =>
+      ctx.step.run(id, () => {
+        const result = done.get(id) ?? work();
+        done.set(id, result);
+        return result;
+      });
+    return mockCtx({ ...ctx, step: { ...ctx.step, run } } as Context.Any);
+  };
+}
+
 function run() {
   return new InngestTestEngine({
     function: watch,
     events: [{ name: "watch/requested", data: {} }],
+    transformCtx: stepsOnce(),
   }).execute();
 }
 
