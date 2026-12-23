@@ -68,6 +68,30 @@ describe("voiceTurn", () => {
     expect(prompts[0]).not.toContain(question);
   });
 
+  it("files the request once WorkBot has asked 2 questions", async () => {
+    const asked: Turn = { speaker: "workbot", text: question };
+    const model = scriptedModel(line("Anything else?", false), {
+      text: JSON.stringify(printer),
+    });
+
+    const filed = await voiceTurn(
+      [report, asked, answer, asked, answer],
+      model,
+    );
+
+    expect(filed).toMatchObject({ done: true, request: printer });
+    expect(await listRequests()).toHaveLength(1);
+  });
+
+  it("doesn't count WorkBot lines that ask nothing", async () => {
+    const told: Turn = { speaker: "workbot", text: "Got it." };
+    const model = scriptedModel(line(question, false));
+
+    expect(
+      await voiceTurn([report, told, answer, told, answer], model),
+    ).toEqual({ say: question, done: false });
+  });
+
   it("asks once more when a line is over 300 characters", async () => {
     const model = scriptedModel(
       line("a".repeat(301), false),

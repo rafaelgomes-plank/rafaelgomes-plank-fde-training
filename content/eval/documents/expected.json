@@ -34,6 +34,10 @@
       "issueDate": "2026-10-14",
       "dueDate": "2026-10-29",
       "currency": "EUR",
+      "lineItems": [
+        { "description": "concept study", "amount": 1800 },
+        { "description": "installation supervision", "amount": 1075 }
+      ],
       "subtotal": 2875,
       "tax": 575,
       "total": 3450
@@ -69,7 +73,10 @@
     "expected": {
       "vendor": "CloudDesk",
       "number": "R-55120",
+      "dueDate": null,
       "currency": "USD",
+      "subtotal": null,
+      "tax": 0,
       "total": 89.97
     }
   },
@@ -81,6 +88,10 @@
       "issueDate": "2026-11-05",
       "dueDate": "2026-12-05",
       "currency": "EUR",
+      "lineItems": [
+        { "description": "Madrid–Valencia", "amount": 640 },
+        { "description": "insurance", "amount": 60 }
+      ],
       "subtotal": 700,
       "tax": 147,
       "total": 847
@@ -214,7 +225,8 @@
       "sender": "Greystone",
       "recipient": "Brightwater Logistics",
       "date": "2026-11-30",
-      "subject": "Rent adjustment"
+      "subject": "Rent adjustment",
+      "fields": null
     }
   },
   "letter-permit.html": {
@@ -223,7 +235,8 @@
       "sender": "City of Reno",
       "recipient": "Brightwater Logistics",
       "date": "2026-12-01",
-      "subject": "BL-2025-04471"
+      "subject": "BL-2025-04471",
+      "fields": null
     }
   }
 }

@@ -8,10 +8,12 @@ import {
   RequestFilters,
   RequestFiltersSkeleton,
 } from "@/components/request-filters";
+import { RequestPagination } from "@/components/request-pagination";
 import { RequestTable, RequestTableSkeleton } from "@/components/request-table";
 import { buttonVariants } from "@/components/ui/button";
 import {
   parseRequestFilters,
+  parseRequestPage,
   type RequestFilters as Filters,
 } from "@/lib/request-filters";
 import { listRequestsWithTotal } from "@/lib/requests";
@@ -26,19 +28,31 @@ async function FilterLinks({ filters }: FiltersPromise) {
   return <RequestFilters filters={await filters} />;
 }
 
-async function RequestList({ filters: filtersPromise }: FiltersPromise) {
+async function RequestList({
+  filters: filtersPromise,
+  page: pagePromise,
+}: FiltersPromise & { page: Promise<number> }) {
   const filters = await filtersPromise;
-  const { requests, total } = await listRequestsWithTotal(filters);
+  const { requests, total, page, pageCount } = await listRequestsWithTotal(
+    filters,
+    await pagePromise,
+  );
   // With no requests at all, the table's own empty state shows instead.
   if (requests.length === 0 && total > 0) {
     return <NoMatchingRequests />;
   }
-  return <RequestTable requests={requests} />;
+  return (
+    <>
+      <RequestTable requests={requests} />
+      <RequestPagination filters={filters} page={page} pageCount={pageCount} />
+    </>
+  );
 }
 
 export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
   // Not awaited, so the heading stays in the prerendered shell.
   const filters = searchParams.then(parseRequestFilters);
+  const page = searchParams.then(parseRequestPage);
 
   return (
     <main className="mx-auto flex w-full max-w-264 flex-1 flex-col gap-9 px-6 pt-12 pb-14 sm:px-12">
@@ -64,7 +78,7 @@ export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
           <FilterLinks filters={filters} />
         </Suspense>
         <Suspense fallback={<RequestTableSkeleton />}>
-          <RequestList filters={filters} />
+          <RequestList filters={filters} page={page} />
         </Suspense>
       </div>
     </main>

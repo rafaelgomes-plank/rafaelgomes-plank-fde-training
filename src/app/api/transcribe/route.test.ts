@@ -8,6 +8,7 @@ import {
   TranscribeResponseSchema,
 } from "@/app/api/transcribe/types";
 import { COHERE_TRANSCRIBE_MODEL, COHERE_TRANSCRIBE_URL } from "@/lib/cohere";
+import { clearRateLimits } from "@/lib/test-db";
 
 const fetchMock = vi.fn<typeof fetch>();
 const wav = new Blob([new Uint8Array(64)], { type: "audio/wav" });
@@ -28,7 +29,8 @@ function postTranscribe(body: BodyInit, headers?: HeadersInit) {
   );
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await clearRateLimits();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("COHERE_API_KEY", "cohere-key");
@@ -151,5 +153,68 @@ describe("POST /api/transcribe", () => {
     const body = ErrorResponseSchema.parse(await response.json());
     expect(body.issues?.map((issue) => issue.path)).toEqual(["audio"]);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a streamed body over the limit before it ends", async () => {
+    let sent = 0;
+    let ended = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent > 2 * MAX_BODY_BYTES) {
+          ended = true;
+          return controller.close();
+        }
+        sent += 1024 * 1024;
+        controller.enqueue(new Uint8Array(1024 * 1024));
+      },
+    });
+
+    const response = await POST(
+      new Request("http://localhost/api/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "multipart/form-data; boundary=x" },
+        body,
+        duplex: "half",
+      } as RequestInit),
+    );
+
+    expect(response.status).toBe(422);
+    const error = ErrorResponseSchema.parse(await response.json());
+    expect(error.issues?.map((issue) => issue.path)).toEqual(["audio"]);
+    expect(ended).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["audio/wav;codecs=1", "utterance.wav"],
+    ["audio/mp3", "utterance.mp3"],
+  ])("transcribes %s as %s", async (type, name) => {
+    fetchMock.mockResolvedValueOnce(Response.json({ text: "Hi" }));
+    const audio = new Blob([new Uint8Array(64)], { type });
+
+    const response = await postTranscribe(form({ audio, language: "en" }));
+
+    expect(response.status).toBe(200);
+    const sent = fetchMock.mock.calls[0][1]?.body as FormData;
+    expect((sent.get("file") as File).name).toBe(name);
+  });
+
+  it("returns 429 past the limit, counted per address", async () => {
+    fetchMock.mockImplementation(async () => Response.json({ text: "Hi" }));
+    const from = (address: string) =>
+      postTranscribe(form({ audio: wav, language: "en" }), {
+        "x-forwarded-for": address,
+      });
+    for (let call = 0; call < 60; call++) {
+      expect((await from("203.0.113.1")).status).toBe(200);
+    }
+    fetchMock.mockClear();
+
+    const refused = await from("203.0.113.1, 198.51.100.7");
+
+    expect(refused.status).toBe(429);
+    ErrorResponseSchema.parse(await refused.json());
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect((await from("203.0.113.2")).status).toBe(200);
   });
 });

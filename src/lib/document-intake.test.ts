@@ -22,12 +22,21 @@ import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
 import { addFillerRequests, clearRequests } from "@/lib/test-db";
+import { checkPublic, fetchPage } from "@/lib/web";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/chat", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/chat")>()),
   chatModel: vi.fn(),
 }));
+vi.mock("@/lib/web", async (importOriginal) => {
+  const web = await importOriginal<typeof import("@/lib/web")>();
+  return {
+    ...web,
+    checkPublic: vi.fn(web.checkPublic),
+    fetchPage: vi.fn(web.fetchPage),
+  };
+});
 
 const EMAIL_TEXT = `From: Dana Ruiz <dana@example.com>
 To: support@brightwater.example
@@ -166,6 +175,40 @@ describe("ingest", () => {
     );
 
     expect(document.name).toBe("a".repeat(200));
+  });
+
+  it("names a URL document without credentials, query or fragment", async () => {
+    const url = "https://user:pass@example.com/mail/1?token=secret#part";
+    vi.mocked(checkPublic).mockResolvedValueOnce(new URL(url));
+    vi.mocked(fetchPage).mockResolvedValueOnce({
+      url,
+      html: EMAIL_TEXT,
+      type: "text/plain",
+      cut: false,
+    });
+
+    const { document } = await ingest({ url }, complaintModel());
+
+    expect(document.name).toBe("https://example.com/mail/1");
+  });
+
+  it("gives up before 120 seconds when the model never answers", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const model = scriptedModel(() => new Promise<never>(() => {}));
+      let error: unknown;
+      void ingest({ text: EMAIL_TEXT }, model).catch((thrown: unknown) => {
+        error = thrown;
+      });
+
+      await vi.advanceTimersByTimeAsync(119_999);
+
+      expect(error).toBeInstanceOf(DocumentReadError);
+      expect(model.doGenerateCalls[0].abortSignal?.aborted).toBe(true);
+      await expectNothingStored();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("saves neither row when the request store is full", async () => {

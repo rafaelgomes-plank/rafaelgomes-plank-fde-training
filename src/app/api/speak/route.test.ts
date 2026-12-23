@@ -8,16 +8,17 @@ import {
   CARTESIA_VERSION,
   CARTESIA_VOICE_ID,
 } from "@/lib/cartesia";
+import { clearRateLimits } from "@/lib/test-db";
 
 const fetchMock = vi.fn<typeof fetch>();
 const mp3 = new Uint8Array([0xff, 0xfb, 0x90, 0x64]);
 const line = "Which floor is the printer on?";
 
-function postSpeak(body: string) {
+function postSpeak(body: string, headers?: Record<string, string>) {
   return POST(
     new Request("http://localhost/api/speak", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headers },
       body,
     }),
   );
@@ -25,7 +26,13 @@ function postSpeak(body: string) {
 
 const send = (body: unknown) => postSpeak(JSON.stringify(body));
 
-beforeEach(() => {
+const sendFrom = (forwardedFor: string) =>
+  postSpeak(JSON.stringify({ text: line, language: "en" }), {
+    "x-forwarded-for": forwardedFor,
+  });
+
+beforeEach(async () => {
+  await clearRateLimits();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("CARTESIA_API_KEY", "cartesia-key");
@@ -59,6 +66,22 @@ describe("POST /api/speak", () => {
       language: "pt",
       output_format: { container: "mp3", sample_rate: 44100, bit_rate: 128000 },
     });
+  });
+
+  it("returns 429 past 60 calls from one address, but not for another", async () => {
+    fetchMock.mockImplementation(async () => new Response(mp3));
+    for (let call = 0; call < 60; call++) {
+      expect((await sendFrom("203.0.113.1")).status).toBe(200);
+    }
+    fetchMock.mockClear();
+
+    // The caller is the first address; the ones after it are proxies.
+    const response = await sendFrom("203.0.113.1, 10.0.0.1");
+
+    expect(response.status).toBe(429);
+    ErrorResponseSchema.parse(await response.json());
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect((await sendFrom("203.0.113.2")).status).toBe(200);
   });
 
   it("returns 503 without calling Cartesia when its key is unset", async () => {

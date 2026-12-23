@@ -1,18 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { uploadDocuments } from "@/app/admin/inbox/actions";
+import {
+  review,
+  runReminders,
+  uploadDocuments,
+} from "@/app/admin/inbox/actions";
 import { inngest } from "@/inngest/client";
+import { remindersRequested } from "@/inngest/events";
 import {
   START_FAILED,
   TOO_MANY_FILES,
   WRONG_TYPE,
 } from "@/lib/document-limits";
-import { listInbox } from "@/lib/inbox";
+import { discard, listInbox, receive, updateItem } from "@/lib/inbox";
 import { clearInbox } from "@/lib/test-db";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 
 vi.mock("@/inngest/client", () => ({ inngest: { send: vi.fn() } }));
+
+vi.mock("@/lib/inbox", async (importOriginal) => {
+  const inbox = await importOriginal<typeof import("@/lib/inbox")>();
+  return { ...inbox, discard: vi.fn(inbox.discard) };
+});
 
 const png = (name: string) =>
   new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
@@ -51,17 +61,69 @@ describe("uploadDocuments", () => {
     expect(inngest.send).not.toHaveBeenCalled();
   });
 
-  it("undoes the upload when its runs can't be started", async () => {
-    vi.mocked(inngest.send).mockRejectedValue(new Error("engine down"));
-    vi.spyOn(console, "error").mockImplementation(() => {});
+  it.each([
+    ["an error", new Error("connect db.internal:5432"), "Error"],
+    ["a string", "connect db.internal:5432", "unknown"],
+    ["null", null, "unknown"],
+  ])(
+    "undoes the upload when starting its runs throws %s",
+    async (_, thrown, label) => {
+      vi.mocked(inngest.send).mockRejectedValue(thrown);
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const state = await uploadDocuments(
-      {},
-      batch([png("a.png"), png("b.png")]),
-    );
+      const state = await uploadDocuments(
+        {},
+        batch([png("a.png"), png("b.png")]),
+      );
+
+      expect(state).toEqual({ problem: START_FAILED });
+      expect(inngest.send).toHaveBeenCalledOnce();
+      expect(await listInbox()).toEqual([]);
+      expect(log.mock.calls).toEqual([[`Uploading documents: ${label}`]]);
+    },
+  );
+
+  it("shows the problem when the undo fails too", async () => {
+    vi.mocked(inngest.send).mockRejectedValue(null);
+    vi.mocked(discard).mockRejectedValueOnce(null);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const state = await uploadDocuments({}, batch([png("a.png")]));
 
     expect(state).toEqual({ problem: START_FAILED });
-    expect(inngest.send).toHaveBeenCalledOnce();
-    expect(await listInbox()).toEqual([]);
+    expect(log.mock.calls).toEqual([
+      ["Uploading documents: unknown"],
+      ["Undoing the upload: unknown"],
+    ]);
+  });
+});
+
+describe("review", () => {
+  it("sends only for a document that is waiting for one", async () => {
+    const { id } = await receive({
+      data: new Uint8Array([137, 80, 78, 71]),
+      name: "scan.png",
+      mediaType: "image/png",
+    });
+
+    await review(id, "approved");
+    expect(inngest.send).not.toHaveBeenCalled();
+
+    await updateItem(id, { status: "awaiting_review" });
+    await review(id, "approved");
+
+    expect(inngest.send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ data: { id, decision: "approved" } }),
+    );
+  });
+});
+
+describe("runReminders", () => {
+  it("asks for the reminders to run", async () => {
+    await runReminders();
+
+    expect(inngest.send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: remindersRequested.name }),
+    );
   });
 });

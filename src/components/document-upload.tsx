@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useActionState, useState } from "react";
 
 import { FileUpload } from "@/components/file-upload";
@@ -13,8 +14,22 @@ type DocumentUploadProps = {
   action: (state: DocumentState, formData: FormData) => Promise<DocumentState>;
 };
 
+const LOST_CONNECTION =
+  "Something went wrong. Check your connection and try again.";
+
 export function DocumentUpload({ action }: DocumentUploadProps) {
-  const [state, submit, pending] = useActionState(action, {});
+  const [state, submit, pending] = useActionState(
+    async (previous: DocumentState, formData: FormData) => {
+      try {
+        return await action(previous, formData);
+      } catch (error) {
+        // The success redirect arrives as a rejection too.
+        unstable_rethrow(error);
+        return { problem: LOST_CONNECTION };
+      }
+    },
+    {},
+  );
   // A file the browser refused before sending it.
   const [refused, setRefused] = useState<string>();
   // The result whose sentence was cleared, so it doesn't come back.

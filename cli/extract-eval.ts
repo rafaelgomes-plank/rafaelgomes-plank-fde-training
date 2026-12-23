@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { styleText } from "node:util";
 
 import type { LanguageModel } from "ai";
@@ -82,7 +83,7 @@ async function evaluate(
   }
 }
 
-async function main() {
+async function run() {
   const model = extractionModel();
   const labels = await readLabels();
   const renderer = await openRenderer();
@@ -108,6 +109,8 @@ async function main() {
       },
     );
     console.log(`\n${totalLine(rows)}`);
+    // Wrong fields are a score; a failed document is a broken run.
+    if (rows.some(({ error }) => error !== undefined)) process.exitCode = 1;
   } finally {
     await renderer.close();
     const id = typeof model === "string" ? model : model.modelId;
@@ -121,4 +124,10 @@ async function main() {
   }
 }
 
-main().catch((error: Error) => fail(error.message));
+export async function main(): Promise<void> {
+  await run().catch((error: Error) => fail(error.message));
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  void main();
+}
