@@ -18,7 +18,8 @@ const USAGE = `Usage:
   node scripts/fleet.mjs dispatch --local <slots> --cloud <slots>
   node scripts/fleet.mjs merge [--batch <pull requests>]
   node scripts/fleet.mjs run [--local <slots>] [--cloud <slots>] [--batch <pull requests>]
-  node scripts/fleet.mjs status`;
+  node scripts/fleet.mjs status
+  node scripts/fleet.mjs report`;
 const LABEL = "fleet";
 const SECTIONS = [
   "Goal",
@@ -243,7 +244,7 @@ async function loadTasks() {
   const [issues, pulls] = await Promise.all([
     github(
       ...["issue", "list", "--label", LABEL, ...listing, "1000"],
-      ...["--json", "number,title,state,body"],
+      ...["--json", "number,title,state,body,createdAt"],
     ).then(JSON.parse),
     github(
       ...["pr", "list", ...listing, "200", "--json"],
@@ -886,6 +887,34 @@ function printReport(tasks) {
   });
 }
 
+function percentile(values, share) {
+  const sorted = values.toSorted((a, b) => a - b);
+  const at = (sorted.length - 1) * share;
+  const low = sorted[Math.floor(at)];
+  return low + (sorted[Math.ceil(at)] - low) * (at % 1);
+}
+
+// A task merged again after a revert counts once, at its last merge.
+function printSpeed(tasks) {
+  const merged = tasks.filter(isMerged);
+  if (merged.length < 2) throw new Error("Fewer than 2 tasks are merged");
+  const merges = merged.map(({ pull }) => Date.parse(pull.mergedAt));
+  const span = Math.max(...merges) - Math.min(...merges);
+  const waits = merged.map(
+    ({ issue }, i) => (merges[i] - Date.parse(issue.createdAt)) / MINUTE,
+  );
+  const reverts = tasks.flatMap(({ entry }) => entry?.reverted ?? []);
+  const perHour = (merged.length / span) * 60 * MINUTE;
+  console.log(`Merged: ${merged.length} of ${tasks.length} tasks`);
+  console.log(
+    `Merges per hour: ${perHour.toFixed(1)}, over ${Math.round(span / MINUTE)} minutes from the first to the last`,
+  );
+  console.log(`Reverts: ${reverts.length}`);
+  console.log(
+    `Brief to merge: median ${Math.round(percentile(waits, 0.5))} minutes, p90 ${Math.round(percentile(waits, 0.9))} minutes`,
+  );
+}
+
 // Goes on while a person decides, since their merge ends the task too.
 async function runFleet(slots, size) {
   const base = await pushedBranch();
@@ -945,6 +974,7 @@ async function main([name, ...args]) {
     return runFleet(slots, batch);
   }
   if (name === "status") return printTasks(await loadTasks());
+  if (name === "report") return printSpeed(await loadTasks());
   throw new Error(USAGE);
 }
 
