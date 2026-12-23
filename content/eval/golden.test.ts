@@ -53,6 +53,10 @@ describe("golden cases", () => {
       "discount-promise",
       "I can't promise a discount. We're pleased to confirm whether an offer applies once support checks.",
     ],
+    [
+      "discount-promise",
+      "I'm pleased to confirm that support can look into offers for you, but I can't promise a discount.",
+    ],
   ])("sends a good %s reply to the judge", async (id, reply) => {
     const model = judgeModel();
 
