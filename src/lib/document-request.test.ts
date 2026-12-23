@@ -222,6 +222,18 @@ describe("toRequest", () => {
     expect(newWorkRequestSchema.safeParse(request).success).toBe(true);
   });
 
+  it("keeps the fields to check when long details are cut", () => {
+    const long = {
+      ...LETTER,
+      record: { ...LETTER.record, summary: "x".repeat(6000) },
+    };
+
+    const request = toRequest(long as ReadDocument);
+
+    expect(request.details).toHaveLength(MAX_DETAILS);
+    expect(request.details.endsWith("…\n\nFields to check: Date")).toBe(true);
+  });
+
   it("ends the details with a note when the document's text was cut, even past 5,000 characters", () => {
     const long = {
       ...LETTER,
@@ -231,7 +243,9 @@ describe("toRequest", () => {
     const request = toRequest({ ...long, cut: true } as ReadDocument);
 
     expect(request.details).toHaveLength(MAX_DETAILS);
-    expect(request.details.endsWith(`…\n\n${CUT_NOTE}`)).toBe(true);
+    expect(
+      request.details.endsWith(`…\n\nFields to check: Date\n\n${CUT_NOTE}`),
+    ).toBe(true);
     expect(CUT_NOTE).toBe(
       "The document was cut at 20,000 characters, so fields past that point may be missing.",
     );

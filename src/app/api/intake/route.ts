@@ -6,6 +6,7 @@ import {
 import { track } from "@/lib/analytics";
 import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import { intake, InvalidTriageError } from "@/lib/intake";
+import { allow } from "@/lib/rate-limit";
 import {
   REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
@@ -16,6 +17,10 @@ import { toRequestValidationIssues } from "@/lib/validation";
 
 // Seconds an intake may take, the model call included.
 export const maxDuration = 60;
+
+// Calls one address may make in any 5 minutes.
+const RATE = { limit: 20, per: 5 * 60_000 };
+const TOO_MANY_CALLS = "Too many requests. Try again in a few minutes.";
 
 // TODO(auth): require an authenticated caller.
 
@@ -67,7 +72,19 @@ export async function POST(request: Request) {
   );
 }
 
+// Vercel sets the header, with the caller's address first.
+function callerAddress(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for") ?? "";
+  return forwarded.split(",")[0].trim() || "unknown";
+}
+
 async function fileIntake(request: Request) {
+  if (!(await allow(`intake:${callerAddress(request)}`, RATE))) {
+    return Response.json({ error: TOO_MANY_CALLS } satisfies ErrorResponse, {
+      status: 429,
+    });
+  }
+
   let body: unknown;
   try {
     body = await request.json();

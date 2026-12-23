@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "WorkBot",
   description:
-    "An AI assistant that answers your employees and customers from your company's knowledge base and does the work in the systems you already use.",
+    "An AI assistant that answers your employees and customers from your company's knowledge base and policies.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
