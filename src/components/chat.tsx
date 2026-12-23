@@ -75,6 +75,7 @@ export function Chat({
 
   const limited = isRateLimited(error);
   const busy = status === "submitted" || status === "streaming";
+  const unanswered = status === "ready" && messages.at(-1)?.role === "user";
 
   // Before paint, so the list is locked as soon as the question shows.
   useLayoutEffect(() => {
@@ -156,6 +157,12 @@ export function Chat({
     send();
   }
 
+  const retryButton = (
+    <Button type="button" variant="outline" size="sm" onClick={retry}>
+      Try again
+    </Button>
+  );
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div
@@ -185,18 +192,10 @@ export function Chat({
                   ? TOO_MANY_MESSAGES
                   : "WorkBot couldn't finish this reply."}
               </p>
-              {(!limited || retried) && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={retry}
-                >
-                  Try again
-                </Button>
-              )}
+              {(!limited || retried) && retryButton}
             </div>
           )}
+          {unanswered && <div>{retryButton}</div>}
         </div>
       </div>
       <div className="border-t">
