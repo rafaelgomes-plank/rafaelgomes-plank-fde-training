@@ -23,14 +23,19 @@ export enum RequestStatus {
 export const REQUEST_TEAMS = Object.values(RequestTeam);
 export const REQUEST_PRIORITIES = Object.values(RequestPriority);
 
+// The database can't store a NUL, so it's removed before the length checks.
+const removeNul = (text: string) => text.replaceAll("\0", "");
+
 const requestFields = {
   title: z
     .string({ error: "Enter a title." })
+    .overwrite(removeNul)
     .trim()
     .min(3, { error: "Title must be at least 3 characters." })
     .max(120, { error: "Title must be 120 characters or fewer." }),
   details: z
     .string({ error: "Enter the details." })
+    .overwrite(removeNul)
     .trim()
     .min(1, { error: "Enter the details." })
     .max(10_000, { error: "Details must be 10,000 characters or fewer." }),

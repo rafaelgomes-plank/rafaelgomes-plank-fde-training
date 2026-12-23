@@ -8,6 +8,7 @@ import {
   MAX_BODY_BYTES,
   MAX_PAGE_CHARS,
   MAX_REDIRECTS,
+  PrivateAddressError,
   readPage,
   searchWeb,
   WebError,
@@ -80,6 +81,10 @@ describe("checkUrl", () => {
     "http://api.localhost/",
     "http://metadata.google.internal/",
     "https://db.corp.internal/",
+    "http://printer.local/",
+    "http://printer.LOCAL./",
+    "http://nas.lan/",
+    "http://metadata/",
   ])("refuses %s", (url) => {
     expect(() => checkUrl(url)).toThrow(WebError);
   });
@@ -146,10 +151,68 @@ describe("readPage", () => {
     );
 
     await expect(readPage("https://example.com/")).rejects.toThrow(
-      /169\.254\.169\.254 is a private or internal address/,
+      new WebError("The page redirected to an address that isn't allowed"),
     );
     expect(requestedUrls()).toEqual(["https://example.com/"]);
   });
+
+  it.each([
+    "http://printer.local/secret",
+    "ftp://secret.example.com/",
+    "http://[secret",
+  ])("doesn't repeat a refused redirect to %s", async (location) => {
+    fetchMock.mockResolvedValueOnce(redirect(location));
+
+    await expect(readPage("https://example.com/")).rejects.toThrow(
+      new WebError("The page redirected to an address that isn't allowed"),
+    );
+    expect(requestedUrls()).toEqual(["https://example.com/"]);
+  });
+
+  it("doesn't repeat a redirect whose name points to a private address", async () => {
+    fetchMock
+      .mockResolvedValueOnce(redirect("https://secret.example.com/"))
+      .mockRejectedValueOnce(
+        new TypeError("fetch failed", {
+          cause: new PrivateAddressError("secret.example.com"),
+        }),
+      );
+
+    await expect(readPage("https://example.com/")).rejects.toThrow(
+      new WebError("The page redirected to an address that isn't allowed"),
+    );
+  });
+
+  it.each([
+    ["its header", "text/html; charset=ISO-8859-1", ""],
+    ["a meta tag", "text/html", '<meta charset="iso-8859-1">'],
+    [
+      "an http-equiv tag",
+      "text/html",
+      '<meta http-equiv="Content-Type" content="text/html; charset=ISO-8859-1">',
+    ],
+  ])("reads an ISO-8859-1 page named by %s", async (_, type, head) => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(Buffer.from(`${head}<p>café</p>`, "latin1"), {
+        headers: { "content-type": type },
+      }),
+    );
+
+    expect((await readPage("https://example.com/")).text).toBe("café");
+  });
+
+  it.each(["text/html; charset=nonsense", "text/html"])(
+    "reads UTF-8 when %s names no charset it knows",
+    async (type) => {
+      fetchMock.mockResolvedValueOnce(
+        new Response('<meta charset="utf-16"><p>café</p>', {
+          headers: { "content-type": type },
+        }),
+      );
+
+      expect((await readPage("https://example.com/")).text).toBe("café");
+    },
+  );
 
   it(`gives up after ${MAX_REDIRECTS} redirects`, async () => {
     fetchMock.mockImplementation(async () => redirect("/again"));
@@ -387,6 +450,28 @@ describe("searchWeb", () => {
         description: "Today 1 EUR is 1.08 USD.",
       },
       { title: "No description", url: "https://example.org/", description: "" },
+    ]);
+  });
+
+  it("leaves out results that aren't http or https", async () => {
+    const urls = [
+      "javascript:alert(1)",
+      "file:///etc/passwd",
+      "not a url",
+      "http://example.com/",
+      "https://example.org/",
+    ];
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        web: { results: urls.map((url) => ({ title: "T", url })) },
+      }),
+    );
+
+    const results = await searchWeb("q", 2, "k");
+
+    expect(results.map(({ url }) => url)).toEqual([
+      "http://example.com/",
+      "https://example.org/",
     ]);
   });
 

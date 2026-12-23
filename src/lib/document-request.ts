@@ -184,17 +184,19 @@ function details(document: ReadDocument, { summary, summarized }: Shape) {
     .filter(([field]) => !summarized.includes(field))
     .map(([field, value]) => `${fieldLabel(field)}: ${formatValue(value)}`);
   const sections = [summary.trim(), fields.join("\n")];
+  // Never clipped: room is kept for these after the body.
+  const endings: string[] = [];
   if (document.review.length > 0) {
     const heading = document.checked
       ? "Checked by a reviewer"
       : "Fields to check";
-    sections.push(`${heading}: ${document.review.map(fieldLabel).join(", ")}`);
+    endings.push(`${heading}: ${document.review.map(fieldLabel).join(", ")}`);
   }
+  if (document.cut) endings.push(CUT_NOTE);
   // Postgres refuses a NUL character in text.
   const body = storable(sections.filter(Boolean).join("\n\n"));
-  if (!document.cut) return clip(body, MAX_DETAILS);
-  const note = `\n\n${CUT_NOTE}`;
-  return `${clip(body, MAX_DETAILS - note.length)}${note}`;
+  const tail = storable(endings.map((ending) => `\n\n${ending}`).join(""));
+  return `${clip(body, MAX_DETAILS - tail.length)}${tail}`;
 }
 
 export function toRequest(document: ReadDocument): NewWorkRequest {

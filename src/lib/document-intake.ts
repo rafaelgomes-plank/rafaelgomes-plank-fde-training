@@ -41,6 +41,8 @@ export const PASTED_TEXT = "Pasted text";
 // The same for every failure, so a caller can't map hosts from the reason.
 export const URL_UNREADABLE = "That address can't be read.";
 const MAX_NAME = 200;
+// Under the callers' 120 s, leaving time to save and answer.
+const READ_DEADLINE_MS = 110_000;
 
 // The caller's input can't be read; `field` names the part of the body at fault.
 export class DocumentInputError extends Error {
@@ -82,10 +84,17 @@ export function documentModel(): LanguageModel {
   }
 }
 
+// A link's credentials, query and fragment can hold secrets.
+function withoutSecrets(raw: string): string {
+  const url = URL.parse(raw);
+  // An address that doesn't parse is refused by readPage, so it's never stored.
+  return url ? `${url.origin}${url.pathname}` : raw;
+}
+
 // By code points, so an emoji is never cut in half.
 function documentName(input: DocumentInput): string {
   if ("text" in input) return PASTED_TEXT;
-  const name = "url" in input ? input.url : input.file.name;
+  const name = "url" in input ? withoutSecrets(input.url) : input.file.name;
   return Array.from(name).slice(0, MAX_NAME).join("");
 }
 
@@ -115,13 +124,37 @@ function field(input: DocumentInput): string {
   return "document";
 }
 
-async function read(source: Resolved, model: LanguageModel) {
+async function read(
+  source: Resolved,
+  model: LanguageModel,
+  signal: AbortSignal,
+) {
   try {
-    const kind = await classify(source, model);
-    const extracted = await extract(source, schemas[kind], model);
+    const kind = await classify(source, model, signal);
+    const extracted = await extract(source, schemas[kind], model, { signal });
     return { kind, ...extracted };
   } catch (error) {
     throw new DocumentReadError(error);
+  }
+}
+
+// Fails after READ_DEADLINE_MS, even if `work` ignores the signal.
+async function withDeadline<T>(
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const expired = new Promise<never>((_, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason));
+  });
+  const timer = setTimeout(() => {
+    const reason = new Error("Reading the document took too long.");
+    controller.abort(new DocumentReadError(reason));
+  }, READ_DEADLINE_MS);
+  try {
+    return await Promise.race([work(signal), expired]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -146,11 +179,15 @@ export async function ingest(
   model: LanguageModel,
 ): Promise<FiledDocument> {
   const name = documentName(input);
-  const source = await resolve(input, name);
-  if (source.type === "text" && !source.text.trim()) {
-    throw new DocumentInputError(field(input), "The document has no text.");
-  }
-  const { kind, data, confidence, review, cut } = await read(source, model);
+  const { kind, data, confidence, review, cut } = await withDeadline(
+    async (signal) => {
+      const source = await resolve(input, name);
+      if (source.type === "text" && !source.text.trim()) {
+        throw new DocumentInputError(field(input), "The document has no text.");
+      }
+      return read(source, model, signal);
+    },
+  );
   const document = { name, kind, record: data, confidence, review };
   // Checked before saving, so nothing can fail once both rows are stored.
   const stored = newDocumentSchema.safeParse(document);
