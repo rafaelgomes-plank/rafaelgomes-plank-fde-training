@@ -1,0 +1,138 @@
+# Decisions
+
+These are the lasting decisions made since the first MCP server, from oldest to newest. Each is here because it would be costly to reverse or because someone may question it, and its date is the day it was merged. [`docs/architecture.md`](../../docs/architecture.md) describes the system they led to.
+
+## D1. Our own read-only MCP servers
+
+_2026-12-09, WB-18_
+
+- **What:** Coding agents read WorkBot's database and its PostHog events through two small servers in this repo ([`src/mcp`](../../src/mcp)).
+- **Why:** An agent can answer questions about real data without anyone writing SQL, and it can't change that data.
+- **Cost:** We maintain the servers ourselves.
+- **To reverse:** Easy. Point the 3 CLI configurations at other servers and delete ours.
+
+## D2. Analytics by ids, without content
+
+_2026-12-09, WB-19_
+
+- **What:** The events we send to PostHog carry only ids, enum values and amounts ([`analytics.tsx`](../../src/lib/analytics.tsx)).
+- **Why:** A request's title and details can hold personal data, which shouldn't go to an outside service.
+- **Cost:** An event can't tell us what a request was about, so we have to look it up in the database.
+- **To reverse:** Easy in code, but content can't be fully taken back once it has been sent.
+
+## D3. 2 model sizes behind one provider setting
+
+_2026-12-10, WB-25_
+
+- **What:** Each task uses either the large or the small model, and `CHAT_PROVIDER` decides which company provides them ([`models.ts`](../../src/lib/models.ts)).
+- **Why:** Features don't depend on a provider. The large model writes for people, while the small one reads, sorts and extracts for much less.
+- **Cost:** There is no fallback, so when the provider is down, every AI feature stops.
+- **To reverse:** Moderate. The code changes in one place, but every prompt would need testing again.
+
+## D4. Tools as a Zod schema and a function, defined once
+
+_2026-12-10, WB-27_
+
+- **What:** A tool is a Zod schema for its input and a function that runs it, and the chat, the terminal and the agents share that one definition ([`tool.ts`](../../src/lib/tool.ts), [`tools.ts`](../../src/lib/tools.ts)).
+- **Why:** The same schema tells the model what to send, checks what it sent and types the code, so the three can't drift apart.
+- **Cost:** Each AI SDK needs a small adapter to use our format.
+- **To reverse:** Moderate. Every tool would be rewritten in one SDK's own format.
+
+## D5. Conversations kept in the browser
+
+_2026-12-13, WB-30_
+
+- **What:** The browser stores each conversation and sends it with every message ([`conversations.ts`](../../src/lib/conversations.ts)).
+- **Why:** There is no sign-in, so the server couldn't tell whose conversation it was storing.
+- **Cost:** People lose their conversations when they clear the browser's data, and a caller can forge the history it sends.
+- **To reverse:** Moderate. It needs sign-in first, and then a table to store them in.
+
+## D6. Generated pages limited to a component catalog
+
+_2026-12-14, WB-34_
+
+- **What:** On `/dashboards`, the model can build a page only from a fixed list of components ([`catalog.ts`](../../src/lib/catalog.ts)).
+- **Why:** The model that writes the page and the app that shows it agree on what each component takes.
+- **Cost:** A page can't show anything that the catalog lacks.
+- **To reverse:** Hard. If the model wrote code instead, we would need a safe place to run it.
+
+## D7. One Postgres with pgvector
+
+_2026-12-16, WB-40_
+
+- **What:** Records, word search and search by meaning all use the same Postgres database ([`db.ts`](../../src/lib/db.ts)).
+- **Why:** We run and back up one service, instead of adding a separate vector store.
+- **Cost:** One outage stops requests, the inbox and search at the same time.
+- **To reverse:** Hard for the records, which most features use. Search alone is easier to move, because its index can be rebuilt from the documents.
+
+## D8. Knowledge as files that agents search
+
+_2026-12-16, WB-40_
+
+- **What:** The company's documents are Markdown files, and agents explore them with tools such as `find` and `grep` ([`knowledge-tools.ts`](../../src/lib/knowledge-tools.ts)).
+- **Why:** Edits are reviewed in git. An agent can also search again when the first result isn't enough: agents gave 20 of 20 complete answers, against 8 of 20 for traditional RAG. No person has confirmed those marks yet ([comparison](../../docs/retrieval-comparison.md)).
+- **Cost:** An answer costs about 3 times as much as with RAG.
+- **To reverse:** Moderate. The tools hide where the text is stored, but editing and review would need a new home.
+
+## D9. One agent for the chat, specialists for research
+
+_2026-12-17, WB-43_
+
+- **What:** One agent answers the chat. For an investigation, an analyst sends questions to a knowledge specialist and a web specialist ([`investigate.ts`](../../src/lib/investigate.ts)).
+- **Why:** A chat question needs only a few lookups while a person waits. An investigation reads many sources, and the specialists keep that reading out of the analyst's context.
+- **Cost:** The chat's single prompt has to cover every kind of question, and an investigation costs more than a single call.
+- **To reverse:** Moderate. The tools are shared, but the prompts and limits would be redone.
+
+## D10. A read-only browser agent
+
+_2026-12-17, WB-42_
+
+- **What:** The browser agent can click and type, but every request that could send data is blocked ([`browser-agent.ts`](../../src/lib/browser-agent.ts)).
+- **Why:** Every change outside WorkBot must wait for approval, and blocking all of them keeps that promise without an approval step.
+- **Cost:** The agent can't finish a task that submits data, such as a form sent by POST.
+- **To reverse:** Moderate. We would have to build the approval step first.
+
+## D11. Hosted speech with a browser fallback
+
+_2026-12-18, WB-49_
+
+- **What:** On `/voice`, Cohere transcribes the caller and Cartesia speaks for WorkBot. The browser's own speech takes over when either one fails ([`voice-line.tsx`](../../src/components/voice-line.tsx)).
+- **Why:** WorkBot understands callers better and sounds more natural, and the fallback leaves us free to change providers.
+- **Cost:** We pay for two more services, and the caller's audio is sent to Cohere.
+- **To reverse:** Easy. Without the two keys, `/voice` already uses the browser's speech.
+
+## D12. A person checks fields under 0.7 confidence
+
+_2026-12-18, WB-50_
+
+- **What:** The model gives each field it extracts a confidence score. In the inbox, a field under 0.7 holds the document until a person reviews it ([`extract.ts`](../../src/lib/extract.ts)).
+- **Why:** Doubtful values aren't filed unchecked, and people read only the documents that need them.
+- **Cost:** The model scores itself, so a confident mistake gets through. The 0.7 is a starting value that hasn't been tuned yet.
+- **To reverse:** Easy. The threshold is a single constant.
+
+## D13. Inngest for document approval
+
+_2026-12-21, WB-52_
+
+- **What:** Inngest runs the document approval workflow, as well as the reminders and the hourly check on failures and spend ([`src/inngest`](../../src/inngest)).
+- **Why:** A review can take days, which is longer than a request can stay open. Inngest saves each step, retries the ones that fail, and waits for the reviewer without holding a server.
+- **Cost:** When Inngest is down, inbox uploads are refused, and approvals and schedules stop.
+- **To reverse:** Hard. All 3 workflows would be rewritten, and the documents still waiting for a review would have to be moved or finished first.
+
+## D14. Traces and prompt versions in our own database
+
+_2026-12-21, WB-54 and WB-56_
+
+- **What:** Each model call is recorded with its cost and outcome, but without its content ([`tracing.ts`](../../src/lib/tracing.ts)). The versions of the chat's prompt are stored beside those records ([`prompts.ts`](../../src/lib/prompts.ts)).
+- **Why:** We can follow spend and failures and compare prompt versions in one place, and no conversation goes to a tracing service.
+- **Cost:** We maintain the admin pages ourselves, and a trace can't show why a reply was bad.
+- **To reverse:** Easy for the traces. The prompts are harder, because the live text is in the database and not in the code.
+
+## D15. One policy for 3 CLIs, with an instruction file per package
+
+_2026-12-22, WB-64_
+
+- **What:** Claude Code, Codex and OpenCode follow the same `AGENTS.md` files. There is one at the root and one in each folder that has its own rules.
+- **Why:** We can switch between CLIs without repeating the rules, and each folder's rules stay next to its code.
+- **Cost:** Servers and permissions are still written 3 times, because each CLI has its own format.
+- **To reverse:** Easy. Delete the files of the CLI we stop using.
