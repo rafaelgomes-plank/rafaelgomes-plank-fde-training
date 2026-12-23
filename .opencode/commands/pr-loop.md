@@ -46,7 +46,7 @@ Implementation, boilerplate and refactoring are yours; tests are the issue's Tes
 ## 4. Ship
 
 1. Commit only this work as `type(<ISSUE-ID>): ...`, with no Co-Authored-By line. Ask which commit any user edits or unrelated files belong in.
-2. Push and open the PR with `gh pr create --fill`.
+2. Push and fill in `.github/pull_request_template.md` in a temporary file. Use `Closes <ISSUE-ID>` in Brief, summarize the plan, list each session and report check results. Open the PR with `gh pr create --fill --body-file <file>`.
 3. Run the `pr-review` skill on the PR.
 
 ## 5. Gate: review points
@@ -62,10 +62,10 @@ Once the rounds are over, file the deferred findings and the nits from both, nev
 
 ## 6. Report time
 
-Append this block to the PR description, below the body `--fill` wrote, using the durations in the log:
+Add this block at the end of the PR's Session section using the durations in the log:
 
 ```
-## Time from start to last commit: <total>
+### Time from start to last commit: <total>
 
 - <step>: <duration>
 ```
