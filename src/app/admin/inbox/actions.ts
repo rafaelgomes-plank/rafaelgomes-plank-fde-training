@@ -21,6 +21,11 @@ const reviewSchema = z.object({
   decision: z.enum(["approved", "rejected"]),
 });
 
+// The name only, since a driver's message can hold hosts or SQL.
+function errorName(error: unknown) {
+  return error instanceof Error ? error.name : "unknown";
+}
+
 // Stores the batch, then starts one run per file. If the runs can't be
 // started, the batch is removed again, so no upload waits for nothing.
 export async function uploadDocuments(
@@ -46,9 +51,9 @@ export async function uploadDocuments(
     }
     await inngest.send(ids.map((id) => documentReceived.create({ id })));
   } catch (error) {
-    console.error(`Uploading documents: ${(error as Error).message}`);
-    await discard(ids).catch((undo: Error) =>
-      console.error(`Undoing the upload: ${undo.message}`),
+    console.error(`Uploading documents: ${errorName(error)}`);
+    await discard(ids).catch((undo: unknown) =>
+      console.error(`Undoing the upload: ${errorName(undo)}`),
     );
     return { problem: START_FAILED };
   }
