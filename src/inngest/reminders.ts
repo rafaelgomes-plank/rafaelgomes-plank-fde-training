@@ -7,11 +7,13 @@ import { INBOX_LINK, waitedMessage } from "@/inngest/document-approval";
 import { remindersRequested } from "@/inngest/events";
 import { readDocumentSchema, team } from "@/lib/document-request";
 import { type InboxItem, waitingSince } from "@/lib/inbox";
-import { notify } from "@/lib/notify";
+import { notifyOnce } from "@/lib/notify";
 import { staleRequests } from "@/lib/requests";
 
 const WAITING_HOURS = 24;
 const STALE_DAYS = 7;
+// Under a day, so the daily run isn't skipped for starting a little early.
+const REPEAT_HOURS = 20;
 
 export function checkInMessage(title: string): string {
   return `"${title}" has been open for over a week.`;
@@ -45,6 +47,8 @@ async function findStale() {
 export const reminders = inngest.createFunction(
   {
     id: "reminders",
+    // One step at a time, so overlapping runs can't both send.
+    concurrency: 1,
     triggers: [cron("0 9 * * *"), remindersRequested],
   },
   async ({ step }) => {
@@ -55,12 +59,20 @@ export const reminders = inngest.createFunction(
     await Promise.all([
       ...waiting.map((item) =>
         step.run(`remind-${item.id}`, () =>
-          notify(item.team, waitedMessage(item.kind), INBOX_LINK),
+          notifyOnce(
+            `remind-${item.id}`,
+            REPEAT_HOURS,
+            item.team,
+            waitedMessage(item.kind),
+            INBOX_LINK,
+          ),
         ),
       ),
       ...stale.map((request) =>
         step.run(`check-in-${request.id}`, () =>
-          notify(
+          notifyOnce(
+            `check-in-${request.id}`,
+            REPEAT_HOURS,
             request.team,
             checkInMessage(request.title),
             `/requests/${request.id}`,

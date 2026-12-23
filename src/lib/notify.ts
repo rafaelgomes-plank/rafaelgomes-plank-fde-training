@@ -34,6 +34,25 @@ export async function notify(
   return notificationSchema.parse(row);
 }
 
+// Sends nothing when the topic already had a message in the last `hours`.
+export async function notifyOnce(
+  topic: string,
+  hours: number,
+  recipient: string,
+  message: string,
+  link: string,
+): Promise<void> {
+  await query(
+    `INSERT INTO notifications (recipient, message, link, topic)
+     SELECT $1, $2, $3, $4::text
+     WHERE NOT EXISTS (
+       SELECT 1 FROM notifications
+       WHERE topic = $4::text AND created_at > now() - make_interval(hours => $5::int)
+     )`,
+    [storable(recipient), storable(message), link, topic, hours],
+  );
+}
+
 // Newest first.
 export async function listNotifications(): Promise<Notification[]> {
   const rows = await query(

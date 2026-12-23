@@ -127,4 +127,31 @@ describe("reminders", () => {
     expect(ids).toContain(`remind-${late}`);
     expect(ids).not.toContain(`remind-${broken}`);
   });
+
+  it("sends each reminder again only after 20 hours", async () => {
+    await waitingInvoice(25);
+    await request("Fix the loading dock door", 8);
+    const run = () =>
+      new InngestTestEngine({
+        function: reminders,
+        events: [{ name: "reminders/requested", data: {} }],
+      }).execute();
+    const age = (hours: number) =>
+      query(
+        "UPDATE notifications SET created_at = created_at - make_interval(hours => $1::int)",
+        [hours],
+      );
+
+    await run();
+    await run();
+    expect(await listNotifications()).toHaveLength(2);
+
+    await age(19);
+    await run();
+    expect(await listNotifications()).toHaveLength(2);
+
+    await age(2);
+    await run();
+    expect(await listNotifications()).toHaveLength(4);
+  });
 });
