@@ -13,9 +13,15 @@ vi.mock("@/app/requests/[id]/actions", () => ({
 afterEach(cleanup);
 
 async function askWith(
-  reply: Awaited<ReturnType<Parameters<typeof RecordingQuestion>[0]["ask"]>>,
+  reply:
+    Awaited<ReturnType<Parameters<typeof RecordingQuestion>[0]["ask"]>> | Error,
 ) {
-  const ask = vi.fn().mockResolvedValue(reply);
+  const ask = vi.fn<Parameters<typeof RecordingQuestion>[0]["ask"]>(
+    async () => {
+      if (reply instanceof Error) throw reply;
+      return reply;
+    },
+  );
   render(<RecordingQuestion ask={ask} inputId="question-1" />);
   await userEvent.type(
     screen.getByLabelText("Ask about this recording"),
@@ -47,6 +53,28 @@ describe("RecordingQuestion", () => {
     expect(
       await screen.findByText("WorkBot couldn't answer. Try again later."),
     ).toBeTruthy();
+  });
+
+  it("keeps the question in the box when its answer fails", async () => {
+    await askWith({ problem: "WorkBot couldn't answer. Try again later." });
+
+    await screen.findByText("WorkBot couldn't answer. Try again later.");
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Ask about this recording").value,
+    ).toBe("What went wrong?");
+  });
+
+  it("says so when the question can't reach the server", async () => {
+    await askWith(new Error("Failed to fetch"));
+
+    expect(
+      await screen.findByText(
+        "Something went wrong. Check your connection and try again.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Ask about this recording").value,
+    ).toBe("What went wrong?");
   });
 
   it("requires a question of up to 500 characters", () => {
