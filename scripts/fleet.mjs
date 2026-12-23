@@ -197,7 +197,11 @@ function isRunning(entry, pull, isAlive) {
   );
 }
 
-function ciState(checks) {
+function ciState(allChecks) {
+  // Vercel's daily limit on deployments says nothing about the change.
+  const checks = allChecks.filter(
+    ({ targetUrl }) => !targetUrl?.includes("build-rate-limit"),
+  );
   if (checks.length === 0) return "not started";
   const results = checks.map((check) => check.conclusion || check.state);
   if (results.some((result) => /FAIL|ERROR|CANCEL|TIMED|ACTION/.test(result)))
