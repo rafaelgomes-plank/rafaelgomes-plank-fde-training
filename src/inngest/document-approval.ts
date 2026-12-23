@@ -134,7 +134,7 @@ async function askForReview(
   const { record, review, cut } = extraction;
   const document = readDocumentSchema.parse({ kind, record, review, cut });
   await updateItem(id, { status: "awaiting_review" });
-  await notify(team(document), reviewMessage(kind, review), INBOX_LINK);
+  return team(document);
 }
 
 async function close(
@@ -201,7 +201,7 @@ export const documentApproval = inngest.createFunction(
     onFailure: ({ event, error }) =>
       failItem(event.data.event.data.id, error.message),
   },
-  async ({ event, step }) => {
+  async ({ event, step, group }) => {
     const { id } = event.data;
     const kind = await step.run("classify", () =>
       final(() => classifyItem(id)),
@@ -232,16 +232,29 @@ export const documentApproval = inngest.createFunction(
 
     if (extraction.review.length === 0) return file({}, false);
     // Planned together, so the wait is registered before the team can answer.
-    const [, answer] = await Promise.all([
-      step.run("ask-for-review", () =>
-        final(() => askForReview(id, kind, extraction)),
-      ),
-      step.waitForEvent("review", {
-        event: documentReviewed,
-        match: "data.id",
-        timeout: REVIEW_TIMEOUT,
-      }),
-    ]);
+    // Race mode tells the team at once, not after the wait ends.
+    const [, answer] = await group.parallel(() =>
+      Promise.all([
+        step
+          .run("ask-for-review", () =>
+            final(() => askForReview(id, kind, extraction)),
+          )
+          .then((recipient) =>
+            step.run("notify-team", () =>
+              notify(
+                recipient,
+                reviewMessage(kind, extraction.review),
+                INBOX_LINK,
+              ),
+            ),
+          ),
+        step.waitForEvent("review", {
+          event: documentReviewed,
+          match: "data.id",
+          timeout: REVIEW_TIMEOUT,
+        }),
+      ]),
+    );
     if (answer === null) {
       return step.run("expire", () => final(() => close(id, kind, "expired")));
     }

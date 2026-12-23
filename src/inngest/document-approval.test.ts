@@ -10,8 +10,8 @@ import {
 import { chatModel } from "@/lib/chat";
 import { scriptedModel } from "@/lib/chat-test-utils";
 import { listDocuments } from "@/lib/documents";
-import { fileOf, getItem, receive } from "@/lib/inbox";
-import { listNotifications } from "@/lib/notify";
+import { fileOf, getItem, receive, updateItem } from "@/lib/inbox";
+import { listNotifications, notify } from "@/lib/notify";
 import { RequestTeam } from "@/lib/request-model";
 import { listRequests } from "@/lib/requests";
 import { clearInbox, clearRequests } from "@/lib/test-db";
@@ -20,6 +20,16 @@ vi.mock("@/lib/chat", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/chat")>()),
   chatModel: vi.fn(),
 }));
+
+// Both keep their real behavior, and let a test count or fail a call.
+vi.mock("@/lib/inbox", async (importOriginal) => {
+  const inbox = await importOriginal<typeof import("@/lib/inbox")>();
+  return { ...inbox, updateItem: vi.fn(inbox.updateItem) };
+});
+vi.mock("@/lib/notify", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/notify")>();
+  return { ...actual, notify: vi.fn(actual.notify) };
+});
 
 const INVOICE = {
   vendor: "Acme",
@@ -147,7 +157,7 @@ describe("document-approval", () => {
     ]);
   });
 
-  it("pauses a doubtful extraction for a 3-day review and tells its team", async () => {
+  it("pauses a doubtful extraction for a 3-day review", async () => {
     const id = await receiveScan();
     const engine = new InngestTestEngine({
       function: documentApproval,
@@ -155,7 +165,7 @@ describe("document-approval", () => {
       steps: modelSteps(UNSURE),
     });
 
-    const { ctx } = await engine.executeStep("review");
+    const { ctx } = await engine.executeStep("ask-for-review");
 
     expect(ctx.step.waitForEvent).toHaveBeenCalledWith("review", {
       event: expect.objectContaining({ name: "document/reviewed" }),
@@ -168,14 +178,6 @@ describe("document-approval", () => {
       waitingSince: expect.any(String),
     });
     expect(await listRequests()).toEqual([]);
-    expect(await listNotifications()).toEqual([
-      expect.objectContaining({
-        recipient: RequestTeam.Finance,
-        message:
-          "An invoice in the inbox needs a review: check Due date, Total.",
-        link: INBOX_LINK,
-      }),
-    ]);
   });
 
   it("registers the wait in the same round as asking for review", async () => {
@@ -192,6 +194,51 @@ describe("document-approval", () => {
       "review",
       expect.objectContaining({ match: "data.id" }),
     );
+  });
+
+  it("asks once for review when telling the team fails and is retried", async () => {
+    const id = await receiveScan();
+    vi.mocked(updateItem).mockClear();
+    vi.mocked(notify).mockRejectedValueOnce(new Error("Outbox is down"));
+    const engine = new InngestTestEngine({
+      function: documentApproval,
+      events: received(id),
+      steps: modelSteps(UNSURE),
+      transformCtx: (raw) => {
+        const ctx = mockCtx(raw);
+        ctx.step.waitForEvent = vi.fn(async () =>
+          reviewed(id, "rejected"),
+        ) as never;
+        // The test engine doesn't retry a failed step, so this does, once.
+        const run = ctx.step.run as (
+          name: string,
+          work: () => Promise<unknown>,
+        ) => Promise<unknown>;
+        ctx.step.run = ((name: string, work: () => Promise<unknown>) =>
+          run(name, () => work().catch(work))) as never;
+        return ctx;
+      },
+    });
+
+    const { error } = await engine.execute();
+
+    expect(error).toBeUndefined();
+    expect(
+      vi
+        .mocked(updateItem)
+        .mock.calls.filter(([, change]) => change.status === "awaiting_review"),
+    ).toHaveLength(1);
+    expect(
+      (await listNotifications()).filter(
+        ({ recipient }) => recipient === RequestTeam.Finance,
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        message:
+          "An invoice in the inbox needs a review: check Due date, Total.",
+        link: INBOX_LINK,
+      }),
+    ]);
   });
 
   it("files an approval with the reviewer's corrections", async () => {
