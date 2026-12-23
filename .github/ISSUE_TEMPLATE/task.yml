@@ -1,30 +1,37 @@
 name: Task brief
-description: Summarize the task here and keep the full spec in Linear.
+description: The same text as the task's Linear issue.
 body:
   - type: textarea
     id: goal
     attributes:
       label: Goal
-      description: What should change for the user or caller?
+      description: What gets better, and for whom? Then say what is wrong today.
     validations:
       required: true
   - type: textarea
     id: acceptance-criteria
     attributes:
       label: Acceptance criteria
-      description: List observable outcomes using Given, When and Then.
+      description: Write 1 or 2 checkboxes, each with one plain sentence that a test can prove.
     validations:
       required: true
   - type: textarea
     id: constraints
     attributes:
       label: Constraints
-      description: What must stay true?
+      description: Which files may change, and what must stay true?
   - type: textarea
     id: references
     attributes:
       label: Related code and docs
-      description: Link the Linear spec and any relevant files or docs.
+      description: Link the Linear issue and any relevant files or docs.
+  - type: textarea
+    id: test
+    attributes:
+      label: Test
+      description: Which cases should be tested, including the failures?
+    validations:
+      required: true
   - type: textarea
     id: session
     attributes:

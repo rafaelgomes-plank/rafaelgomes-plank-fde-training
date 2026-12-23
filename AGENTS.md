@@ -90,6 +90,7 @@ Keep the layout shallow: the project is expected to move into a monorepo later.
 
 - Always run `pnpm check` before committing.
 - Keep commits small, with Conventional Commits messages (`feat:`, `fix:`, `chore:`).
+- Branch each issue from the day's `day-<n>` branch and open its pull request against that branch, not `main`. One pull request takes the day branch to `main`.
 - Keep code changes minimal: make the smallest change that does the task.
 - Keep documentation minimal too, including issues, pull requests and Markdown files. Leave out what the code or another file already says, but write what remains in clear, connected sentences.
 - Some folders have their own instructions: `site/AGENTS.md` for the public website, `src/app/api/AGENTS.md` for API routes and `content/knowledge/AGENTS.md` for writing documents. Read them before working in those folders, because not every CLI loads them for you.

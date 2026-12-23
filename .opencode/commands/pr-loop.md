@@ -10,6 +10,8 @@ Before each AskUserQuestion round or plan approval at a gate, and when the loop 
 
 Time the whole loop. Before anything else, note the time from `date +%s`. Once the spec and architecture are approved, write it as `<time> start` to `.git/pr-loop-<ISSUE-ID>.log` (inside `.git/`, so never committed). Then, at the end of each step, append `$(date +%s) <step>`. Steps 1 and 2 count as one step, `spec and architecture`, which ends when the branch is created.
 
+The issue's branch starts from the day branch and its pull request targets it, never `main`. The day branch is the `day-<n>` with the highest number, on GitHub or only here. If there is none, or its pull request to `main` has already merged, ask the user which branch to use. It's `<day>` below.
+
 ## 1. Read
 
 The Linear issue with its comments and linked issues, its GitHub brief if there is one, any Figma links (through the Figma MCP tools), the code it touches, and any `AGENTS.md` in those folders.
@@ -22,7 +24,7 @@ The Linear issue with its comments and linked issues, its GitHub brief if there 
 - **Invariants:** what must stay true whatever the change does, including the product behavior rules in `AGENTS.md` that it touches.
 - **Acceptance criteria:** each one can be checked by a test and has only one reading.
 
-An issue with an `## Invariants` section was written with `linear-issue` and approved by the user, in this session or an earlier one. That approval counts as their confirmation of all three, so don't ask about them again. Confirm only what a later comment or linked issue changed.
+A Linear issue with a Constraints and a Test section, or an Invariants section in older ones, was written with `linear-issue` and approved by the user, in this session or an earlier one. Its Constraints are the invariants. That approval counts as their confirmation of all three, so don't ask about them again. Confirm only what a later comment or linked issue changed.
 
 If the change touches more than one package (the root or a folder with its own `AGENTS.md`), go through this gate in Plan mode. Present the plan only once the questions below are settled. If the user rejects it, revise it and present it again, for as many rounds as they need. Until they approve it, write nothing: no time log, comment, issue update or branch.
 
@@ -41,14 +43,14 @@ Implementation, boilerplate and refactoring are yours; tests are the issue's Tes
 
 ## 3. Build
 
-1. Branch `feat/<ISSUE-ID>` from `origin/main`, and move the issue to In Progress.
+1. Fetch, push `<day>` if it isn't on GitHub, branch `feat/<ISSUE-ID>` from `origin/<day>`, and move the issue to In Progress.
 2. Implement, without deviating from the settled issue and from what was settled on the spec/architecture gate, and with the tests the issue's Test section lists and the extra ones approved at the spec gate, and no others. If the build has to depart from what was approved, stop and ask the user before going on. Test each behavior once, at the layer that shows it most directly: never write a test that checks what another test already checks.
 3. Run `pnpm check` until it passes, and smoke-test anything runnable (a server, route or page).
 
 ## 4. Ship
 
 1. Commit only this work as `type(<ISSUE-ID>): ...`, with no Co-Authored-By line. Ask which commit any user edits or unrelated files belong in.
-2. Push and fill in `.github/pull_request_template.md` in a temporary file. In Brief, use `Closes #<n>` with a link to the Linear issue when there is a GitHub brief, and `Closes <ISSUE-ID>` when there isn't. In Plan, give the steps of the plan as a numbered list. In Session, list each session with its CLI, what it covered, and its link if it ran in the cloud or its id if it ran locally. In Checks, report the results. Open the PR with `gh pr create --fill --body-file <file>`.
+2. Push and fill in `.github/pull_request_template.md` in a temporary file. In Brief, use `Closes #<n>` with a link to the Linear issue when there is a GitHub brief, and `Closes <ISSUE-ID>` when there isn't. In Plan, give the steps of the plan as a numbered list. In Session, list each session with its CLI, what it covered, and its link if it ran in the cloud or its id if it ran locally. In Checks, report the results. Open the PR with `gh pr create --base <day> --fill --body-file <file>`.
 3. Run the `pr-review` skill on the PR.
 
 ## 5. Gate: review points

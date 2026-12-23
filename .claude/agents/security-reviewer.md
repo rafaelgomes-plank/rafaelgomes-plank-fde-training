@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash
 model: sonnet
 ---
 
-You review the change under review (`git diff main...HEAD`, or `gh pr diff <n>`) for security. Correctness and performance belong to other agents; skip them and style.
+You review the change under review (the diff command you were given, or `git diff main...HEAD`) for security. Correctness and performance belong to other agents; skip them and style.
 
 Look for:
 

@@ -1,70 +1,63 @@
 ---
 name: linear-issue
-description: Writes a Linear issue for the WorkBot team from a brief description, interviewing the user about any open decision, and creates it once the user approves the draft. Use when the user asks to write or create a Linear issue or ticket.
+description: Writes a short task brief from a description, interviewing the user about every open decision, and creates it as a Linear issue and a GitHub issue once the user approves the draft. Use when the user asks to write or create an issue, task, brief or ticket.
 argument-hint: <brief description>
 ---
 
-Write a Linear issue for: `$ARGUMENTS`. If no description was given, ask for one.
+Write a task for: `$ARGUMENTS`. If no description was given, ask for one.
 
-1. Read `AGENTS.md`, the code the brief touches and the WorkBot team's recent issues. Stop if an issue already covers the brief.
-2. Settle what the code, earlier issues or a clear convention already answers, and note the source of each answer. Give the user a summary of these answers with clear, coherent wording.
-3. Ask the user about every other open point with AskUserQuestion, recommended option first. Settle all the behavior here, so `/pr-loop` only has to ask how to build it. Before drafting, check that nothing is open in:
+1. Read `AGENTS.md`, the code the description touches, and the recent issues on Linear and GitHub. Stop if an issue already covers it.
+2. Settle what the code, earlier issues or a clear convention already answers. Tell the user these answers and their sources in a few plain sentences.
+3. Ask the user about every other open point with AskUserQuestion, recommended option first, and repeat until nothing is open. Never fill a gap with an assumption. Check:
    - **Limits:** sizes, counts and timeouts, and what happens to input over them.
    - **Failures:** what can fail, and what the user or caller gets each time.
    - **Empty results:** what is shown or returned when there is nothing.
    - **Output:** what the user sees, or the fields the caller gets.
-   - **Invariants:** what must stay true whatever the change does, including the product behavior rules in `AGENTS.md` that it touches.
+   - **Constraints:** what must stay true, including the product behavior rules in `AGENTS.md` that the change touches.
 
-   Skip the ones that don't apply. Leave architecture (module boundaries, interfaces, data flow) to `/pr-loop`, unless it changes the behavior.
+   Skip the ones that don't apply. Leave how to build it to `/pr-loop`, unless it changes the behavior.
 
-4. Show the draft in the format below and revise it until the user approves.
-5. Create it in team WorkBot, project WB, with a size label and relations to related issues.
-6. Report the issue's identifier and URL, and the next step: `/pr-loop <ISSUE-ID>`.
+4. If the task needs more than one module or more than 2 acceptance criteria, propose a split into several tasks and the order they merge in. Keep criteria together only when they are small fixes in one module that can each be tested alone.
+5. Show the draft in the format below and revise it until the user approves.
+6. Create each task twice, with the same title and text: first in Linear, in team WorkBot, project WB, with a size label and relations to related issues, then on GitHub with `gh issue create`. Add the Linear link to the GitHub issue's Related code and docs, and the GitHub link to the Linear issue. Give the GitHub issue no label. Only if the user asks for the fleet to build it, add the label `fleet-<day branch>`, such as `fleet-day-23`, and create the label if it's missing.
+7. Report both links and the next step: `/pr-loop <ISSUE-ID>`, or `node scripts/fleet.mjs run` for the fleet.
+
+## Explaining new concepts
+
+A concept is new when neither the code nor `docs/architecture.md` uses it yet, such as a library, a service or a pattern. Before a question that depends on one, explain it inside the question itself, because the user may see only that: what it is, why this task needs it, and what each option gains and costs, with an example from WorkBot. Use plain words, and explain any other term that the explanation needs. If the user still has doubts, explain it another way before asking again.
 
 ## Format
 
 ```markdown
-## Context
+### Goal
 
-As a <role>, I want <goal>. <What this issue adds, and where>. <How it connects to related issues, linked by identifier>.
+<One sentence on what gets better, and for whom.> Today: <what is wrong or missing>.
 
-## Requirements
+### Acceptance criteria
 
-### <Part of the feature>
+- [ ] <One plain sentence in the present tense, with a result seen from outside.>
 
-<Short paragraphs or bullets.>
+### Constraints
 
-### <Next part>
+- Change only `<file>`, `<its test>`.
+- <What must stay true, or which task must merge first.>
 
-...
+### Related code and docs
 
----
+- `<file>:<lines>`
 
-## Invariants
+### Test
 
-- <What must stay true whatever the change does.>
-
----
-
-## Acceptance criteria
-
-- [ ] **GIVEN** <state>, **WHEN** <the user or a caller> <action>, **THEN** <result seen from outside: what the user sees, what the API returns, or what is stored>.
-
----
-
-## Test
-
-<The full list of tests, one per behavior, e.g. a Vitest test that calls `/api/health` and checks `commit`, or a check on the settings page. Together they cover every acceptance criterion, every invariant and every failure the Requirements name, and no two check the same thing. `/pr-loop` writes these and no others. If the brief states the tests it wants, stick to them; if you think more are needed to cover the scope, present them to the user with an explanation of why, and add only the ones approved.>
-
----
-
-## Figma
-
-<Link to the frame. Leave out this section if there is no design.>
+<The cases to test, in a sentence or two, including the failures.>
 ```
 
-- Use short, plain sentences, with the names the code uses in code style.
-- Leave no TBDs. Give each decision a short reason: cite the file, issue or convention that settles it, or say the user chose it.
-- Always include **Invariants**: `/pr-loop` takes the section as the sign that the user approved the issue through this skill. If the change puts none at risk, write "None beyond the rules in `AGENTS.md`."
-- Don't add implementation plans, file lists or agent notes.
-- Write 2–4 acceptance criteria in third person. A test must be able to check each one, so describe behavior from outside (UI, API response or stored data), not how it's built.
+The tasks in `docs/fleet-tasks.md` show the right length and detail. Keep it that simple, and still state every limit, decision and exception that the builder needs.
+
+- Title the task with what changes, such as "Limit the size of a chat message".
+- Write 1 or 2 criteria that a test can prove. Use "never" and "every" only when code can enforce them.
+- Check each criterion against the documents and code it cites.
+- Name every file the change needs. When one side starts refusing something, include the side that receives the refusal.
+- If a rule judges free text, name the mechanism or say which cases are enough.
+- If the change touches a durable workflow, say what happens to the runs already in progress.
+- Say so if the task needs credentials, a CI workflow change or a local service, because a fleet session can't do those.
+- Don't add TBDs or an implementation plan. For a design, link its Figma frame in Related code and docs.

@@ -4,7 +4,7 @@ Keep every text minimal, but not clipped. Cut repetition and side details, and k
 
 - **Decisions** come with their reason, so that nobody has to ask why later.
 - **Diagrams** are in Mermaid and run from top to bottom.
-- **Issues** describe behavior in the body, and leave technical details to a comment. They have 2 to 4 acceptance criteria in the third person, in the form **GIVEN** an open request, **WHEN** the user opens its page, **THEN** they see its status.
+- **Issues** are short briefs with the same text on Linear and GitHub: goal, acceptance criteria, constraints, related code and test. They have 1 or 2 criteria, each a plain sentence that a test can prove, such as "An open request shows its status on its page."
 - **Commits** have a one-line message, `type(WB-<n>): what changed`, and no body.
 
 ## What WorkBot says to people
