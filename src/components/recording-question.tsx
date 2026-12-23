@@ -15,6 +15,9 @@ type RecordingQuestionProps = {
   inputId: string;
 };
 
+const UNREACHABLE =
+  "Something went wrong. Check your connection and try again.";
+
 function Reply({ state }: { state: QuestionState }) {
   if (state.problem) {
     return <Notice variant="destructive">{state.problem}</Notice>;
@@ -31,7 +34,20 @@ function Reply({ state }: { state: QuestionState }) {
 }
 
 export function RecordingQuestion({ ask, inputId }: RecordingQuestionProps) {
-  const [state, action, pending] = useActionState(ask, {});
+  // A failed state keeps the question, which the box gets back after React resets the form.
+  const [state, action, pending] = useActionState(
+    async (previous: QuestionState, formData: FormData) => {
+      const question = String(formData.get("question"));
+      try {
+        const reply = await ask(previous, formData);
+        if (!reply.problem) return reply;
+        return { ...reply, question };
+      } catch {
+        return { question, problem: UNREACHABLE };
+      }
+    },
+    {},
+  );
   const busy = useBusy();
   const { setAsking } = usePageActions();
 
@@ -51,6 +67,7 @@ export function RecordingQuestion({ ask, inputId }: RecordingQuestionProps) {
           <Input
             id={inputId}
             name="question"
+            defaultValue={state.problem ? state.question : ""}
             required
             maxLength={MAX_QUESTION}
             autoComplete="off"
