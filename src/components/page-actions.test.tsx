@@ -3,10 +3,14 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { investigateRequest } from "@/app/requests/[id]/actions";
+import {
+  attachRecording,
+  investigateRequest,
+} from "@/app/requests/[id]/actions";
 import {
   DisabledWhileBusy,
   InvestigateForm,
+  InvestigationProblem,
   InvestigationScope,
   RecordingProblem,
 } from "@/components/investigation-scope";
@@ -30,6 +34,7 @@ function renderPage(ask: () => Promise<QuestionState>) {
       </DisabledWhileBusy>
       <InvestigateForm requestId={crypto.randomUUID()} again={false} />
       <RecordingUpload requestId={crypto.randomUUID()} maxBytes={1000} />
+      <InvestigationProblem />
       <RecordingProblem />
       <RecordingQuestion ask={ask} inputId="question-1" />
       <RecordingQuestion ask={ask} inputId="question-2" />
@@ -80,5 +85,32 @@ describe("the request page's actions", () => {
 
     expect(investigateRequest).toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByText(TOO_LARGE)).toBeNull());
+  });
+
+  const LOST = "Something went wrong. Check your connection and try again.";
+
+  it("stays, saying why, when an investigation can't reach the server", async () => {
+    vi.mocked(investigateRequest).mockRejectedValueOnce(new TypeError());
+    renderPage(vi.fn());
+
+    await userEvent.click(screen.getByRole("button", { name: "Investigate" }));
+
+    expect(await screen.findByText(LOST)).toBeTruthy();
+    expect(disabled("Investigate")).toBe(false);
+  });
+
+  it("stays, saying why, when an upload can't reach the server", async () => {
+    vi.mocked(attachRecording).mockRejectedValueOnce(new TypeError());
+    const { container } = renderPage(vi.fn());
+    const input =
+      container.querySelector<HTMLInputElement>('input[type="file"]')!;
+
+    await userEvent.upload(
+      input,
+      new File(["clip"], "clip.mp4", { type: "video/mp4" }),
+    );
+
+    expect(await screen.findByText(LOST)).toBeTruthy();
+    expect(disabled("Attach recording")).toBe(false);
   });
 });
