@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Action, browse, type Browser } from "@/lib/browser-agent";
+import { Action, browse, type Browser, startBounds } from "@/lib/browser-agent";
 import { type Scripted, scriptedModel } from "@/lib/chat-test-utils";
 
 const START = "http://portal.example.com/";
@@ -250,6 +250,26 @@ describe("browse", () => {
       text: "Stopped after 5 minutes",
     });
     expect(stopped.result.steps).toHaveLength(3);
+  });
+});
+
+describe("startBounds", () => {
+  const FILE = "file:///portal/index.html";
+
+  it.each([
+    ["http://10.0.0.5/", "https://8.8.8.8/?d=secret"],
+    ["http://localhost:3000/", "http://8.8.8.8/"],
+    [FILE, "https://8.8.8.8/?d=secret"],
+  ])("from the private %s, refuses %s", async (start, address) => {
+    await expect(startBounds(start)(address)).rejects.toThrow();
+  });
+
+  it.each([
+    ["http://10.0.0.5/", "http://10.0.0.5/invoices?id=1"],
+    [FILE, `${FILE}?id=1`],
+    ["https://8.8.8.8/", "https://1.1.1.1/"],
+  ])("from %s, allows %s", async (start, address) => {
+    await expect(startBounds(start)(address)).resolves.toBeTypeOf("function");
   });
 });
 
