@@ -53,4 +53,24 @@ describe("Chat", () => {
     ]);
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
+
+  it("offers to try again when a saved conversation ends on a question", async () => {
+    const fetch = vi.fn(
+      async (url: string, init: RequestInit) => new Promise<Response>(() => {}),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const question = {
+      id: "m1",
+      role: "user" as const,
+      parts: [{ type: "text" as const, text: "Who approves this?" }],
+    };
+    render(<Chat id="c1" initialMessages={[question]} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(fetch).toHaveBeenCalledOnce();
+    const [, init] = fetch.mock.calls[0];
+    expect(JSON.parse(String(init.body)).messages).toEqual([question]);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
 });
