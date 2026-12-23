@@ -11,7 +11,11 @@ import { scriptedModel } from "@/lib/chat-test-utils";
 import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
-import { addFillerRequests, clearRequests } from "@/lib/test-db";
+import {
+  addFillerRequests,
+  clearRateLimits,
+  clearRequests,
+} from "@/lib/test-db";
 
 import { NO_VISITOR } from "@/lib/visitor";
 import { withVisitor } from "@/lib/visitor-test-utils";
@@ -42,17 +46,36 @@ const line = (say: string, done: boolean) => ({
 const filing = () =>
   scriptedModel(line("Filing it.", true), { text: JSON.stringify(printer) });
 
-function postVoice(body: string) {
+function postVoice(body: string, headers: Record<string, string> = {}) {
   return POST(
     new Request("http://localhost/api/voice", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headers },
       body,
     }),
   );
 }
 
 const send = (body: unknown) => postVoice(JSON.stringify(body));
+
+const sendFrom = (forwardedFor?: string) =>
+  postVoice(
+    JSON.stringify({ turns }),
+    forwardedFor ? { "x-forwarded-for": forwardedFor } : {},
+  );
+
+// A call of `count` turns, which starts and ends with the caller's.
+const callOf = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    speaker: (count - index) % 2 ? "caller" : "workbot",
+    text: "Yes.",
+  }));
+
+const withWorkbotTurn = (length: number) => [
+  ...turns,
+  { speaker: "workbot", text: "a".repeat(length) },
+  ...turns,
+];
 
 async function expectNothingFiled() {
   expect(await listRequests()).toEqual([]);
@@ -62,6 +85,7 @@ async function expectNothingFiled() {
 beforeEach(async () => {
   withVisitor();
   await clearRequests();
+  await clearRateLimits();
   vi.mocked(track).mockClear();
   vi.mocked(chatModel).mockReset().mockReturnValue(filing());
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -152,6 +176,9 @@ describe("POST /api/voice", () => {
         ],
       },
     ],
+    ["has a 50,000-character WorkBot turn", { turns: withWorkbotTurn(50_000) }],
+    ["has a WorkBot turn over 300 characters", { turns: withWorkbotTurn(301) }],
+    ["has over 100 turns", { turns: callOf(101) }],
   ])("returns 422 for a call that %s", async (_, body) => {
     const response = await send(body);
 
@@ -168,6 +195,45 @@ describe("POST /api/voice", () => {
     });
 
     expect(response.status).toBe(201);
+  });
+
+  it.each([
+    ["a WorkBot turn of exactly 300 characters", withWorkbotTurn(300)],
+    ["exactly 100 turns", callOf(100)],
+  ])("accepts a call with %s", async (_, turns) => {
+    expect((await send({ turns })).status).toBe(201);
+  });
+
+  describe("rate limit", () => {
+    async function useUp(forwardedFor?: string) {
+      for (let call = 0; call < 60; call++) {
+        expect((await sendFrom(forwardedFor)).status).toBe(200);
+      }
+      vi.mocked(chatModel).mockClear();
+    }
+
+    beforeEach(() => {
+      vi.mocked(chatModel).mockImplementation(() =>
+        scriptedModel(line("Since when?", false)),
+      );
+    });
+
+    it("answers 429 and calls no model past 60 calls from an address", async () => {
+      await useUp("203.0.113.1");
+
+      const response = await sendFrom("203.0.113.1, 198.51.100.7");
+
+      expect(response.status).toBe(429);
+      ErrorResponseSchema.parse(await response.json());
+      expect(chatModel).not.toHaveBeenCalled();
+      expect((await sendFrom("203.0.113.2")).status).toBe(200);
+    });
+
+    it("counts callers without an address together", async () => {
+      await useUp();
+
+      expect((await sendFrom()).status).toBe(429);
+    });
   });
 
   it("returns 502 when both lines are over 300 characters", async () => {
