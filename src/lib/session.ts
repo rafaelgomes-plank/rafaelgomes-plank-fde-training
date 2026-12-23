@@ -74,7 +74,7 @@ export class Session {
     this.model = model;
   }
 
-  // Keeps the exchange only when the reply completes.
+  // Keeps the exchange only when the reply completes with text or tool calls.
   async send(text: string, events: StreamEvents): Promise<string> {
     const { provider, model } = this;
     const user: Message = { role: "user", content: text };
@@ -107,7 +107,7 @@ export class Session {
       });
     const assistant: Message = { role: "assistant", content: reply };
     if (calls.length > 0) assistant.calls = calls;
-    this.messages.push(user, assistant);
+    if (reply || calls.length > 0) this.messages.push(user, assistant);
     this.addTurn(provider, model, usage);
     await this.trace(provider, model, usage, performance.now() - started);
     return reply;

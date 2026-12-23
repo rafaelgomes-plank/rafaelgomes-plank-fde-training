@@ -300,7 +300,10 @@ const parsed = new WeakMap<Uint8Array, Promise<PDFDocument>>();
 export function loadPdf(data: Uint8Array): Promise<PDFDocument> {
   let loading = parsed.get(data);
   if (!loading) {
-    loading = PDFDocument.load(data, { ignoreEncryption: true });
+    // The empty password decrypts an owner-password PDF; one that needs a password stays encrypted.
+    loading = PDFDocument.load(data, { password: "" }).catch(() =>
+      PDFDocument.load(data, { ignoreEncryption: true }),
+    );
     parsed.set(data, loading);
   }
   return loading;
