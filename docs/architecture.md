@@ -35,7 +35,7 @@ flowchart TB
   engine["Workflow engine: Inngest<br/>document-approval, reminders, watch"]
   db[("Database: Postgres with pgvector<br/>Work: requests, reports, recordings, documents<br/>Inbox: uploads in progress, notifications<br/>Chat: memories, summaries, notes<br/>Knowledge: chunks, searched by words and meaning<br/>Operations: traces, prompt versions, rate limits")]
 
-  subgraph models["Models: each task has a fixed size, CHAT_PROVIDER picks the provider"]
+  subgraph models["Models: each task has a fixed size, CHAT_PROVIDER sets the provider, with exceptions"]
     large["Large: claude-sonnet-5-5 or gpt-5.5<br/>chat replies, research analyst, page generation"]
     small["Small: claude-haiku-5-5 or gpt-5.4-mini<br/>specialists, browser agent, intake, voice,<br/>classification, extraction, recordings,<br/>chat memory and summaries"]
   end
@@ -85,7 +85,9 @@ A chat question usually needs a few lookups in one short exchange, so one agent 
 
 ### Models and prices
 
-The [diagram](#system) shows which size answers each task. Prices are in dollars per million tokens, input / output:
+The [diagram](#system) shows which size answers each task. `CHAT_PROVIDER` picks the provider, but it doesn't change 5 commands: `pnpm chat` takes `--provider`, which is `claude-cli` by default; `pnpm browse`, `pnpm scrape` and `pnpm compare:retrieval` always call Anthropic; and `pnpm explain` runs on the Claude Code sign-in.
+
+Prices are in dollars per million tokens, input / output:
 
 | Size  | Anthropic                         | OpenAI                        |
 | ----- | --------------------------------- | ----------------------------- |
@@ -161,7 +163,11 @@ Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
 
 - Every agent has a step or turn limit. The analyst and its specialists also stop on dollars and seconds, checked after each step, so the last step can go slightly over.
 - A chat visitor can send 20 messages in 5 minutes.
-- Calls to outside services have a time limit, such as 10 seconds for a web page and 90 for an extraction.
+- Many calls to outside services have a time limit, such as 10 seconds for a web page and 90 for an extraction. WorkBot sets none on these:
+  - The chat's reply, summary and memory calls, and page generation. On Vercel, only the route's `maxDuration` ends them.
+  - The model calls of `pnpm chat` and its `/research`, of `pnpm explain`, and of the traditional RAG answers in `pnpm compare:retrieval`.
+  - Events sent to Inngest, and Postgres queries, where only connecting is limited, to 3 seconds.
+  - The PostHog MCP server's requests.
 - One investigation runs per request at a time.
 
 **Retries**
@@ -188,7 +194,7 @@ Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
 - Text from web pages and documents is marked as data, so the model is told not to follow instructions in it.
 - `read_url` refuses private addresses, and the web specialist opens only addresses that a search returned or the question names.
 - The chat reads only the FAQ and policies, and has no tool that writes.
-- The browser agent is read-only: every request that could send data is blocked.
+- The browser agent is read-only in that only GET and HEAD requests pass. It can still send data in a GET address, though not to another site when the start is private or a file.
 - `write_report` refuses a citation that no saved finding has.
 - `watch` alerts `ops` when over 10% of the last hour's calls failed, once there are at least 10, or when a day's spend passes `ALERT_DAILY_DOLLARS`.
 
