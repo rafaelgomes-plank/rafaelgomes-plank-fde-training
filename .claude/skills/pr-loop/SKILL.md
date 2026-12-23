@@ -43,7 +43,7 @@ Implementation, boilerplate and refactoring are yours; tests are the issue's Tes
 ## 3. Build
 
 1. Branch `feat/<ISSUE-ID>` from `origin/main`, and move the issue to In Progress.
-2. Implement, with the tests the issue's Test section lists and the extra ones approved at the spec gate, and no others. Test each behavior once, at the layer that shows it most directly: never write a test that checks what another test already checks.
+2. Implement, without deviating from the settled issue and from what was settled on the spec/architecture gate, and with the tests the issue's Test section lists and the extra ones approved at the spec gate, and no others. Test each behavior once, at the layer that shows it most directly: never write a test that checks what another test already checks.
 3. Run `pnpm check` until it passes, and smoke-test anything runnable (a server, route or page).
 
 ## 4. Ship
