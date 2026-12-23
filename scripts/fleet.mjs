@@ -5,7 +5,7 @@ import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { parseArgs, promisify } from "node:util";
+import { parseArgs, promisify, stripVTControlCharacters } from "node:util";
 
 const USAGE = `Usage:
   node scripts/fleet.mjs file <tasks.md>
@@ -29,17 +29,20 @@ const FIRST_SECONDS = 10_000;
 // The CLI can't tell when a cloud session has stopped, so its slot is freed after this long.
 const CLOUD_LIMIT = 120 * MINUTE;
 const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"];
+const LOCAL_COMMANDS = [
+  "pnpm",
+  "git",
+  "gh pr create",
+  "gh pr view",
+  "gh issue view",
+];
 const LOCAL_TOOLS = [
-  "Edit",
-  "Write",
-  "Read",
-  "Glob",
-  "Grep",
-  "Bash(pnpm:*)",
-  "Bash(git:*)",
-  "Bash(gh pr create:*)",
-  "Bash(gh pr view:*)",
-  "Bash(gh issue view:*)",
+  ...["Edit", "Write", "Read", "Glob", "Grep"],
+  // The rtk hook, where it's installed, puts `rtk` before a command.
+  ...LOCAL_COMMANDS.flatMap((name) => [
+    `Bash(${name}:*)`,
+    `Bash(rtk ${name}:*)`,
+  ]),
 ];
 
 const run = promisify(execFile);
@@ -275,7 +278,7 @@ async function startCloud(issue) {
   const cloudId = output.match(/\b(?:session|cse)_[A-Za-z0-9]+/)?.[0];
   if (!cloudId)
     throw new Error(
-      `claude --cloud gave no session id. If it's waiting for the trust dialog, run \`claude\` here once. Output: ${JSON.stringify(output.slice(-500))}`,
+      `claude --cloud gave no session id. If it asks to upload the repository, install the Claude GitHub App on it: https://github.com/apps/claude/installations/new. If it asks for trust, run \`claude\` here once. Output: ${JSON.stringify(stripVTControlCharacters(output).slice(-500))}`,
     );
   return { lane: "cloud", cloudId, startedAt: Date.now() };
 }
