@@ -239,15 +239,17 @@ export const documentApproval = inngest.createFunction(
           .run("ask-for-review", () =>
             final(() => askForReview(id, kind, extraction)),
           )
-          .then((recipient) =>
-            step.run("notify-team", () =>
+          .then((recipient) => {
+            // A run saved before this step existed replays null: its team was told.
+            if (recipient === null) return;
+            return step.run("notify-team", () =>
               notify(
                 recipient,
                 reviewMessage(kind, extraction.review),
                 INBOX_LINK,
               ),
-            ),
-          ),
+            );
+          }),
         step.waitForEvent("review", {
           event: documentReviewed,
           match: "data.id",

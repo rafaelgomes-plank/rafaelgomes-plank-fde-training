@@ -93,11 +93,15 @@ function modelSteps(extraction: Extraction) {
 
 // A mocked `review` step fails the engine's event check, so the step tool is
 // replaced instead, with the reviewer's answer.
-function afterReview(id: string, answer: unknown) {
+function afterReview(
+  id: string,
+  answer: unknown,
+  steps: { id: string; handler: () => unknown }[] = [],
+) {
   return new InngestTestEngine({
     function: documentApproval,
     events: received(id),
-    steps: modelSteps(UNSURE),
+    steps: [...modelSteps(UNSURE), ...steps],
     transformCtx: (raw) => {
       const ctx = mockCtx(raw);
       ctx.step.waitForEvent = vi.fn(async () => answer) as never;
@@ -238,6 +242,22 @@ describe("document-approval", () => {
           "An invoice in the inbox needs a review: check Due date, Total.",
         link: INBOX_LINK,
       }),
+    ]);
+  });
+
+  // Before #124 `ask-for-review` also told the team and returned nothing, which
+  // a run already waiting replays as null.
+  it("answers a run whose saved review step has no team", async () => {
+    const id = await receiveScan();
+
+    const { error } = await afterReview(id, reviewed(id, "rejected"), [
+      { id: "ask-for-review", handler: () => null },
+    ]).execute();
+
+    expect(error).toBeUndefined();
+    expect(await getItem(id)).toMatchObject({ status: "rejected" });
+    expect(await listNotifications()).toEqual([
+      expect.objectContaining({ recipient: UPLOADER }),
     ]);
   });
 
