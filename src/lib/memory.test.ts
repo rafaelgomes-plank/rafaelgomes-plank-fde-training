@@ -14,7 +14,7 @@ import {
   recall,
   remember,
 } from "@/lib/memory";
-import { clearMemories } from "@/lib/test-db";
+import { clearMemories, clearSummaries } from "@/lib/test-db";
 
 vi.mock("@/lib/chat", () => ({ chatModel: vi.fn() }));
 
@@ -32,6 +32,7 @@ beforeEach(async () => {
   vi.restoreAllMocks();
   vi.mocked(chatModel).mockReset();
   await clearMemories();
+  await clearSummaries();
 });
 
 describe("the memories table", () => {
@@ -90,6 +91,20 @@ describe("the memories table", () => {
     expect(await texts(ana)).toEqual([]);
     expect(await texts(ben)).toEqual([finance.text]);
   });
+
+  it("forgets one person's conversation summaries, and keeps another's", async () => {
+    await db.query(
+      `INSERT INTO conversation_summaries (visitor, chat, through, summary)
+       VALUES ($1, 'a', 'm1', 'x'), ($1, 'b', 'm1', 'x'), ($2, 'a', 'm1', 'x')`,
+      [ana, ben],
+    );
+
+    await forgetAll(ana);
+
+    expect(
+      await db.query("SELECT visitor FROM conversation_summaries"),
+    ).toEqual([{ visitor: ben }]);
+  });
 });
 
 describe("memoryNote", () => {
@@ -110,19 +125,27 @@ describe("memoryNote", () => {
 });
 
 describe("extractMemories", () => {
-  it("sends the exchange as the prompt and the known facts as instructions", async () => {
+  it("sends the message as the prompt and the known facts as instructions", async () => {
     const model = mockObjectModel({ memories: [bullets] });
+    const reply = "Text quoted from a web page.";
 
-    expect(await extractMemories(model, exchange, [finance])).toEqual([
-      bullets,
-    ]);
+    expect(
+      await extractMemories(model, { ...exchange, assistant: reply }, [
+        finance,
+      ]),
+    ).toEqual([bullets]);
 
     const [system, user] = model.doGenerateCalls[0].prompt;
     expect(system.content).toContain(finance.text);
     expect(system.content).toContain(new Date().toISOString().slice(0, 10));
     expect(user.content).toEqual([
-      expect.objectContaining({ text: JSON.stringify(exchange) }),
+      expect.objectContaining({
+        text: JSON.stringify({ user: exchange.user }),
+      }),
     ]);
+    expect(JSON.stringify(model.doGenerateCalls[0].prompt)).not.toContain(
+      reply,
+    );
   });
 
   it("asks for at most 3 facts of at most 200 characters", async () => {

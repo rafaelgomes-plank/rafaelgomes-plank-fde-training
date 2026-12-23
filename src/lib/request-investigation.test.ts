@@ -6,6 +6,7 @@ import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import { type Scripted, scriptedModel } from "@/lib/chat-test-utils";
 import { cliModel } from "@/lib/cli-model";
 import { query } from "@/lib/db";
+import { investigate } from "@/lib/investigate";
 import {
   claimInvestigation,
   latestReport,
@@ -21,6 +22,10 @@ vi.mock("@/lib/chat", async (original) => ({
   ...(await original<typeof import("@/lib/chat")>()),
   chatModel: vi.fn(),
 }));
+vi.mock("@/lib/investigate", async (original) => {
+  const actual = await original<typeof import("@/lib/investigate")>();
+  return { ...actual, investigate: vi.fn(actual.investigate) };
+});
 
 const LIMITS = "policies/refunds#refund-limits";
 
@@ -88,6 +93,15 @@ describe("investigateAndSave", () => {
     });
     expect(await getRequest(id)).toEqual(before);
     expect(await claimInvestigation(id)).toBeDefined();
+  });
+
+  it("runs for at most 270 seconds, which leaves time to save the report", async () => {
+    const id = await newRequest();
+    useModels(scriptedModel({ text: "Nothing found." }));
+    await investigateAndSave(id);
+
+    const [, , options] = vi.mocked(investigate).mock.lastCall!;
+    expect(options?.limits?.seconds).toBeLessThanOrEqual(270);
   });
 
   it("gives the agents the request's text as data that can't close its tag", async () => {

@@ -19,6 +19,7 @@ import {
   MAX_DOCUMENT_BYTES,
   TOO_LARGE,
 } from "@/lib/document-limits";
+import { allow } from "@/lib/rate-limit";
 import {
   REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
@@ -28,6 +29,11 @@ import { toRequestValidationIssues } from "@/lib/validation";
 
 // Seconds a filing may take, for its 2 model calls.
 export const maxDuration = 120;
+
+// Uploads one address may send in any 5 minutes.
+const RATE = { limit: 20, per: 5 * 60_000 };
+const TOO_MANY_UPLOADS =
+  "You've uploaded a lot of documents. Try again in a few minutes.";
 
 // TODO(auth): require an authenticated caller.
 
@@ -149,7 +155,18 @@ function toErrorResponse(error: unknown): Response {
   throw error;
 }
 
+// Vercel puts the caller's address first. Callers without one share a key.
+function rateKey(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for") ?? "";
+  return `documents:${forwarded.split(",")[0].trim()}`;
+}
+
 export async function POST(request: Request) {
+  if (!(await allow(rateKey(request), RATE))) {
+    return Response.json({ error: TOO_MANY_UPLOADS } satisfies ErrorResponse, {
+      status: 429,
+    });
+  }
   return withTrace({ tenant: "api", name: "documents" }, () =>
     fileDocument(request),
   );

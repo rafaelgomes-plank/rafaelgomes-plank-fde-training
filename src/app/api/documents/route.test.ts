@@ -13,7 +13,11 @@ import { listDocuments } from "@/lib/documents";
 import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
-import { addFillerRequests, clearRequests } from "@/lib/test-db";
+import {
+  addFillerRequests,
+  clearRateLimits,
+  clearRequests,
+} from "@/lib/test-db";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/chat", async (importOriginal) => ({
@@ -59,11 +63,11 @@ function complaintModel() {
   );
 }
 
-function postJson(body: string) {
+function postJson(body: string, headers?: Record<string, string>) {
   return POST(
     new Request("http://localhost/api/documents", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headers },
       body,
     }),
   );
@@ -92,7 +96,15 @@ async function expectNothingStored() {
   expect(track).not.toHaveBeenCalled();
 }
 
+// Uses up an address's calls with bodies that never reach the model.
+async function reachLimit(headers?: Record<string, string>) {
+  for (let call = 0; call < 20; call++) {
+    expect((await postJson("{not json", headers)).status).toBe(400);
+  }
+}
+
 beforeEach(async () => {
+  await clearRateLimits();
   await clearRequests();
   vi.mocked(track).mockReset();
   vi.mocked(chatModel).mockReset().mockReturnValue(complaintModel());
@@ -266,5 +278,34 @@ describe("POST /api/documents", () => {
     expect(await response.json()).toEqual({
       error: REQUEST_STORE_FULL_MESSAGE,
     });
+  });
+
+  it("returns 429 past 20 calls from one address, without calling the model", async () => {
+    await reachLimit({ "x-forwarded-for": "203.0.113.1, 10.0.0.1" });
+
+    const response = await postJson(JSON.stringify({ text: EMAIL_TEXT }), {
+      "x-forwarded-for": "203.0.113.1, 10.0.0.2",
+    });
+
+    expect(response.status).toBe(429);
+    ErrorResponseSchema.parse(await response.json());
+    expect(chatModel).not.toHaveBeenCalled();
+    await expectNothingStored();
+  });
+
+  it("lets another address upload once one is past the limit", async () => {
+    await reachLimit({ "x-forwarded-for": "203.0.113.1" });
+
+    const response = await postJson(JSON.stringify({ text: EMAIL_TEXT }), {
+      "x-forwarded-for": "203.0.113.2",
+    });
+
+    expect(response.status).toBe(201);
+  });
+
+  it("counts callers without an address together", async () => {
+    await reachLimit();
+
+    expect((await postJson("{not json")).status).toBe(429);
   });
 });

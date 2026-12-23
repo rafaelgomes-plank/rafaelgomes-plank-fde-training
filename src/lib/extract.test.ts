@@ -2,7 +2,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { PDFDocument } from "@cantoo/pdf-lib";
+import {
+  decodePDFRawStream,
+  type PDFArray,
+  PDFDocument,
+  type PDFRawStream,
+} from "@cantoo/pdf-lib";
 import type { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -16,6 +21,7 @@ import {
   MAX_TEXT_CHARS,
   type Source,
   sourceFromPath,
+  splitPdf,
 } from "@/lib/extract";
 import { WebError } from "@/lib/web";
 
@@ -477,6 +483,55 @@ describe("a PDF over 20 pages", () => {
     );
 
     expect(result.attempts).toBe(2);
+  });
+});
+
+describe("splitPdf", () => {
+  async function textPdf(userPassword?: string): Promise<Uint8Array> {
+    const pdf = await PDFDocument.create();
+    for (let i = 0; i < 22; i++) pdf.addPage().drawText(`Page ${i}`);
+    if (userPassword !== undefined) {
+      pdf.encrypt({ ownerPassword: "owner", userPassword });
+    }
+    return pdf.save();
+  }
+
+  // Whether each page of each part inflates to the text drawn on it.
+  async function readable(parts: Uint8Array[]): Promise<boolean[]> {
+    const docs = await Promise.all(
+      parts.map((part) => PDFDocument.load(part, { ignoreEncryption: true })),
+    );
+    return docs
+      .flatMap((doc) => doc.getPages())
+      .map((page, i) => {
+        const hex = Buffer.from(`Page ${i}`).toString("hex").toUpperCase();
+        const contents = page.node.Contents() as PDFArray;
+        try {
+          return contents.asArray().some((ref) => {
+            const stream = page.doc.context.lookup(ref) as PDFRawStream;
+            const bytes = decodePDFRawStream(stream).decode();
+            return Buffer.from(bytes).includes(`<${hex}>`);
+          });
+        } catch {
+          return false;
+        }
+      });
+  }
+
+  it.each([
+    ["has no password", undefined],
+    ["has only an owner password", ""],
+  ])("makes readable parts of a PDF that %s", async (_, userPassword) => {
+    const parts = await splitPdf(await textPdf(userPassword));
+
+    expect(parts).toHaveLength(2);
+    expect(await readable(parts)).toEqual(Array(22).fill(true));
+  });
+
+  it("can't read a PDF that needs a password to open", async () => {
+    const parts = await splitPdf(await textPdf("secret"));
+
+    expect(await readable(parts)).toEqual(Array(22).fill(false));
   });
 });
 
