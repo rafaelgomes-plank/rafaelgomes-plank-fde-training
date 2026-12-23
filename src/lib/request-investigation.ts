@@ -17,6 +17,9 @@ import { getRequest } from "@/lib/requests";
 // Says why no report was saved. Anyone can read it, so raw errors go to the log.
 export type InvestigationState = { problem?: string };
 
+// Under the request page's 300 s maxDuration, so the report is still saved.
+const SECONDS = 270;
+
 const FAILED = "The investigation failed. Try again later.";
 
 const STOPPED: Record<Exclude<Stopped, "answered">, string> = {
@@ -60,6 +63,7 @@ async function runAndSave(
   const { stopped, error, report, findings, total } = await investigate(
     questionFor(request),
     models,
+    { limits: { seconds: SECONDS } },
   );
   if (stopped !== "answered") {
     logProblem(request.id, `stopped (${stopped})${error ? `: ${error}` : ""}`);

@@ -11,7 +11,11 @@ import { mockObjectModel, scriptedModel } from "@/lib/chat-test-utils";
 import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
-import { addFillerRequests, clearRequests } from "@/lib/test-db";
+import {
+  addFillerRequests,
+  clearRateLimits,
+  clearRequests,
+} from "@/lib/test-db";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/chat", async (importOriginal) => ({
@@ -27,17 +31,20 @@ const printer = {
   priority: RequestPriority.High,
 };
 
-function postIntake(body: string) {
+function postIntake(body: string, headers: Record<string, string> = {}) {
   return POST(
     new Request("http://localhost/api/intake", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headers },
       body,
     }),
   );
 }
 
 const send = (text: unknown) => postIntake(JSON.stringify({ message: text }));
+
+const sendFrom = (forwardedFor: string) =>
+  postIntake(JSON.stringify({ message }), { "x-forwarded-for": forwardedFor });
 
 async function expectNothingFiled() {
   expect(await listRequests()).toEqual([]);
@@ -46,6 +53,7 @@ async function expectNothingFiled() {
 
 beforeEach(async () => {
   await clearRequests();
+  await clearRateLimits();
   vi.mocked(track).mockClear();
   vi.mocked(chatModel).mockReset().mockReturnValue(mockObjectModel(printer));
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -168,5 +176,23 @@ describe("POST /api/intake", () => {
     const data = ErrorResponseSchema.parse(await response.json());
     expect(data.error).toBe(REQUEST_STORE_FULL_MESSAGE);
     expect(track).not.toHaveBeenCalled();
+  });
+
+  it("refuses an address's 21st call in 5 minutes and still files for another", async () => {
+    for (let i = 0; i < 20; i++) await sendFrom("203.0.113.1");
+    expect(await listRequests()).toHaveLength(20);
+    vi.mocked(chatModel).mockClear();
+
+    const refused = await sendFrom("203.0.113.1, 198.51.100.7");
+
+    expect(refused.status).toBe(429);
+    ErrorResponseSchema.parse(await refused.json());
+    expect(chatModel).not.toHaveBeenCalled();
+    expect(await listRequests()).toHaveLength(20);
+
+    const other = await sendFrom("203.0.113.2");
+
+    expect(other.status).toBe(201);
+    expect(await listRequests()).toHaveLength(21);
   });
 });
