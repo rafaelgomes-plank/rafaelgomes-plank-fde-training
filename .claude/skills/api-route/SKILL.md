@@ -4,7 +4,7 @@ description: Scaffolds a Next.js API route handler in src/app/api/<name>/ with Z
 argument-hint: <route-name> [METHOD...]
 ---
 
-Create the `$0` API route and its tests, for the HTTP methods listed after the name in `$ARGUMENTS` (e.g. `GET POST`). If no name was given, ask for one.
+Arguments: `$ARGUMENTS`. The first is the route's name, and any after it are HTTP methods (e.g. `GET POST`). Create that API route and its tests, for those methods. If no name was given, ask for one.
 
 1. Derive the kebab-case folder name from the name. If `src/app/api/<kebab-name>/` already exists, stop.
 2. Read `AGENTS.md`, `src/app/api/health/route.ts`, and `node_modules/next/dist/docs/app/api-reference/file-conventions/route.md` for reference of the style you should match. If `zod` is not in `package.json`, add it with `pnpm add zod`.

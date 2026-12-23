@@ -1,6 +1,6 @@
 ---
 name: pr-loop
-description: Runs the development loop for one Linear issue: read the issue and its designs, confirm the spec and architecture with the user, build and test, open the PR, review it, and fix the review points the user picks.
+description: "Runs the development loop for one Linear issue: read the issue and its designs, confirm the spec and architecture with the user, build and test, open the PR, review it, and fix the review points the user picks."
 argument-hint: "<issue-id, e.g. WB-21>"
 disable-model-invocation: true
 ---
@@ -15,7 +15,7 @@ Time the whole loop. Before anything else, append `$(date +%s) start` to `.git/p
 
 ## 1. Read
 
-The Linear issue with its comments and linked issues, any Figma links (through the Figma MCP tools), the code it touches, and any `CLAUDE.md` in those folders.
+The Linear issue with its comments and linked issues, any Figma links (through the Figma MCP tools), the code it touches, and any `AGENTS.md` in those folders.
 
 ## 2. Gate: spec and architecture
 
