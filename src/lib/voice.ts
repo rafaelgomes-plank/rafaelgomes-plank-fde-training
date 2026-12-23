@@ -19,6 +19,7 @@ import type { Turn } from "@/lib/voice-model";
 
 const LINE_TIMEOUT_MS = 20_000;
 const MAX_LINE_TOKENS = 512;
+const MAX_QUESTIONS = 2;
 
 export const MAX_SAY_LENGTH = 300;
 
@@ -117,6 +118,13 @@ export function callerWords(turns: readonly Turn[]): string {
     .join("\n\n");
 }
 
+function hasAskedEnough(turns: readonly Turn[]): boolean {
+  const questions = turns.filter(
+    (turn) => turn.speaker === "workbot" && turn.text.includes("?"),
+  );
+  return questions.length >= MAX_QUESTIONS;
+}
+
 export function filedLine({ title, team }: WorkRequest): string {
   return `I've filed "${title}" with the ${REQUEST_TEAM_LABELS[team]} team. Goodbye.`;
 }
@@ -126,7 +134,9 @@ export async function voiceTurn(
   model: LanguageModel,
 ): Promise<VoiceReply> {
   const line = await nextLine(turns, model);
-  if (!line.done) return { say: line.say, done: false };
+  if (!line.done && !hasAskedEnough(turns)) {
+    return { say: line.say, done: false };
+  }
   const request = await intake(callerWords(turns), model);
   return { say: filedLine(request), done: true, request };
 }
