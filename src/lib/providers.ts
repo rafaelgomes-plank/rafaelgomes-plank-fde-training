@@ -674,11 +674,7 @@ export function claudeCli(options?: ClaudeCliOptions): Provider {
       // Read once the output ends; until then, a failed spawn must not go unhandled.
       exited.catch(() => {});
       let stderr = "";
-      // Only the end is kept: it goes into the error, and the CLI can print a lot.
-      child.stderr.on(
-        "data",
-        (chunk) => (stderr = (stderr + chunk).slice(-4096)),
-      );
+      child.stderr.on("data", (chunk) => (stderr += chunk));
       child.stdin.on("error", () => {});
       child.stdin.end(cliPrompt(completion.messages));
 
@@ -760,13 +756,12 @@ function parseJson(text: string) {
 }
 
 // The CLI takes one prompt, so earlier turns are written out as a transcript.
-// Every "<" is escaped, so a message can't close its tag and fake a turn.
 function cliPrompt(messages: Message[]): string {
   if (messages.length === 1) return messages[0].content;
   return messages
     .map(
       ({ role, content }) =>
-        `<${role}>${content.replaceAll("<", "&lt;")}</${role}>`,
+        `${role === "user" ? "User" : "Assistant"}: ${content}`,
     )
     .join("\n\n");
 }
