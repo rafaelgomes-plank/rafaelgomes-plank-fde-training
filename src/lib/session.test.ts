@@ -94,6 +94,20 @@ describe("send", () => {
     ]);
   });
 
+  it("sends no empty message on the turn after an empty reply", async () => {
+    const { provider, calls } = fakeProvider("fake", [
+      { text: [], usage: usage(1, 0) },
+      { text: ["Hello"], usage: usage(1, 1) },
+    ]);
+    const session = new Session(provider, "small", "");
+
+    await session.send("Hi", { text: () => {} });
+    await session.send("Again", { text: () => {} });
+
+    expect(calls[1].messages).toEqual([{ role: "user", content: "Again" }]);
+    expect(session.turns).toHaveLength(2);
+  });
+
   it("uses the system prompt it holds at the time of each turn", async () => {
     const { provider, calls } = fakeProvider("fake", [
       { text: ["a"], usage: usage(1, 1) },
