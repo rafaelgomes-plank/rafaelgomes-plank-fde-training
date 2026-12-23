@@ -21,6 +21,12 @@ const reportElements: Components = {
   ...markdownElements,
   // A page the agents read could put a tracking image in the report.
   img: ({ alt }) => alt,
+  // A link could hide a phishing address behind its text.
+  a: ({ href, children }) => (
+    <>
+      {children} ({href})
+    </>
+  ),
 };
 
 function findingsCount(count: number): string {
@@ -47,7 +53,10 @@ function ReportBody({ report }: { report?: Report }) {
   if (!report) return <p className="text-muted-foreground">No research yet.</p>;
   return (
     <div className="flex flex-col gap-4 leading-7 wrap-anywhere">
-      <Markdown components={reportElements}>{report.report}</Markdown>
+      {/* Keeps unsafe addresses too: they're only shown as text. */}
+      <Markdown components={reportElements} urlTransform={(url) => url}>
+        {report.report}
+      </Markdown>
     </div>
   );
 }
