@@ -8,7 +8,7 @@ Closes <!-- Link the Linear issue or enter #123 for a GitHub brief. -->
 
 ## Session
 
-<!-- List each work session and what it covered. -->
+<!-- List each session with its CLI, what it covered, and its link (cloud) or id (local). -->
 
 ## Checks
 

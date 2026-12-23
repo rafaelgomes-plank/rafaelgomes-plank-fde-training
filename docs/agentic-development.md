@@ -15,7 +15,7 @@ The [brain](../brain/README.md) holds context instead of rules: what WorkBot is,
    1. Uses the Plan mode before edits that touch more than one package (plan documented in the PR)
    2. Builds the change on a `feat/WB-<n>` branch and runs `pnpm check`.
 3. The pull request fills in 4 sections: Brief, Plan, Session and Checks.
-4. CI runs the same checks, and a person reviews by reading the diff and checking if all of the acceptance criteria pass (and are enforced by a test). Then, the PR is merged.
+4. CI runs the same checks, and a person reviews by reading the diff and checking if all of the acceptance criteria pass (and are enforced by a test, where one applies). Then, the PR is merged.
 
 **Session links:** the Session section lists every session that worked on the change, with its CLI and what it covered. A cloud session is given as a link, and a local one as its id, which opens only on the machine that ran it.
 

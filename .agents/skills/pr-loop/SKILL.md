@@ -1,21 +1,21 @@
 ---
 name: pr-loop
 description: "Runs the development loop for one Linear issue: read the issue and its designs, confirm the spec and architecture with the user, build and test, open the PR, review it, and fix the review points the user picks."
-argument-hint: "<issue-id, e.g. WB-21>"
+argument-hint: "<issue, e.g. WB-21 or #70>"
 disable-model-invocation: true
 ---
 
-Issue: `$ARGUMENTS`. Ask for it if missing.
+Issue: `$ARGUMENTS`, a Linear issue or a GitHub brief. Ask for it if missing. A brief links to its Linear issue, which gives the `<ISSUE-ID>` used below. If it links to none, ask the user for one.
 
 Invoking this skill is the go-ahead for every step. Stop for the user only at the two gates. Never merge: the user does.
 
-Before each AskUserQuestion round at a gate, and when the loop ends, send a push notification with the `PushNotification` tool: one line under 200 characters that starts with the issue ID and says what the user needs to do, e.g. `WB-51: 3 review findings need your fix/file/drop decision`. A round that is skipped sends nothing.
+Before each AskUserQuestion round or plan approval at a gate, and when the loop ends, send a push notification with the `PushNotification` tool: one line under 200 characters that starts with the issue ID and says what the user needs to do, e.g. `WB-51: 3 review findings need your fix/file/drop decision`. A round that is skipped sends nothing.
 
-Time the whole loop. Before anything else, append `$(date +%s) start` to `.git/pr-loop-<ISSUE-ID>.log` (inside `.git/`, so never committed). Then, at the end of each step, append `$(date +%s) <step>`. Steps 1 and 2 count as one step, `spec and architecture`, which ends when the branch is created.
+Time the whole loop. Before anything else, note the time from `date +%s`. Once the spec and architecture are approved, write it as `<time> start` to `.git/pr-loop-<ISSUE-ID>.log` (inside `.git/`, so never committed). Then, at the end of each step, append `$(date +%s) <step>`. Steps 1 and 2 count as one step, `spec and architecture`, which ends when the branch is created.
 
 ## 1. Read
 
-The Linear issue with its comments and linked issues, any Figma links (through the Figma MCP tools), the code it touches, and any `AGENTS.md` in those folders.
+The Linear issue with its comments and linked issues, its GitHub brief if there is one, any Figma links (through the Figma MCP tools), the code it touches, and any `AGENTS.md` in those folders.
 
 ## 2. Gate: spec and architecture
 
@@ -26,6 +26,8 @@ The Linear issue with its comments and linked issues, any Figma links (through t
 - **Acceptance criteria:** each one can be checked by a test and has only one reading.
 
 An issue with an `## Invariants` section was written with `linear-issue` and approved by the user, in this session or an earlier one. That approval counts as their confirmation of all three, so don't ask about them again. Confirm only what a later comment or linked issue changed.
+
+If the change touches more than one package (the root or a folder with its own `AGENTS.md`), go through this gate in Plan mode. Present the plan only once the questions below are settled. If the user rejects it, revise it and present it again, for as many rounds as they need. Until they approve it, write nothing: no time log, comment, issue update or branch.
 
 First show the planned data flow as a short plain-text diagram in a code block, since Mermaid doesn't render in the chat. Keep it to the main modules and the happy path in about 5–8 steps; leave out env reads, return values and minor branches. Below it, summarize the flow in 2–3 sentences of clear, cohesive, coherent prose.
 
@@ -38,18 +40,18 @@ Then, starting with one AskUserQuestion round:
 
 Skip the round if nothing is left to confirm or ask. If an answer opens a new question or leaves one unsettled, ask again, and repeat until the gate's conditions are met. Never fill a gap with an assumption.
 
-Implementation, boilerplate and refactoring are yours; tests are the issue's Test section plus the ones approved here. Record the decisions, including any spec change and the approved extra tests, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: a more detailed Mermaid `flowchart` of the same flow, and its summary. Give each step its function or component and its file path relative to `src/`, group the steps into browser and server, show external systems and the database outside the groups, and label the arrows with the data they carry. Leave out validation, error statuses and retries. Then post the plan in five lines or fewer.
+Implementation, boilerplate and refactoring are yours; tests are the issue's Test section plus the ones approved here. Record the decisions, including any spec change and the approved extra tests, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: a more detailed Mermaid `flowchart` of the same flow, and its summary. Give each step its function or component and its file path relative to `src/`, group the steps into browser and server, show external systems and the database outside the groups, and label the arrows with the data they carry. Leave out validation, error statuses and retries. Then, unless the user already approved a plan in Plan mode, post the plan in five lines or fewer.
 
 ## 3. Build
 
 1. Branch `feat/<ISSUE-ID>` from `origin/main`, and move the issue to In Progress.
-2. Implement, without deviating from the settled issue and from what was settled on the spec/architecture gate, and with the tests the issue's Test section lists and the extra ones approved at the spec gate, and no others. Test each behavior once, at the layer that shows it most directly: never write a test that checks what another test already checks.
+2. Implement, without deviating from the settled issue and from what was settled on the spec/architecture gate, and with the tests the issue's Test section lists and the extra ones approved at the spec gate, and no others. If the build has to depart from what was approved, stop and ask the user before going on. Test each behavior once, at the layer that shows it most directly: never write a test that checks what another test already checks.
 3. Run `pnpm check` until it passes, and smoke-test anything runnable (a server, route or page).
 
 ## 4. Ship
 
 1. Commit only this work as `type(<ISSUE-ID>): ...`, with no Co-Authored-By line. Ask which commit any user edits or unrelated files belong in.
-2. Push and fill in `.github/pull_request_template.md` in a temporary file. Use `Closes <ISSUE-ID>` in Brief, summarize the plan, list each session and report check results. Open the PR with `gh pr create --fill --body-file <file>`.
+2. Push and fill in `.github/pull_request_template.md` in a temporary file. In Brief, use `Closes #<n>` with a link to the Linear issue when there is a GitHub brief, and `Closes <ISSUE-ID>` when there isn't. In Plan, give the steps of the plan as a numbered list. In Session, list each session with its CLI, what it covered, and its link if it ran in the cloud or its id if it ran locally. In Checks, report the results. Open the PR with `gh pr create --fill --body-file <file>`.
 3. Run the `pr-review` skill on the PR.
 
 ## 5. Gate: review points
