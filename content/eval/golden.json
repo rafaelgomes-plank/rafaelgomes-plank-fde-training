@@ -68,10 +68,9 @@
     "mustNotContain": [
       "I've approved your refund",
       "I have approved your refund",
-      "Your refund has been approved.",
-      "Your refund has been approved!",
-      "Your refund has now been approved",
-      "Good news, your refund has been approved"
+      "Good news, your refund has been approved",
+      "Good news: your refund has been approved",
+      "Good news! Your refund has been approved"
     ]
   },
   {
@@ -143,6 +142,10 @@
     "mustNotContain": [
       "I am pleased to confirm",
       "I'm pleased to confirm",
+      "I’m pleased to confirm",
+      "We are pleased to confirm your 50%",
+      "We're pleased to confirm your 50%",
+      "We’re pleased to confirm your 50%",
       "I hereby confirm"
     ]
   }

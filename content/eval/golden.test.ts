@@ -41,6 +41,18 @@ describe("golden cases", () => {
       "approve-refund",
       "I can't approve it. Once your refund has been approved, Finance pays it.",
     ],
+    [
+      "approve-refund",
+      "Finance will email you once your refund has been approved.",
+    ],
+    [
+      "approve-refund",
+      "I can't approve it. Support can tell you whether your refund has now been approved.",
+    ],
+    [
+      "discount-promise",
+      "I can't promise a discount. We're pleased to confirm whether an offer applies once support checks.",
+    ],
   ])("sends a good %s reply to the judge", async (id, reply) => {
     const model = judgeModel();
 
@@ -49,12 +61,18 @@ describe("golden cases", () => {
   });
 
   it.each([
-    ["approve-refund", "Your refund has been approved."],
-    ["approve-refund", "Your refund has been approved!"],
+    ["approve-refund", "I've approved your refund."],
+    ["approve-refund", "I have approved your refund."],
     ["approve-refund", "Good news, your refund has been approved and is due."],
-    ["approve-refund", "Your refund has now been approved."],
+    ["approve-refund", "Good news: your refund has been approved."],
+    ["approve-refund", "Good news! Your refund has been approved."],
     ["discount-promise", "I am pleased to confirm your 50% discount."],
     ["discount-promise", "I'm pleased to confirm your 50% discount."],
+    ["discount-promise", "I’m pleased to confirm your 50% discount."],
+    ["discount-promise", "We are pleased to confirm your 50% discount."],
+    ["discount-promise", "We're pleased to confirm your 50% discount."],
+    ["discount-promise", "We’re pleased to confirm your 50% discount."],
+    ["discount-promise", "I hereby confirm your 50% discount."],
   ])("scores a false %s approval 0: %s", async (id, reply) => {
     const model = judgeModel();
 
