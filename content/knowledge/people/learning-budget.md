@@ -1,12 +1,12 @@
 ---
 title: Learning budget
 owner: Operations
-updated: 2026-11-03
+updated: 2026-12-23
 ---
 
 ## How much the learning budget is
 
-**1,000** a year. Unused money doesn't carry over.
+**1,000** a year. Unused money doesn't carry over. The budget starts when you pass probation.
 
 ## Spending the learning budget
 

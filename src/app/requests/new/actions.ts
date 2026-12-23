@@ -37,7 +37,8 @@ function toFormErrors(error: unknown): NewRequestFormState["errors"] {
   if (error instanceof RequestStoreFullError) {
     return { form: [REQUEST_STORE_FULL_MESSAGE] };
   }
-  throw error;
+  console.error(`Saving a request: ${(error as Error).message}`);
+  return { form: ["We couldn't save your request. Try again."] };
 }
 
 function isOneOf<T extends string>(

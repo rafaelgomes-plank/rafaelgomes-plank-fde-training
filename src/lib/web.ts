@@ -73,9 +73,10 @@ for (const [address, prefix] of [
 
 function isBlockedHost(hostname: string): boolean {
   const host = hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
-  if (host === "localhost" || host.endsWith(".localhost")) return true;
-  if (host.endsWith(".internal")) return true;
-  return isBlockedAddress(host);
+  if (isIP(host)) return isBlockedAddress(host);
+  // A single label, such as localhost, is a name on the local network.
+  if (!host.includes(".")) return true;
+  return /\.(localhost|local|lan|internal)$/.test(host);
 }
 
 function isBlockedAddress(address: string): boolean {
@@ -241,6 +242,17 @@ type FetchOptions = {
   beforeRedirect?(url: URL): Promise<void>;
 };
 
+// The site chose the refused address, so the message doesn't repeat it.
+const REDIRECT_REFUSED = "The page redirected to an address that isn't allowed";
+
+function checkRedirect(location: string, from: URL): URL {
+  try {
+    return checkUrl(new URL(location, from).href);
+  } catch {
+    throw new WebError(REDIRECT_REFUSED);
+  }
+}
+
 async function fetchChecked(
   raw: string,
   { signal, beforeRedirect }: FetchOptions,
@@ -251,14 +263,20 @@ async function fetchChecked(
       url,
       { redirect: "manual", headers: { "User-Agent": USER_AGENT } },
       signal,
-    );
+    ).catch((error) => {
+      // After a redirect, the name that resolved to a private address is the site's choice.
+      if (hop > 0 && error instanceof PrivateAddressError) {
+        throw new WebError(REDIRECT_REFUSED);
+      }
+      throw error;
+    });
     if (!isRedirect(response.status)) return { response, url };
     const location = response.headers.get("location");
     await response.body?.cancel();
     if (!location) {
       throw new WebError(`${url.host} redirected without a location`);
     }
-    url = checkUrl(new URL(location, url).href);
+    url = checkRedirect(location, url);
     await beforeRedirect?.(url);
   }
   throw new WebError(`More than ${MAX_REDIRECTS} redirects`);
@@ -266,22 +284,48 @@ async function fetchChecked(
 
 type Body = { text: string; cut: boolean };
 
-async function readCapped(response: Response, host: string): Promise<Body> {
+// The charset in the header, or else in an HTML page's meta tag.
+function charsetOf(type: string, body: Buffer): string | undefined {
+  const header = /charset\s*=\s*["']?([\w.:-]+)/i.exec(type)?.[1];
+  if (header || !/html/i.test(type)) return header;
+  const head = body.toString("latin1", 0, 1024);
+  const meta = /<meta\s[^>]*charset\s*=\s*["']?([\w.:-]+)/i.exec(head)?.[1];
+  // A tag that reads as ASCII can't be in UTF-16.
+  if (!meta?.toLowerCase().startsWith("utf-16")) return meta;
+}
+
+function decoderFor(charset = "utf-8") {
+  try {
+    return new TextDecoder(charset);
+  } catch {
+    return new TextDecoder();
+  }
+}
+
+function decode(chunks: Uint8Array[], type: string, cut: boolean): Body {
+  const body = Buffer.concat(chunks);
+  // Streaming drops a character cut in half at the cap instead of decoding it as U+FFFD.
+  const decoder = decoderFor(charsetOf(type, body));
+  return { text: decoder.decode(body, { stream: cut }), cut };
+}
+
+async function readCapped(
+  response: Response,
+  type: string,
+  host: string,
+): Promise<Body> {
   if (!response.body) return { text: "", cut: false };
   const reader = response.body.getReader();
-  // Streaming drops a character cut in half at the cap instead of decoding it as U+FFFD.
-  const decoder = new TextDecoder();
-  let text = "";
+  const chunks: Uint8Array[] = [];
   let size = 0;
   try {
     while (size < MAX_BODY_BYTES) {
       const { done, value } = await reader.read();
-      if (done) return { text: text + decoder.decode(), cut: false };
-      const room = MAX_BODY_BYTES - size;
-      text += decoder.decode(value.subarray(0, room), { stream: true });
+      if (done) return decode(chunks, type, false);
+      chunks.push(value.subarray(0, MAX_BODY_BYTES - size));
       size += value.byteLength;
     }
-    return { text, cut: true };
+    return decode(chunks, type, true);
   } catch (error) {
     throw new WebError(
       `Couldn't read the page from ${host}: ${reasonOf(error)}`,
@@ -404,7 +448,7 @@ export async function fetchPage(
     await response.body?.cancel();
     throw new WebError(`The page from ${final.host} isn't text`);
   }
-  const { text, cut } = await readCapped(response, final.host);
+  const { text, cut } = await readCapped(response, type, final.host);
   return { url: final.href, html: text, type, cut };
 }
 
@@ -466,10 +510,13 @@ export async function searchWeb(
   );
   if (!parsed.success)
     throw new WebError("Brave Search sent an unexpected reply");
-  return (parsed.data.web?.results ?? []).slice(0, count).map((result) => ({
-    title: parse(result.title).text,
-    url: result.url,
-    // Brave marks matches with <strong>.
-    description: parse(result.description ?? "").text,
-  }));
+  return (parsed.data.web?.results ?? [])
+    .filter((result) => /^https?:$/.test(URL.parse(result.url)?.protocol ?? ""))
+    .slice(0, count)
+    .map((result) => ({
+      title: parse(result.title).text,
+      url: result.url,
+      // Brave marks matches with <strong>.
+      description: parse(result.description ?? "").text,
+    }));
 }

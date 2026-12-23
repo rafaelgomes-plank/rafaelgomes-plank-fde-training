@@ -6,11 +6,13 @@ const capabilities = [
   },
   {
     title: "Changes wait for approval",
+    planned: true,
     description:
       "WorkBot drafts updates in your CRM, ticketing and ERP, and nothing changes until a person approves it.",
   },
   {
     title: "Hands off to a person",
+    planned: true,
     description:
       "When it can't resolve something, it brings in a person and passes on the full context.",
   },
@@ -25,17 +27,22 @@ export default function Home() {
         </h1>
         <p className="text-xl leading-9 text-muted-foreground">
           WorkBot is an AI assistant that answers your employees and customers
-          from your company&apos;s knowledge base and policies, and does the
-          work in the systems you already use.
+          from your company&apos;s knowledge base and policies. Doing the work
+          in the systems you already use is planned.
         </p>
       </div>
       <ul className="grid gap-4 sm:grid-cols-3">
-        {capabilities.map(({ title, description }) => (
+        {capabilities.map(({ title, description, planned }) => (
           <li
             key={title}
             className="flex flex-col gap-2 rounded-xl border border-border bg-card p-6"
           >
             <h2 className="text-lg font-semibold">{title}</h2>
+            {planned && (
+              <span className="self-start rounded-full border border-border px-2 text-sm text-muted-foreground">
+                Planned
+              </span>
+            )}
             <p className="leading-7 text-muted-foreground">{description}</p>
           </li>
         ))}
