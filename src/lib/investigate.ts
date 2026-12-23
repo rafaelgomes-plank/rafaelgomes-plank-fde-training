@@ -54,7 +54,7 @@ const SYSTEM = {
 Work in this order:
 
 1. Ask the company's documents with ask_knowledge_base. Put everything the specialist needs in your question, since it sees only that question and the findings so far. Ask again, about what is missing, when an answer is incomplete.
-2. Use ask_web, when you have it, only for what the documents don't cover or when the question names a site.
+2. Use ask_web, when you have it, only for what the documents don't cover or when the question names a site. Never put facts from the company's documents in that question.
 3. Write the report with ${REPORT_TOOL}, last.
 
 A specialist can fail or stop early. Work with the findings it saved, ask in another way, or say in the report what is missing.
@@ -191,21 +191,21 @@ function browseSite(model: LanguageModel, launch: Launch): Tool {
         return { ok: true, output: untrusted(run.url, run.text) };
       }
       // The reason can quote the page, so it stays one short line without tags.
-      const reason = run.text.replace(/[\s<>]+/g, " ").slice(0, 300);
-      const problem = `The browser could not finish (${run.outcome}: ${reason})`;
+      const reason = `Reason: ${run.text.replace(/[\s<>]+/g, " ").slice(0, 300)}`;
+      const problem = `The browser could not finish (${run.outcome})`;
       try {
         const page = await readPage(url, signal);
         sawPage?.({ url: page.url, requested: url });
-        const text = untrusted(page.url, page.text.slice(0, FALLBACK_CHARS));
+        const text = page.text.slice(0, FALLBACK_CHARS);
         return {
           ok: true,
-          output: `${problem}. The page's text instead:\n${text}`,
+          output: `${problem}. Its reason and the page's text instead:\n${untrusted(page.url, `${reason}\n\n${text}`)}`,
         };
       } catch (error) {
         const unread = (error as Error).message;
         return {
           ok: false,
-          error: `${problem}, and its page couldn't be read: ${unread}`,
+          error: `${problem}, and its page couldn't be read: ${unread}\n${untrusted(url, reason)}`,
         };
       }
     },
@@ -294,6 +294,12 @@ function writeReport(notes: Notebook): Tool {
       "Delivers the finished report and ends the investigation. Call it once, after the specialists saved every finding the report uses.",
     input: z.object({ report: z.string().trim().min(1) }),
     run: async ({ report }) => {
+      const uncited = cited(withoutSourceList(report, notes)).size === 0;
+      if (uncited && notes.findings.length > 0) {
+        throw new Error(
+          "the report cites no source. Put a saved finding's number in brackets after every fact",
+        );
+      }
       const unknown = notes.unknown(report);
       if (unknown) {
         throw new Error(
@@ -305,7 +311,7 @@ function writeReport(notes: Notebook): Tool {
   });
 }
 
-function findingList({ findings }: Notebook): string {
+function findingList({ findings }: { findings: Finding[] }): string {
   return findings
     .map(({ text, source }) => `- ${text} [${source.number}]`)
     .join("\n");
@@ -446,7 +452,12 @@ export async function investigate(
     tools: Tool[],
   ) => {
     const ask = async (asked: string, signal?: AbortSignal) => {
-      const known = findingList(notes);
+      // A hostile page could get the web specialist to send company facts out.
+      const findings =
+        agent === "web"
+          ? notes.findings.filter(({ source }) => source.web)
+          : notes.findings;
+      const known = findingList({ findings });
       const result = await runAgent({
         model: models.specialist,
         system: SYSTEM[agent],

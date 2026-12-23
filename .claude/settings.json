@@ -18,6 +18,18 @@
     "deny": ["Read(./.env)", "Read(./.env.*)", "Bash(rm -rf:*)"]
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" != true ] || pnpm install --frozen-lockfile >&2",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",

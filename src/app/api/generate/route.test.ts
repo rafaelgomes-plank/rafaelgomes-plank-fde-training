@@ -16,7 +16,7 @@ import {
 import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import { mockModel, textStep } from "@/lib/chat-test-utils";
 import { createRequest } from "@/lib/requests";
-import { clearRequests } from "@/lib/test-db";
+import { clearRateLimits, clearRequests } from "@/lib/test-db";
 
 import { NO_VISITOR } from "@/lib/visitor";
 import { withVisitor } from "@/lib/visitor-test-utils";
@@ -99,6 +99,7 @@ beforeEach(async () => {
   vi.mocked(chatModel).mockReset();
   log = vi.spyOn(console, "error").mockImplementation(() => {});
   await clearRequests();
+  await clearRateLimits();
 });
 
 afterEach(() => {
@@ -114,6 +115,26 @@ describe("POST /api/generate", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: NO_VISITOR });
     expect(chatModel).not.toHaveBeenCalled();
+  });
+
+  it("answers 429 to a visitor over the limit, but not to another", async () => {
+    const model = useModel(mockModel(textStep(NEW_PAGE)));
+    for (let call = 0; call < 20; call++) {
+      const allowed = await post({ prompt: "A dashboard" });
+      expect(allowed.status).toBe(200);
+      await allowed.text();
+    }
+
+    const refused = await post({ prompt: "A dashboard" });
+
+    expect(refused.status).toBe(429);
+    ErrorResponseSchema.parse(await refused.json());
+    expect(model.doStreamCalls).toHaveLength(20);
+
+    withVisitor("7b9a2f4e-1c3d-4e5f-8a6b-0d1c2e3f4a5b");
+    const other = await post({ prompt: "A dashboard" });
+
+    expect(other.status).toBe(200);
   });
 
   it("streams a new page and gives the model the requests", async () => {

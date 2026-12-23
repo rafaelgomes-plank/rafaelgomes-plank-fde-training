@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/chat/route";
-import { ErrorResponseSchema } from "@/app/api/chat/types";
+import { ErrorResponseSchema, MESSAGE_TOO_LONG } from "@/app/api/chat/types";
 import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import { TOO_MANY_MESSAGES } from "@/lib/chat-message";
 import {
@@ -235,6 +235,66 @@ describe("POST /api/chat", () => {
     const { issues } = ErrorResponseSchema.parse(await response.json());
     expect(issues?.[0].path).toBe(path);
     expect(chatModel).not.toHaveBeenCalled();
+  });
+
+  it("refuses a newest message over 10,000 characters and calls no model", async () => {
+    const half = { type: "text", text: "a".repeat(5_000) };
+    const oversized = {
+      ...user(""),
+      parts: [half, half, { type: "text", text: "a" }],
+    };
+
+    const response = await post({ id: "c1", messages: [oversized] });
+
+    expect(response.status).toBe(400);
+    const { issues } = ErrorResponseSchema.parse(await response.json());
+    expect(issues?.[0]).toEqual({
+      path: "messages",
+      message: MESSAGE_TOO_LONG,
+    });
+    expect(chatModel).not.toHaveBeenCalled();
+  });
+
+  it("counts only typed text toward the limit", async () => {
+    vi.mocked(chatModel).mockReturnValue(mockModel(textStep(["Hi"])));
+    const message = user("a".repeat(10_000));
+    const reasoning = { type: "reasoning", text: "a".repeat(20_000) };
+
+    const response = await post({
+      id: "c1",
+      messages: [{ ...message, parts: [...message.parts, reasoning] }],
+    });
+
+    expect(response.status).toBe(200);
+    await readChunks(response);
+  });
+
+  it("accepts a newest message of exactly 10,000 characters", async () => {
+    vi.mocked(chatModel).mockReturnValue(mockModel(textStep(["Hi"])));
+
+    const response = await post({
+      id: "c1",
+      messages: [user("a".repeat(10_000))],
+    });
+
+    expect(response.status).toBe(200);
+    await readChunks(response);
+  });
+
+  it("answers a long history of normal messages", async () => {
+    vi.mocked(chatModel).mockReturnValue(mockModel(textStep(["Hi"])));
+    const history = Array.from({ length: 11 }, (_, i) => ({
+      ...user("a".repeat(1_000)),
+      id: `m${i}`,
+      role: i % 2 ? "assistant" : "user",
+    }));
+
+    const response = await post({ id: "c1", messages: history });
+
+    expect(response.status).toBe(200);
+    expect(await readChunks(response)).toContainEqual(
+      expect.objectContaining({ type: "text-delta", delta: "Hi" }),
+    );
   });
 
   it.each(["not json", "null", "[]"])("rejects %s with 400", async (body) => {

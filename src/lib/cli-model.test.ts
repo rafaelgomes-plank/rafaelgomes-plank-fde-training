@@ -94,7 +94,7 @@ describe("cliModel", () => {
     ).text();
 
     expect(readFileSync(join(dir, "stdin"), "utf8")).toBe(
-      "User: Hi\n\nAssistant: It is 1\n\nUser: Hi",
+      "<user>Hi</user>\n\n<assistant>It is 1</assistant>\n\n<user>Hi</user>",
     );
   });
 

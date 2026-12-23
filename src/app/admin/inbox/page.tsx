@@ -6,12 +6,13 @@ import {
   runReminders,
   uploadDocuments,
 } from "@/app/admin/inbox/actions";
+import { InboxRefresh } from "@/components/inbox-refresh";
 import { InboxTable } from "@/components/inbox-table";
 import { InboxUpload } from "@/components/inbox-upload";
 import { OutboxList } from "@/components/outbox-list";
 import { PendingButton } from "@/components/pending-button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { listInbox } from "@/lib/inbox";
+import { END_STATUSES, listInbox } from "@/lib/inbox";
 import { listNotifications } from "@/lib/notify";
 
 export const metadata: Metadata = {
@@ -19,7 +20,15 @@ export const metadata: Metadata = {
 };
 
 async function Documents() {
-  return <InboxTable items={await listInbox()} review={review} />;
+  const items = await listInbox();
+  return (
+    <>
+      <InboxTable items={items} review={review} />
+      <InboxRefresh
+        unfinished={items.some((item) => !END_STATUSES.includes(item.status))}
+      />
+    </>
+  );
 }
 
 async function Outbox() {

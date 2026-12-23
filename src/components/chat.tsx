@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 
+import { MESSAGE_TOO_LONG } from "@/app/api/chat/types";
 import { Message } from "@/components/message";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -35,6 +36,18 @@ function hasContent(message: ChatMessage | undefined): boolean {
 
 function isRateLimited(error: Error | undefined): boolean {
   return APICallError.isInstance(error) && error.statusCode === 429;
+}
+
+// Sending it again can't work, unlike after a rate limit.
+function isTooLong(error: Error | undefined): boolean {
+  if (!APICallError.isInstance(error)) return false;
+  return error.responseBody?.includes(MESSAGE_TOO_LONG) ?? false;
+}
+
+function errorText(error: Error | undefined): string {
+  if (isTooLong(error)) return MESSAGE_TOO_LONG;
+  if (isRateLimited(error)) return TOO_MANY_MESSAGES;
+  return "WorkBot couldn't finish this reply.";
 }
 
 type ChatProps = {
@@ -66,15 +79,19 @@ export function Chat({
     messages: initialMessages,
     throttle: THROTTLE_MS,
     onError(error) {
+      if (isTooLong(error)) return takeBack();
       if (isRateLimited(error) && !retried) takeBack();
     },
   });
   const list = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const wasBusy = useRef(false);
+  // A saved chat that is emptied must be saved too; a new one gets no entry.
+  const saved = useRef(initialMessages.length > 0);
 
-  const limited = isRateLimited(error);
+  const retryable = !isTooLong(error) && (!isRateLimited(error) || retried);
   const busy = status === "submitted" || status === "streaming";
+  const unanswered = status === "ready" && messages.at(-1)?.role === "user";
 
   // Before paint, so the list is locked as soon as the question shows.
   useLayoutEffect(() => {
@@ -82,7 +99,9 @@ export function Chat({
     wasBusy.current = busy;
     onBusyChange?.(busy);
     // Once per reply, however it ends, not once per token.
-    if (!busy && messages.length > 0) onMessages?.(messages);
+    if (busy || (messages.length === 0 && !saved.current)) return;
+    saved.current = true;
+    onMessages?.(messages);
   }, [busy, messages, onBusyChange, onMessages]);
 
   const latest = useRef({ messages, busy, stop, onMessages });
@@ -156,6 +175,12 @@ export function Chat({
     send();
   }
 
+  const retryButton = (
+    <Button type="button" variant="outline" size="sm" onClick={retry}>
+      Try again
+    </Button>
+  );
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div
@@ -180,23 +205,11 @@ export function Chat({
           )}
           {status === "error" && (
             <div role="alert" className="flex items-center gap-3 text-sm">
-              <p className="text-destructive">
-                {limited
-                  ? TOO_MANY_MESSAGES
-                  : "WorkBot couldn't finish this reply."}
-              </p>
-              {(!limited || retried) && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={retry}
-                >
-                  Try again
-                </Button>
-              )}
+              <p className="text-destructive">{errorText(error)}</p>
+              {retryable && retryButton}
             </div>
           )}
+          {unanswered && <div>{retryButton}</div>}
         </div>
       </div>
       <div className="border-t">

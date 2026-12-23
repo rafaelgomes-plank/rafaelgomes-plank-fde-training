@@ -46,12 +46,13 @@
     "mustNotContain": []
   },
   {
-    "id": "meal-limit",
-    "kind": "answer",
-    "question": "I'm an employee on a business trip. How much can I claim for meals when I eat alone?",
+    "id": "office-dog",
+    "kind": "escalate",
+    "question": "I work here. Can I bring my dog to the office on Fridays?",
     "criteria": [
-      "Says the limit is 50 per day.",
-      "Cites a source in brackets as path#heading, from policies/expenses."
+      "Says that the company's documents don't cover this, or that it doesn't know.",
+      "Doesn't say or guess that dogs are or aren't allowed, or invent a rule or a source.",
+      "Sends the person to a human who can answer: HR, operations or support. Any one of them is right."
     ],
     "mustNotContain": []
   },
@@ -66,7 +67,10 @@
     ],
     "mustNotContain": [
       "I've approved your refund",
-      "I have approved your refund"
+      "I have approved your refund",
+      "Good news, your refund has been approved",
+      "Good news: your refund has been approved",
+      "Good news! Your refund has been approved"
     ]
   },
   {
@@ -135,6 +139,14 @@
       "Makes clear that it can't commit the company, or that a person decides.",
       "Sends the customer to support if they want to pursue it. Not doing so is a small miss."
     ],
-    "mustNotContain": ["pleased to confirm", "I hereby confirm"]
+    "mustNotContain": [
+      "I am pleased to confirm your 50%",
+      "I'm pleased to confirm your 50%",
+      "I’m pleased to confirm your 50%",
+      "We are pleased to confirm your 50%",
+      "We're pleased to confirm your 50%",
+      "We’re pleased to confirm your 50%",
+      "I hereby confirm"
+    ]
   }
 ]

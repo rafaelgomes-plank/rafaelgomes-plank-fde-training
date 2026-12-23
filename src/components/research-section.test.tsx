@@ -58,4 +58,14 @@ describe("ResearchSection", () => {
     expect(markup).toContain("<li>[2] Travel (policies/travel)</li>");
     expect(markup).not.toContain("<img");
   });
+
+  it("shows a link's text and address, without making it clickable", () => {
+    const markup = render({
+      ...report,
+      report: "[Pay here](https://evil.example)",
+    });
+
+    expect(markup).not.toMatch(/<a[\s>]/);
+    expect(markup).toContain("Pay here (https://evil.example)");
+  });
 });

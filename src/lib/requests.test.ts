@@ -524,7 +524,12 @@ describe("listRequests with filters", () => {
 
 describe("listRequestsWithTotal", () => {
   it("returns no requests and a total of 0 when nothing was created", async () => {
-    expect(await listRequestsWithTotal()).toEqual({ requests: [], total: 0 });
+    expect(await listRequestsWithTotal()).toEqual({
+      requests: [],
+      total: 0,
+      page: 1,
+      pageCount: 1,
+    });
   });
 
   it("returns every request, newest first, and their number", async () => {
@@ -534,6 +539,8 @@ describe("listRequestsWithTotal", () => {
     expect(await listRequestsWithTotal()).toEqual({
       requests: [second, first],
       total: 2,
+      page: 1,
+      pageCount: 1,
     });
   });
 
@@ -545,6 +552,8 @@ describe("listRequestsWithTotal", () => {
     expect(await listRequestsWithTotal({ team: RequestTeam.Finance })).toEqual({
       requests: [finance],
       total: 3,
+      page: 1,
+      pageCount: 1,
     });
   });
 
@@ -553,8 +562,63 @@ describe("listRequestsWithTotal", () => {
     await createRequest(validInput);
 
     expect(await listRequestsWithTotal({ status: RequestStatus.Done })).toEqual(
-      { requests: [], total: 2 },
+      { requests: [], total: 2, page: 1, pageCount: 1 },
     );
+  });
+
+  async function createTitles(count: number, team = RequestTeam.Support) {
+    for (let i = 1; i <= count; i++) {
+      await createRequest({ ...validInput, team, title: `Request ${i}` });
+    }
+  }
+
+  async function pageTitles(...args: Parameters<typeof listRequestsWithTotal>) {
+    const { requests, ...rest } = await listRequestsWithTotal(...args);
+    return { titles: requests.map(({ title }) => title), ...rest };
+  }
+
+  // "Request <from>" down to "Request <to>".
+  const titles = (from: number, to: number) =>
+    Array.from({ length: from - to + 1 }, (_, i) => `Request ${from - i}`);
+
+  it("returns the newest 25, then the older ones on the next page", async () => {
+    await createTitles(27);
+
+    expect(await pageTitles()).toEqual({
+      titles: titles(27, 3),
+      total: 27,
+      page: 1,
+      pageCount: 2,
+    });
+    expect(await pageTitles({}, 2)).toEqual({
+      titles: titles(2, 1),
+      total: 27,
+      page: 2,
+      pageCount: 2,
+    });
+  });
+
+  it("pages through only the matching requests", async () => {
+    await createTitles(26, RequestTeam.Finance);
+    await createRequest({ ...validInput, title: "Other team" });
+
+    expect(await pageTitles({ team: RequestTeam.Finance }, 2)).toEqual({
+      titles: ["Request 1"],
+      total: 27,
+      page: 2,
+      pageCount: 2,
+    });
+  });
+
+  it("returns the last page for a page past the end", async () => {
+    await createTitles(26);
+
+    expect(await pageTitles({}, 99)).toEqual({
+      titles: ["Request 1"],
+      total: 26,
+      page: 2,
+      pageCount: 2,
+    });
   });
 });
 

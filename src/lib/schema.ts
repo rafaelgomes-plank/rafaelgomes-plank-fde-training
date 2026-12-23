@@ -150,4 +150,5 @@ export const SCHEMA_STATEMENTS = [
     key text PRIMARY KEY,
     hits timestamptz[] NOT NULL
   )`,
+  `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS topic text`,
 ] as const;

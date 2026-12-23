@@ -9,6 +9,7 @@ export type PromptFormState = {
   // Typed text kept after a rejected submit, which resets the form.
   text?: string;
   note?: string;
+  shares?: Record<number, string>;
   // Changes on every submit, so the form remounts with fresh values.
   attempt: number;
 };
@@ -20,15 +21,24 @@ function field(formData: FormData, name: string): string {
   return typeof value === "string" ? value : "";
 }
 
-// An empty or non-numeric share becomes NaN, which the split rejects.
-function sharesOf(formData: FormData): Record<number, number> {
-  const shares: Record<number, number> = {};
+function typedShares(formData: FormData): Record<number, string> {
+  const shares: Record<number, string> = {};
   for (const [key, value] of formData) {
     const match = SHARE_FIELD.exec(key);
     if (!match || typeof value !== "string") continue;
-    shares[Number(match[1])] = value.trim() ? Number(value) : NaN;
+    shares[Number(match[1])] = value;
   }
   return shares;
+}
+
+// An empty or non-numeric share becomes NaN, which the split rejects.
+function sharesOf(typed: Record<number, string>): Record<number, number> {
+  return Object.fromEntries(
+    Object.entries(typed).map(([version, value]) => [
+      version,
+      value.trim() ? Number(value) : NaN,
+    ]),
+  );
 }
 
 export async function saveShares(
@@ -37,8 +47,9 @@ export async function saveShares(
 ): Promise<PromptFormState> {
   // TODO(auth): require a signed-in admin.
   const attempt = state.attempt + 1;
-  const saved = await setShares(field(formData, "name"), sharesOf(formData));
-  if (!saved.ok) return { problem: saved.problem, attempt };
+  const shares = typedShares(formData);
+  const saved = await setShares(field(formData, "name"), sharesOf(shares));
+  if (!saved.ok) return { problem: saved.problem, shares, attempt };
   refresh();
   return { attempt };
 }

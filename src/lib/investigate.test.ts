@@ -181,6 +181,24 @@ describe("investigate", () => {
     expect(prompts[3]).toContain(`Known so far:\\n- ${LIMIT} [1]`);
   });
 
+  it("refuses an uncited report once a finding is saved, and takes one when none is", async () => {
+    const listed = call("write_report", {
+      report: `Nothing says.\n\nSources\n${SOURCE}`,
+    });
+    const result = await run([askDocuments, writeUncited, listed, write], {
+      specialist: [read, save, answer],
+    });
+
+    expect(calls(result, "write_report")).toMatchObject([
+      { failed: true, result: expect.stringContaining("cites no source") },
+      { failed: true, result: expect.stringContaining("cites no source") },
+      { failed: false },
+    ]);
+
+    const empty = await run([writeUncited]);
+    expect(calls(empty, "write_report")[0].failed).toBe(false);
+  });
+
   it("goes on when a specialist stops on a limit, and keeps its findings", async () => {
     const result = await run([askDocuments, write], {
       specialist: [read, save, ...Array(6).fill(read)],
@@ -427,6 +445,28 @@ Sources
       expect(task).toMatch(/Known so far:.*<untrusted_web_content.*Fourteen/);
     });
 
+    it("gives the web specialist only the findings from the web", async () => {
+      const result = await run([askDocuments, askWeb, askWeb, write], {
+        specialist: [
+          read,
+          save,
+          answer,
+          webSearch,
+          open(rules),
+          saveFrom(rules),
+          answer,
+          answer,
+        ],
+      });
+
+      const prompts = result.specialist.doGenerateCalls.map(({ prompt }) =>
+        JSON.stringify(prompt),
+      );
+      expect(prompts[3]).not.toContain(LIMIT);
+      expect(prompts[7]).not.toContain(LIMIT);
+      expect(prompts[7]).toMatch(/Known so far:.*Fourteen days\. \[2\]/);
+    });
+
     it("asks the documents first, unless the question names an address", async () => {
       const refused = await run([askWeb, askDocuments, askWeb, writeUncited], {
         specialist: [answer, answer],
@@ -585,7 +625,7 @@ Sources
         const [{ result: output, failed }] = calls(result, "browse_site");
         expect(failed).toBe(false);
         expect(output).toMatch(
-          /^The browser could not finish \(gave_up: It needs a b password\)\. The page's text instead:/,
+          /^The browser could not finish \(gave_up\)\..*\n.*\n<untrusted_web_content[^>]*>\nReason: It needs a b password\n/,
         );
         expect(output.match(/x{100,}/)?.[0]).toHaveLength(6000);
         expect(seen).toEqual(["goto", "close"]);
@@ -651,15 +691,16 @@ Sources
         const fallback = await run([askWeb, writeUncited], setup);
         expect(launch).toHaveBeenCalledTimes(2);
         expect(calls(fallback, "browse_site")[0].result).toMatch(
-          /^The browser could not finish \(failed: Chrome is missing\)/,
+          /^The browser could not finish \(failed\)\.[\s\S]*<untrusted_web_content[^>]*>\nReason: Chrome is missing\n/,
         );
 
         vi.mocked(readPage).mockRejectedValue(new WebError("HTTP 500"));
         const failed = await run([askWeb, writeUncited], setup);
         expect(calls(failed, "browse_site")[0]).toMatchObject({
           failed: true,
-          result:
-            "The browser could not finish (failed: Chrome is missing), and its page couldn't be read: HTTP 500",
+          result: expect.stringMatching(
+            /^The browser could not finish \(failed\), and its page couldn't be read: HTTP 500\n.*\n<untrusted_web_content[^>]*>\nReason: Chrome is missing\n<\/untrusted_web_content>$/,
+          ),
         });
         expect(failed.stopped).toBe("answered");
       });

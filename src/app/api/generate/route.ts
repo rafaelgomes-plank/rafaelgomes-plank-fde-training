@@ -4,6 +4,7 @@ import {
 } from "@/app/api/generate/types";
 import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import { streamPage } from "@/lib/generate";
+import { allow } from "@/lib/rate-limit";
 import { requestSummary } from "@/lib/requests";
 import { withTrace } from "@/lib/tracing";
 import { toRequestValidationIssues } from "@/lib/validation";
@@ -11,6 +12,11 @@ import { NO_VISITOR, visitorId } from "@/lib/visitor";
 
 // Seconds a page may take.
 export const maxDuration = 60;
+
+// Pages one visitor may ask for in any 5 minutes.
+const RATE = { limit: 20, per: 5 * 60_000 };
+const TOO_MANY_PAGES =
+  "You've asked for too many pages. Try again in a few minutes.";
 
 // TODO(auth): require an authenticated caller.
 
@@ -22,11 +28,11 @@ export async function POST(request: Request) {
     });
   }
   return withTrace({ tenant: visitor, name: "generate" }, () =>
-    generate(request),
+    generate(request, visitor),
   );
 }
 
-async function generate(request: Request) {
+async function generate(request: Request, visitor: string) {
   let body: unknown;
   try {
     body = await request.json();
@@ -53,6 +59,12 @@ async function generate(request: Request) {
       } satisfies ErrorResponse,
       { status: 422 },
     );
+  }
+
+  if (!(await allow(`generate:${visitor}`, RATE))) {
+    return Response.json({ error: TOO_MANY_PAGES } satisfies ErrorResponse, {
+      status: 429,
+    });
   }
 
   try {
