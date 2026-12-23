@@ -1,7 +1,7 @@
 ---
 title: Missing items and lost parcels
 owner: Support
-updated: 2026-11-20
+updated: 2026-12-23
 ---
 
 ## An item is missing from your order
@@ -14,4 +14,4 @@ Ask your neighbors, then contact support after 24 hours. Tracing it takes up to 
 
 ## What you get for a lost parcel
 
-We send the items again for free, or refund them if they're out of stock.
+You get a refund. We don't send the items again.

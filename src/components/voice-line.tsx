@@ -717,6 +717,8 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
   const microphone = useRef<MediaStream | null>(null);
   const speech = useRef<Speech | null>(null);
   const ending = useRef(false);
+  // Moves on when a call is released, so a late microphone knows its call ended.
+  const call = useRef(0);
   const canListen = useSyncExternalStore(
     subscribeNothing,
     () => (injected ? Boolean(injected.listener) : hasWebSpeech()),
@@ -739,6 +741,7 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
   }
 
   function release() {
+    call.current++;
     speech.current?.listener?.stop();
     speech.current?.speaker.stop();
     microphone.current?.getTracks().forEach((track) => track.stop());
@@ -758,9 +761,14 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
     setRequest(null);
     dispatch({ type: "start" });
     if (!listener || typing) return;
+    const id = call.current;
     const opened = await open().catch(() => null);
     if (!opened) {
       setDenied(true);
+      return;
+    }
+    if (call.current !== id) {
+      opened.getTracks().forEach((track) => track.stop());
       return;
     }
     microphone.current = opened;
@@ -786,7 +794,7 @@ export function VoiceLine({ speech: injected }: { speech?: Speech }) {
     dispatch({ type: "spoken" });
   });
 
-  const stopAll = useEffectEvent(release);
+  const stopAll = useEffectEvent(endCall);
 
   useEffect(() => {
     if (voice.state !== "thinking") return;

@@ -5,10 +5,18 @@ import { submitNewRequest } from "@/app/requests/new/actions";
 import { initialNewRequestFormState } from "@/app/requests/new/form-state";
 import { track } from "@/lib/analytics";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
-import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
+import {
+  createRequest,
+  listRequests,
+  MAX_STORED_REQUESTS,
+} from "@/lib/requests";
 import { addFillerRequests, clearRequests } from "@/lib/test-db";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+vi.mock("@/lib/requests", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/requests")>();
+  return { ...actual, createRequest: vi.fn(actual.createRequest) };
+});
 
 function formData(fields: Record<string, string>) {
   const data = new FormData();
@@ -131,5 +139,26 @@ describe("submitNewRequest", () => {
     expect(state.values).toEqual(validFields);
     expect(await listRequests()).toHaveLength(MAX_STORED_REQUESTS);
     expect(track).not.toHaveBeenCalled();
+  });
+
+  it("shows a form error and keeps the values when the database fails", async () => {
+    vi.mocked(createRequest).mockRejectedValueOnce(
+      new Error("Connection lost"),
+    );
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fields = { ...validFields, team: RequestTeam.Finance };
+
+    const state = await submit(fields);
+
+    expect(state.errors).toEqual({
+      form: ["We couldn't save your request. Try again."],
+    });
+    expect(state.values).toEqual(fields);
+    expect(state.attempt).toBe(1);
+    expect(track).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "Saving a request: Connection lost",
+    );
+    log.mockRestore();
   });
 });

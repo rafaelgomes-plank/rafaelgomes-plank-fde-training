@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -321,6 +322,54 @@ describe("VoiceLine", () => {
       screen.getByRole("textbox", { name: "Message to WorkBot" }),
     ).toBeTruthy();
     expect(status().textContent).toBe("Listening");
+  });
+
+  it("closes a microphone allowed after the call ended, and never listens", async () => {
+    let allow: (opened: MediaStream) => void = () => {};
+    const stop = vi.fn();
+    const listener = fakeListener();
+    const start = vi.spyOn(listener, "start");
+    const { speaker } = fakeSpeaker();
+    render(
+      <VoiceLine
+        speech={{
+          listener,
+          speaker,
+          microphone: () =>
+            new Promise<MediaStream>((resolve) => {
+              allow = resolve;
+            }),
+        }}
+      />,
+    );
+
+    await startCall();
+    await userEvent.click(screen.getByRole("button", { name: "End call" }));
+    await act(async () => {
+      allow({ getTracks: () => [{ stop }] } as unknown as MediaStream);
+    });
+
+    expect(stop).toHaveBeenCalledOnce();
+    expect(start).not.toHaveBeenCalled();
+    expect(status().textContent).toBe("Idle");
+  });
+
+  it("shows the call as idle after the page is hidden and shown again", async () => {
+    const { speaker } = fakeSpeaker();
+    const line = speech(fakeListener(), speaker);
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <VoiceLine speech={line} />
+      </Activity>
+    );
+    const { rerender } = render(page("visible"));
+
+    await startCall();
+    rerender(page("hidden"));
+    rerender(page("visible"));
+
+    expect(status().textContent).toBe("Idle");
+    expect(screen.getByRole("button", { name: "Start call" })).toBeTruthy();
   });
 });
 

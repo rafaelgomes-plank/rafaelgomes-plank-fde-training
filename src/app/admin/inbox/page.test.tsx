@@ -1,11 +1,18 @@
 import { prerender } from "react-dom/static";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AdminInboxPage from "@/app/admin/inbox/page";
 import { DOCUMENT_READ_FAILED } from "@/lib/document-limits";
 import { failItem, fileRequest, receive, updateItem } from "@/lib/inbox";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
 import { clearInbox, clearRequests } from "@/lib/test-db";
+
+// The refresh needs the app's router, so a marker stands in for it.
+vi.mock("@/components/inbox-refresh", () => ({
+  InboxRefresh: ({ unfinished }: { unfinished: boolean }) => (
+    <span data-unfinished={String(unfinished)} />
+  ),
+}));
 
 async function render() {
   const { prelude } = await prerender(<AdminInboxPage />);
@@ -53,6 +60,15 @@ describe("AdminInboxPage", () => {
     expect(markup).toContain(`href="/requests/${request.id}"`);
     expect(markup).toContain(DOCUMENT_READ_FAILED.replaceAll("'", "&#x27;"));
     expect(markup).not.toContain("ECONNREFUSED");
+  });
+
+  it("keeps refreshing only while a document is unfinished", async () => {
+    const id = await scan("scan.png");
+    expect(await render()).toContain('data-unfinished="true"');
+
+    await updateItem(id, { status: "stored" });
+
+    expect(await render()).toContain('data-unfinished="false"');
   });
 
   it("says so when the inbox and the outbox are empty", async () => {

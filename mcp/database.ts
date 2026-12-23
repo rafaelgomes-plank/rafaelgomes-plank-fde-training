@@ -13,8 +13,14 @@ if (!url?.startsWith("postgres")) {
 }
 
 const sql = postgres(url, {
-  connection: { default_transaction_read_only: true },
+  connection: {
+    default_transaction_read_only: true,
+    statement_timeout: 30_000,
+  },
 });
+
+// An open connection would keep the process alive after its client is gone.
+process.stdin.once("end", () => void sql.end({ timeout: 1 }));
 
 void databaseServer(async (text, params = []) => [
   ...(await sql.begin("read only", (tx) => tx.unsafe(text, params as never[]))),

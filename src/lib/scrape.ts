@@ -156,7 +156,8 @@ class Run<Item extends z.ZodObject> {
     if (url !== address) await this.checkRules(url);
     const page = await this.extract({ ...fetched, url });
     page.notes.forEach(this.note);
-    await this.save(key, page);
+    // The key says Firecrawl rendered the page, so a fallback's isn't kept.
+    if (!fetched.fallback) await this.save(key, page);
     return page;
   }
 
@@ -215,7 +216,9 @@ class Run<Item extends z.ZodObject> {
     throw new WebError(`${origin}/robots.txt doesn't allow reading ${address}`);
   }
 
-  private async fetch(address: string): Promise<FetchedPage> {
+  private async fetch(
+    address: string,
+  ): Promise<FetchedPage & { fallback?: boolean }> {
     const { delayMs } = await this.checkRules(address);
     const waited = Date.now() - (this.lastFetch ?? -Infinity);
     if (waited < delayMs) await sleep(delayMs - waited);
@@ -227,9 +230,11 @@ class Run<Item extends z.ZodObject> {
     }
   }
 
-  private async fetchHtml(address: string): Promise<FetchedPage> {
-    if (!this.firecrawlKey || this.firecrawlDown)
-      return this.fetchPlain(address);
+  private async fetchHtml(
+    address: string,
+  ): Promise<FetchedPage & { fallback?: boolean }> {
+    if (!this.firecrawlKey) return this.fetchPlain(address);
+    if (this.firecrawlDown) return this.fetchFallback(address);
     try {
       return await fetchRendered(address, this.firecrawlKey);
     } catch (error) {
@@ -238,8 +243,12 @@ class Run<Item extends z.ZodObject> {
       this.note(
         `${error.message}. Reading the page without Firecrawl, so content drawn by JavaScript may be missing`,
       );
-      return this.fetchPlain(address);
+      return this.fetchFallback(address);
     }
+  }
+
+  private async fetchFallback(address: string) {
+    return { ...(await this.fetchPlain(address)), fallback: true };
   }
 
   // Firecrawl follows redirects itself, so only a plain fetch can check them first.

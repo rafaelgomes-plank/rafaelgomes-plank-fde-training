@@ -23,7 +23,7 @@ There is no sign-in yet, so the second column is the intended audience and not a
 
 - It doesn't approve or commit to anything. It explains the process, and a person on the right team decides ([`system-prompt.ts`](../../src/lib/system-prompt.ts)).
 - It doesn't answer questions about the company from memory. When no document covers one, it says so and names the team to ask ([`system-prompt.ts`](../../src/lib/system-prompt.ts)).
-- It doesn't send data from the websites it browses ([`browser-agent.ts`](../../src/lib/browser-agent.ts)).
+- It doesn't submit forms by POST on the websites it browses, but it can send data in a GET address, though not to another site when the start is private or a file ([`browser-agent.ts`](../../src/lib/browser-agent.ts)).
 - It doesn't file a document from the inbox while a field is in doubt. A reviewer has to approve it first ([`document-approval.ts`](../../src/inngest/document-approval.ts)).
 
 ## Not built

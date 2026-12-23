@@ -13,7 +13,13 @@ import { z } from "zod";
 
 import { dataBlock } from "@/lib/data-block";
 import { addUsage, DEFAULT_MAX_TOKENS, type Usage } from "@/lib/providers";
-import { type Bounds, startProxy } from "@/lib/web";
+import {
+  bounds,
+  type Bounds,
+  checkPublic,
+  PrivateAddressError,
+  startProxy,
+} from "@/lib/web";
 
 const VIEW = { width: 1024, height: 768 };
 const ACTION_MS = 30_000;
@@ -62,6 +68,23 @@ export type Browser = {
   url(): string;
   close(): Promise<void>;
 };
+
+// Like bounds, but a private or file start can't reach another site, so what it shows can't leave in an address.
+export function startBounds(start: string): Bounds {
+  const check = bounds(start);
+  const isPrivate = checkPublic(start).then(
+    () => false,
+    (error) =>
+      start.startsWith("file:") || error instanceof PrivateAddressError,
+  );
+  return async (address) => {
+    const elsewhere = new URL(address).origin !== new URL(start).origin;
+    if (elsewhere && (await isPrivate)) {
+      throw new Error(`${address} is outside the start's site`);
+    }
+    return check(address);
+  };
+}
 
 // Read-only: the route blocks every request but GET and HEAD, and the proxy checks what the route can't see.
 export async function chromeBrowser(check: Bounds): Promise<Browser> {

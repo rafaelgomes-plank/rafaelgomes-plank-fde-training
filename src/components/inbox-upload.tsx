@@ -14,7 +14,14 @@ type InboxUploadProps = {
 };
 
 export function InboxUpload({ action }: InboxUploadProps) {
-  const [state, submit, pending] = useActionState(action, {});
+  // A rejected action would otherwise replace the page with the error page.
+  const [state, submit, pending] = useActionState(
+    (previous: DocumentState, formData: FormData) =>
+      action(previous, formData).catch(() => ({
+        problem: "Something went wrong. Check your connection and try again.",
+      })),
+    {},
+  );
   // A batch the browser refused before sending it.
   const [refused, setRefused] = useState<string>();
   // The result whose sentence was cleared, so it doesn't come back.

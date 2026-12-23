@@ -15,6 +15,8 @@ import {
 } from "@/app/requests/[id]/actions";
 import { InvestigateButton } from "@/components/investigate-button";
 import { Notice } from "@/components/notice";
+import type { AttachState } from "@/lib/recording-attachment";
+import type { InvestigationState } from "@/lib/request-investigation";
 
 type PageAction = {
   problem?: string;
@@ -46,6 +48,29 @@ export function useBusy(): boolean {
   return investigation.pending || upload.pending || asking;
 }
 
+// A rejected action would replace the page with the error page.
+function keepPage<State extends { problem?: string }>(
+  action: (state: State, formData: FormData) => Promise<State>,
+) {
+  return async (state: State, formData: FormData) => {
+    try {
+      return await action(state, formData);
+    } catch {
+      return {
+        problem: "Something went wrong. Check your connection and try again.",
+      } as State;
+    }
+  };
+}
+
+// Each action is looked up only when it runs, so a test can mock just the one it uses.
+const investigateOrSay = keepPage<InvestigationState>((state, formData) =>
+  investigateRequest(state, formData),
+);
+const attachOrSay = keepPage<AttachState>((state, formData) =>
+  attachRecording(state, formData),
+);
+
 // Shares one page's investigation and upload between its sections and its other actions.
 export function InvestigationScope({
   children,
@@ -53,10 +78,10 @@ export function InvestigationScope({
   children: React.ReactNode;
 }) {
   const [investigation, investigate, investigating] = useActionState(
-    investigateRequest,
+    investigateOrSay,
     {},
   );
-  const [upload, attach, uploading] = useActionState(attachRecording, {});
+  const [upload, attach, uploading] = useActionState(attachOrSay, {});
   // A file the browser refused before sending it.
   const [refused, setRefused] = useState<string>();
   // The upload result whose sentence was cleared, so it doesn't come back.

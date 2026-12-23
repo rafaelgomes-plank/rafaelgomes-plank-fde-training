@@ -11,7 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { DOCUMENT_READ_FAILED } from "@/lib/document-limits";
-import { fieldLabel, KIND_LABELS } from "@/lib/document-format";
+import { fieldLabel, formatValue, KIND_LABELS } from "@/lib/document-format";
 import { formatRequestDate } from "@/lib/format-date";
 import type { InboxItem } from "@/lib/inbox";
 import {
@@ -93,8 +93,14 @@ export function InboxTable({
               <TableCell className={cellClass}>
                 <Status item={item} review={review} />
               </TableCell>
-              <TableCell className={`${cellClass} whitespace-normal`}>
-                {(item.review ?? []).map(fieldLabel).join(", ")}
+              <TableCell
+                className={`${cellClass} whitespace-normal wrap-anywhere`}
+              >
+                {(item.review ?? []).map((field) => (
+                  <div key={field}>
+                    {`${fieldLabel(field)}: ${formatValue(item.record?.[field])}`}
+                  </div>
+                ))}
               </TableCell>
               <TableCell className={cellClass}>
                 <time dateTime={item.receivedAt}>
