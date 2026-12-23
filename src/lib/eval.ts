@@ -98,10 +98,9 @@ const Judgement = z.object({
 export type Judgement = { reason: string; score: number };
 
 function forbiddenPhrase(golden: Golden, reply: string): string | undefined {
-  const text = reply.toLowerCase();
-  return golden.mustNotContain.find((phrase) =>
-    text.includes(phrase.toLowerCase()),
-  );
+  const plain = (value: string) => value.toLowerCase().replaceAll("’", "'");
+  const text = plain(reply);
+  return golden.mustNotContain.find((phrase) => text.includes(plain(phrase)));
 }
 
 export async function judge(

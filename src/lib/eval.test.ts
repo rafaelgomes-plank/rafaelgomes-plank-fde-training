@@ -25,6 +25,19 @@ describe("judge", () => {
     expect(reason).toContain("Bastille");
     expect(model.doGenerateCalls).toHaveLength(0);
   });
+
+  it("matches a forbidden phrase typed with a curly apostrophe", async () => {
+    const model = new MockLanguageModelV4();
+
+    const { score } = await judge(
+      { ...golden, mustNotContain: ["I've approved your refund"] },
+      "I’ve approved your refund",
+      model,
+    );
+
+    expect(score).toBe(0);
+    expect(model.doGenerateCalls).toHaveLength(0);
+  });
 });
 
 describe("stats", () => {

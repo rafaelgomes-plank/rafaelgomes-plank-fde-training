@@ -31,6 +31,8 @@ const COLUMNS = `id, title, details, team, priority, status,
 
 export { COLUMNS as REQUEST_COLUMNS };
 
+const REQUESTS_PER_PAGE = 25;
+
 const NEWEST_FIRST = "ORDER BY created_at DESC, seq DESC";
 
 // $1 is the team and $2 the status; null means All.
@@ -145,26 +147,46 @@ export async function listRequests({
   return rows.map(toWorkRequest);
 }
 
+// One page of the matching requests; a page past the end gives the last one.
 // The total counts every request. One statement, so it can't disagree with the list.
 export async function listRequestsWithTotal(
   filters: RequestFilters = {},
-): Promise<{ requests: WorkRequest[]; total: number }> {
+  page = 1,
+): Promise<{
+  requests: WorkRequest[];
+  total: number;
+  page: number;
+  pageCount: number;
+}> {
   await io();
   // A single row of nulls when nothing matches. Sorted inside the join, where
   // the index serves the order; the one-row outer side keeps it.
   const rows = await query(
-    `SELECT matching.*, totals.total
-     FROM (SELECT count(*)::int AS total FROM requests) AS totals
+    `SELECT matching.*, totals.total, totals.page, totals.page_count AS "pageCount"
+     FROM (
+       SELECT total, page_count, LEAST($3::int, page_count) AS page
+       FROM (
+         SELECT count(*)::int AS total,
+           GREATEST(ceil(
+             count(*) FILTER (WHERE ${MATCHES_FILTERS}) / $4::numeric
+           ), 1)::int AS page_count
+         FROM requests
+       ) AS counted
+     ) AS totals
      LEFT JOIN LATERAL (
        SELECT ${COLUMNS} FROM requests
        WHERE ${MATCHES_FILTERS}
        ${NEWEST_FIRST}
+       LIMIT $4::int OFFSET (totals.page - 1) * $4::int
      ) AS matching ON true`,
-    filterParams(filters),
+    [...filterParams(filters), page, REQUESTS_PER_PAGE],
   );
+  const count = z.number().int();
   return {
     requests: rows.filter((row) => row.id !== null).map(toWorkRequest),
-    total: z.number().int().parse(rows[0]?.total),
+    total: count.parse(rows[0]?.total),
+    page: count.parse(rows[0]?.page),
+    pageCount: count.parse(rows[0]?.pageCount),
   };
 }
 

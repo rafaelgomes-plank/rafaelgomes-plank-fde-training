@@ -20,10 +20,20 @@ export function parseRequestFilters(
   return requestFiltersSchema.parse(searchParams);
 }
 
-export function requestFiltersHref({ team, status }: RequestFilters) {
+// A missing or invalid page is the first one.
+const pageSchema = z.coerce.number().pipe(z.int32().positive()).catch(1);
+
+export function parseRequestPage(
+  searchParams: Record<string, string | string[] | undefined>,
+): number {
+  return pageSchema.parse(searchParams.page);
+}
+
+export function requestFiltersHref({ team, status }: RequestFilters, page = 1) {
   const query = new URLSearchParams();
   if (team) query.set("team", team);
   if (status) query.set("status", status);
+  if (page > 1) query.set("page", String(page));
   const search = query.toString();
   return search ? `/requests?${search}` : "/requests";
 }
