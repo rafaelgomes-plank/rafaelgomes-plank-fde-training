@@ -45,14 +45,17 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui (`base
 - `pnpm eval`: Answers the 12 cases in `content/eval/golden.json` with the web chat's prompt and tools, has a judge model score each reply from 0 to 1, and prints a Markdown row per case, then the overall mean. `--prompt name@version` picks a stored version (default: the one with the largest share), `--runs n` takes 1 to 10 (default 3), `--only answer|escalate|refuse` runs one kind, and `--model` and `--judge` take `small` or `large` (default: large answers, small judges). It calls the real API of `CHAT_PROVIDER`, which can't be `claude-cli`, for about $0.35 with Anthropic and the defaults, and its calls appear on `/admin/traces` under `eval`. Run it before giving a new prompt version traffic
 - `pnpm test:live`: Runs the tests that call the real Anthropic API and Claude CLI, for an estimated $0.12 with both API keys, plus a fraction of a cent with the Cohere and Cartesia keys. Run it after changing `src/lib/providers.ts`, `src/lib/models.ts`, `src/lib/chat.ts`, `src/lib/agent.ts`, `src/lib/browser-agent.ts`, `src/lib/investigate.ts`, `src/lib/generate.ts`, `src/lib/memory.ts`, `src/lib/context.ts`, `src/lib/intake.ts`, `src/lib/voice.ts`, `src/lib/cohere.ts`, `src/lib/cartesia.ts`, `src/lib/explainer.ts`, `src/lib/knowledge.ts`, `src/lib/knowledge-tools.ts`, `src/lib/scrape.ts`, `src/lib/video.ts`, `src/lib/extract.ts`, `src/lib/classify.ts`, `src/lib/eval.ts`, `src/lib/web.ts` or `src/lib/system-prompt.ts`; CI never runs it. The browser's, the recording's and the extraction's tests need Chrome. The scraper's test waits the 30 seconds that Hacker News asks for between pages. The explainer's test uses the Claude Code sign-in, outside that estimate
 - `pnpm inngest`: Starts Inngest's dev server, the workflow engine on this machine, pointed at `pnpm dev`'s `/api/inngest`, with a dashboard of runs at `localhost:8288`. Deploys use Inngest Cloud, with `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY`
+- `pnpm sync:commands`: Copies the skills in `.claude/skills` to where Codex and OpenCode read them. Run it after adding, editing or deleting a skill
 - `pnpm check`: Runs lint, Prettier check, typegen, typecheck, tests and build. CI runs the same command.
 
 ## Project structure
 
 ```
+brain/              # notes about the product and its decisions, for whoever builds WorkBot
 content/
 └── knowledge/      # the company's documents, by section
 cli/                # terminal commands
+scripts/            # repo tooling, such as the skill sync
 src/
 ├── app/            # App Router; route folders live here
 ├── components/
@@ -85,7 +88,31 @@ Keep the layout shallow: the project is expected to move into a monorepo later.
 - Always run `pnpm check` before committing.
 - Keep commits small, with Conventional Commits messages (`feat:`, `fix:`, `chore:`).
 - Claude Code tooling lives in `.claude/`: skills `component`, `api-route`, `pr-review` and `pre-deploy` (user-invoked only) in `skills/`; reviewer agents `bug-hunter`, `performance-reviewer` and `security-reviewer` in `agents/` (run together by `pr-review`); and a PostToolUse hook in `settings.json` that runs Prettier on every file Claude edits or writes.
-- Some folders have their own instructions: `src/app/api/CLAUDE.md` for API route conventions and `content/knowledge/CLAUDE.md` for writing documents. Read them before working in those folders.
+- Some folders have their own instructions: `site/AGENTS.md` for the public website, `src/app/api/AGENTS.md` for API route conventions and `content/knowledge/AGENTS.md` for writing documents. Read a folder's `AGENTS.md` before working in it: not every CLI loads it for you.
+
+## Coding agents
+
+Claude Code, Codex and OpenCode follow this policy. It lives only in `AGENTS.md` files, and each `CLAUDE.md` holds just `@AGENTS.md`.
+
+|                         | Claude Code                             | Codex                | OpenCode (version 2)                                                        |
+| ----------------------- | --------------------------------------- | -------------------- | --------------------------------------------------------------------------- |
+| Policy                  | `CLAUDE.md`, which imports `AGENTS.md`  | `AGENTS.md`          | `AGENTS.md`, plus the nested ones and `brain/README.md` in `opencode.jsonc` |
+| Skills                  | `.claude/skills`                        | `.agents/skills`     | `.agents/skills`, and as commands in `.opencode/commands`                   |
+| Servers and permissions | `.mcp.json` and `.claude/settings.json` | `.codex/config.toml` | `opencode.jsonc`                                                            |
+
+- Edit skills only in `.claude/skills`, then run `pnpm sync:commands`. It rewrites `.agents/skills` and `.opencode/commands`.
+- Add, rename or remove a server in all 3 configurations at once. Each developer signs in to the servers in each CLI.
+- Codex reads its configuration only once the project is trusted.
+- Never put a secret in a configuration file.
+
+## Company brain
+
+`brain/` holds what any task may need to know: the product, the decisions behind it, the customer and the style. When a task needs that context, read the index in `brain/README.md` first, open only the notes the task needs, and cite the path of each note you relied on, with the decision's number if it has one.
+
+- `brain/` is for the people and agents building WorkBot. WorkBot's assistant never reads it.
+- `content/knowledge/` holds the customer's documents, which WorkBot's assistant answers from.
+- What a single task needs goes in that task's brief, not in the brain.
+- This file wins when a note disagrees with it.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
