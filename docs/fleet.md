@@ -4,7 +4,7 @@ On 2026-12-23, agents worked on 50 issues, #77 to #126, and `node scripts/fleet.
 
 ## Numbers
 
-`node scripts/fleet.mjs report` prints the first four rows. The others come from the pull requests and CI.
+`node scripts/fleet.mjs report` printed the first four rows. The others come from the pull requests and CI.
 
 | Measure                             | Result                                            |
 | ----------------------------------- | ------------------------------------------------- |
@@ -49,4 +49,3 @@ Two more problems weren't about the shape. #98's cloud session died and was star
 - Ask for tests that don't depend on time, the operating system or the order in which output arrives.
 - Keep work that needs credentials, CI workflows or a local service for a person. Check outside conditions, such as a key, before filing the issue.
 - Start the queue together with the agents, so that finished work doesn't wait.
-- Use a new label, because the script counts every issue labelled `fleet`.
