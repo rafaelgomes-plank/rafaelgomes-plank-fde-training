@@ -25,3 +25,8 @@ body:
     attributes:
       label: Related code and docs
       description: Link the Linear spec and any relevant files or docs.
+  - type: textarea
+    id: session
+    attributes:
+      label: Session link
+      description: Give a cloud session's link, or the CLI and id of a local one.
