@@ -23,6 +23,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:live": "vitest run --config vitest.live.config.mts",
+    "sync:commands": "node scripts/sync-commands.mjs",
     "check": "pnpm lint && prettier --check . && next typegen && tsc --noEmit && pnpm test && next build && pnpm --filter workbot-site check"
   },
   "dependencies": {

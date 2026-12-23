@@ -1,0 +1,31 @@
+approval_policy = "on-request"
+default_permissions = "workbot"
+
+[permissions.workbot]
+extends = ":workspace"
+
+# The last 2 patterns cover every other name except .env.example.
+[permissions.workbot.filesystem.":workspace_roots"]
+"**/.env" = "deny"
+"**/.env.local" = "deny"
+"**/.env.*.local" = "deny"
+"**/.env.production" = "deny"
+"**/.env.[!e]*" = "deny"
+"**/.env.e[!x]*" = "deny"
+
+[mcp_servers.linear]
+url = "https://mcp.linear.app/mcp"
+
+[mcp_servers.github]
+url = "https://api.githubcopilot.com/mcp/"
+
+[mcp_servers.figma]
+url = "https://mcp.figma.com/mcp"
+
+[mcp_servers.database]
+command = "node"
+args = ["--env-file-if-exists=.env.local", "--import", "tsx", "mcp/database.ts"]
+
+[mcp_servers.posthog]
+command = "node"
+args = ["--env-file-if-exists=.env.local", "--import", "tsx", "mcp/posthog.ts"]

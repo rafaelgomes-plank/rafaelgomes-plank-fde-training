@@ -33,26 +33,32 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui (`base
 - `pnpm start`: Serves the production build
 - `pnpm lint`: Runs ESLint
 - `pnpm format`: Formats all files with Prettier
-- `pnpm chat`: Chats with WorkBot in the terminal (`--provider`, `--model`; `/help` lists commands)
-- `pnpm explain "<question>"`: Researches, writes and reviews a reply from the policies, and prints each step. It runs on the machine's Claude Code sign-in, so its usage counts toward that account
-- `pnpm knowledge:index`: Updates the search index after an edit in `content/knowledge`, and reports its documents and chunks. With `VOYAGE_API_KEY`, it also stores the embeddings that search by meaning needs
-- `pnpm compare:retrieval`: Answers 10 questions with traditional RAG and with the investigation analyst and its specialists, and prints the answers with their tokens and dollars. It calls the real Anthropic API, for about $0.30; `docs/retrieval-comparison.md` keeps the marked results
-- `pnpm scrape <url>`: Extracts the suppliers on a page as JSON, with the small Anthropic model (`--pages n` follows the next link, `--fresh` ignores the 24-hour cache in `.data/scrape`). With `FIRECRAWL_API_KEY`, it also reads content drawn by JavaScript. Read a site's terms of use before scraping it
-- `pnpm browse --start <url> "<task>"`: Lets an agent finish a task in the installed Chrome, with the small Anthropic model, and prints each action. It reaches only the start site or file and public addresses, and is read-only: it blocks every request that could send data, such as a form's POST
-- `pnpm video <file>`: Turns a recording into a timeline, with the small model of `CHAT_PROVIDER` describing 1 frame every 2 seconds (`--every n` for another rate, `--scenes` for one at each scene change, `--ask "<question>"` to answer from the frame notes). It refuses a recording over 90 frames, and prints what it spent on stderr
-- `pnpm extract <file or url> --as invoice|email|letter|job`: Extracts a typed record from a PDF, an image, a page or a text file, with the small model of `CHAT_PROVIDER`, and prints it as JSON. Each field's confidence, the fields under 0.7 to check, and what it spent go to stderr. A record that misses the schema goes back to the model with the reason, up to 3 attempts. A PDF over 20 pages is read in parts of 20 pages
-- `pnpm extract:eval`: Extracts the 18 labelled documents in `content/eval/documents`, with Chrome rendering the HTML ones and the text ones sent as text, and prints a Markdown row per document, then the fields right out of fields scored. A wrong field is a question, not a verdict: the label in `expected.json` may be the one to fix
-- `pnpm eval`: Answers the 12 cases in `content/eval/golden.json` with the web chat's prompt and tools, has a judge model score each reply from 0 to 1, and prints a Markdown row per case, then the overall mean. `--prompt name@version` picks a stored version (default: the one with the largest share), `--runs n` takes 1 to 10 (default 3), `--only answer|escalate|refuse` runs one kind, and `--model` and `--judge` take `small` or `large` (default: large answers, small judges). It calls the real API of `CHAT_PROVIDER`, which can't be `claude-cli`, for about $0.35 with Anthropic and the defaults, and its calls appear on `/admin/traces` under `eval`. Run it before giving a new prompt version traffic
-- `pnpm test:live`: Runs the tests that call the real Anthropic API and Claude CLI, for an estimated $0.12 with both API keys, plus a fraction of a cent with the Cohere and Cartesia keys. Run it after changing `src/lib/providers.ts`, `src/lib/models.ts`, `src/lib/chat.ts`, `src/lib/agent.ts`, `src/lib/browser-agent.ts`, `src/lib/investigate.ts`, `src/lib/generate.ts`, `src/lib/memory.ts`, `src/lib/context.ts`, `src/lib/intake.ts`, `src/lib/voice.ts`, `src/lib/cohere.ts`, `src/lib/cartesia.ts`, `src/lib/explainer.ts`, `src/lib/knowledge.ts`, `src/lib/knowledge-tools.ts`, `src/lib/scrape.ts`, `src/lib/video.ts`, `src/lib/extract.ts`, `src/lib/classify.ts`, `src/lib/eval.ts`, `src/lib/web.ts` or `src/lib/system-prompt.ts`; CI never runs it. The browser's, the recording's and the extraction's tests need Chrome. The scraper's test waits the 30 seconds that Hacker News asks for between pages. The explainer's test uses the Claude Code sign-in, outside that estimate
-- `pnpm inngest`: Starts Inngest's dev server, the workflow engine on this machine, pointed at `pnpm dev`'s `/api/inngest`, with a dashboard of runs at `localhost:8288`. Deploys use Inngest Cloud, with `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY`
-- `pnpm check`: Runs lint, Prettier check, typegen, typecheck, tests and build. CI runs the same command.
+- `pnpm check`: Runs lint, Prettier check, typegen, typecheck, tests and build. CI runs the same command
+- `pnpm sync:commands`: Copies the skills in `.claude/skills` to where Codex and OpenCode read them. Run it after changing a skill
+- `pnpm knowledge:index`: Updates the search index. Run it after an edit in `content/knowledge`. Search by meaning also needs `VOYAGE_API_KEY`
+- `pnpm inngest`: Starts Inngest's dev server, the workflow engine, beside `pnpm dev`. Its dashboard is at `localhost:8288`
+
+The commands below call real models, so they can cost money. Their options are in `cli/`.
+
+- `pnpm chat`: Chats with WorkBot in the terminal, where `/help` lists the commands
+- `pnpm explain "<question>"`: Researches, writes and reviews a reply from the policies. Its usage counts toward the machine's Claude Code account
+- `pnpm scrape <url>`: Extracts the suppliers on a page as JSON. Read a site's terms of use before scraping it
+- `pnpm browse --start <url> "<task>"`: Lets an agent finish a task in the installed Chrome. It's read-only: every request that could send data is blocked
+- `pnpm video <file>`: Turns a recording of up to 90 frames, 3 minutes by default, into a timeline
+- `pnpm extract <file or url> --as invoice|email|letter|job`: Extracts a typed record as JSON, and lists the fields under 0.7 confidence for a person to check
+- `pnpm extract:eval`: Extracts the 18 labelled documents in `content/eval/documents` and scores the fields. When a field is wrong, check its label in `expected.json` too
+- `pnpm eval`: Grades the chat's replies to the 12 cases in `content/eval/golden.json` with a judge model, for about $0.35. Run it before giving a new prompt version traffic
+- `pnpm compare:retrieval`: Answers 10 questions with traditional RAG and with the investigation analyst, for about $0.30. The marked results are in `docs/retrieval-comparison.md`
+- `pnpm test:live`: Runs the tests that call the real APIs, for about $0.12. CI never runs them, so run it after changing a prompt, or a module in `src/lib` that calls a model or another outside service. Some of the tests need Chrome
 
 ## Project structure
 
 ```
+brain/              # notes about the product and its decisions, for whoever builds WorkBot
 content/
 └── knowledge/      # the company's documents, by section
 cli/                # terminal commands
+scripts/            # repo tooling, such as the skill sync
 src/
 ├── app/            # App Router; route folders live here
 ├── components/
@@ -84,8 +90,30 @@ Keep the layout shallow: the project is expected to move into a monorepo later.
 
 - Always run `pnpm check` before committing.
 - Keep commits small, with Conventional Commits messages (`feat:`, `fix:`, `chore:`).
-- Claude Code tooling lives in `.claude/`: skills `component`, `api-route`, `pr-review` and `pre-deploy` (user-invoked only) in `skills/`; reviewer agents `bug-hunter`, `performance-reviewer` and `security-reviewer` in `agents/` (run together by `pr-review`); and a PostToolUse hook in `settings.json` that runs Prettier on every file Claude edits or writes.
-- Some folders have their own instructions: `src/app/api/CLAUDE.md` for API route conventions and `content/knowledge/CLAUDE.md` for writing documents. Read them before working in those folders.
+- Keep code changes minimal: make the smallest change that does the task.
+- Keep documentation minimal too, including issues, pull requests and Markdown files. Leave out what the code or another file already says, but write what remains in clear, connected sentences.
+- Some folders have their own instructions: `site/AGENTS.md` for the public website, `src/app/api/AGENTS.md` for API routes and `content/knowledge/AGENTS.md` for writing documents. Read them before working in those folders, because not every CLI loads them for you.
+
+## Coding agents
+
+Claude Code, Codex and OpenCode all follow this policy. Each one reads it, the skills and the servers from its own place:
+
+|                         | Claude Code                             | Codex                | OpenCode 2                                |
+| ----------------------- | --------------------------------------- | -------------------- | ----------------------------------------- |
+| Policy                  | `CLAUDE.md`, which imports `AGENTS.md`  | `AGENTS.md`          | `AGENTS.md`                               |
+| Skills                  | `.claude/skills`                        | `.agents/skills`     | `.agents/skills` and `.opencode/commands` |
+| Servers and permissions | `.mcp.json` and `.claude/settings.json` | `.codex/config.toml` | `opencode.jsonc`                          |
+
+- Rules are written only in `AGENTS.md` files. Each `CLAUDE.md` just imports the one beside it.
+- Skills are edited only in `.claude/skills`. `pnpm sync:commands` rewrites the other copies.
+- All 3 configurations must name the same servers, so change them together. Never put a secret in one.
+- Codex ignores its configuration until you trust the project.
+
+## Company brain
+
+`brain/` holds the context that any task may need: what the product is, why past decisions were made, who the customer is and how we write. When a task needs that context, read the index in `brain/README.md` first and open only the notes that matter. Cite each note you rely on by its path and, for a decision, its number.
+
+The brain is for the people and agents who build WorkBot, and WorkBot's assistant never reads it. The assistant answers from `content/knowledge/`, which holds the customer's documents. What only one task needs belongs in that task's brief. If a note disagrees with this file, this file wins.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

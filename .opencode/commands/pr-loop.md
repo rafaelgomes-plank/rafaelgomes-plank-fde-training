@@ -1,0 +1,77 @@
+---
+description: "Runs the development loop for one Linear issue: read the issue and its designs, confirm the spec and architecture with the user, build and test, open the PR, review it, and fix the review points the user picks."
+---
+
+Issue: `$ARGUMENTS`. Ask for it if missing.
+
+Invoking this skill is the go-ahead for every step. Stop for the user only at the two gates. Never merge: the user does.
+
+Before each AskUserQuestion round at a gate, and when the loop ends, send a push notification with the `PushNotification` tool: one line under 200 characters that starts with the issue ID and says what the user needs to do, e.g. `WB-51: 3 review findings need your fix/file/drop decision`. A round that is skipped sends nothing.
+
+Time the whole loop. Before anything else, append `$(date +%s) start` to `.git/pr-loop-<ISSUE-ID>.log` (inside `.git/`, so never committed). Then, at the end of each step, append `$(date +%s) <step>`. Steps 1 and 2 count as one step, `spec and architecture`, which ends when the branch is created.
+
+## 1. Read
+
+The Linear issue with its comments and linked issues, any Figma links (through the Figma MCP tools), the code it touches, and any `AGENTS.md` in those folders.
+
+## 2. Gate: spec and architecture
+
+**Write no code and create no branch until all of these are unambiguous and the user has confirmed them:**
+
+- **Desired outcome:** what is different for the user or caller once this ships.
+- **Invariants:** what must stay true whatever the change does, including the product behavior rules in `AGENTS.md` that it touches.
+- **Acceptance criteria:** each one can be checked by a test and has only one reading.
+
+An issue with an `## Invariants` section was written with `linear-issue` and approved by the user, in this session or an earlier one. That approval counts as their confirmation of all three, so don't ask about them again. Confirm only what a later comment or linked issue changed.
+
+First show the planned data flow as a short plain-text diagram in a code block, since Mermaid doesn't render in the chat. Keep it to the main modules and the happy path in about 5–8 steps; leave out env reads, return values and minor branches. Below it, summarize the flow in 2–3 sentences of clear, cohesive, coherent prose.
+
+Then, starting with one AskUserQuestion round:
+
+- **Confirm** the details the issue locks in: behaviour, limits, defaults, names, env vars, file locations, along with the three points above. Skip this for an approved issue.
+- **Ask** about any real gap, where it leaves the behavior unclear, incomplete or undefined, and anything that contradicts its comments, the designs, the code or `AGENTS.md`.
+- **Ask** about architecture decisions: module boundaries, data flow, interfaces, new dependencies.
+- **Ask** about tests: propose one for each acceptance criterion, invariant or named failure that no test in the issue's Test section covers, saying what it proves that the listed tests don't. Add only the ones the user approves.
+
+Skip the round if nothing is left to confirm or ask. If an answer opens a new question or leaves one unsettled, ask again, and repeat until the gate's conditions are met. Never fill a gap with an assumption.
+
+Implementation, boilerplate and refactoring are yours; tests are the issue's Test section plus the ones approved here. Record the decisions, including any spec change and the approved extra tests, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: a more detailed Mermaid `flowchart` of the same flow, and its summary. Give each step its function or component and its file path relative to `src/`, group the steps into browser and server, show external systems and the database outside the groups, and label the arrows with the data they carry. Leave out validation, error statuses and retries. Then post the plan in five lines or fewer.
+
+## 3. Build
+
+1. Branch `feat/<ISSUE-ID>` from `origin/main`, and move the issue to In Progress.
+2. Implement, without deviating from the settled issue and from what was settled on the spec/architecture gate, and with the tests the issue's Test section lists and the extra ones approved at the spec gate, and no others. Test each behavior once, at the layer that shows it most directly: never write a test that checks what another test already checks.
+3. Run `pnpm check` until it passes, and smoke-test anything runnable (a server, route or page).
+
+## 4. Ship
+
+1. Commit only this work as `type(<ISSUE-ID>): ...`, with no Co-Authored-By line. Ask which commit any user edits or unrelated files belong in.
+2. Push and open the PR with `gh pr create --fill`.
+3. Run the `pr-review` skill on the PR.
+
+## 5. Gate: review points
+
+Only blocking and should-fix findings come to this gate. Number them, each with its confidence, then ask in one AskUserQuestion round (multiSelect) which to fix now, which to file for later and which to drop. A fix may add one regression test that fails without it; say so in that finding's option. Nits never come to the gate: list them below the numbered findings as filed automatically, and file them with the deferred findings. If a review has no blocking or should-fix finding, skip the round. If further clarification is requested for some of the findings, provide them with clear, coherent wording, then ask again and repeat until all decisions have been made. Fix the chosen findings, run `pnpm check`, commit as `fix(<ISSUE-ID>): ...` and push.
+
+After the first round of fixes, review once more, for two reviews at most: run all three `pr-review` reviewers on the fix commits (`git diff <last reviewed commit>...HEAD`), with the whole branch as context. Tell them which findings are already filed or dropped, so they don't repeat them. Bring the new blocking and should-fix findings back to this gate, numbered on from the first round, and fix what the user picks; file that review's nits automatically too. Those fixes don't get a third review: say so in the final report. Documentation-only commits don't need the second review.
+
+Once the rounds are over, file the deferred findings and the nits from both, never as new Linear issues. Mark each nit `(nit, filed automatically)` after its bold title:
+
+- Add them to the end of the `## Follow-ups` section in `docs/backlog.md`, under a `### <topic> (from the review of <ISSUE-ID>, PR #<n>)` heading, one unchecked checkbox (`- [ ]`) with a bold title each with the problem, where it is and the fix. Commit it as `docs(<ISSUE-ID>): ...` and push.
+- Post one comment on the issue that opens with **Deferred review findings** (PR #<n>), says they are also in `docs/backlog.md`, lists them with the same bullets, nits included, and ends with what the PR fixed and what was dropped.
+
+## 6. Report time
+
+Append this block to the PR description, below the body `--fill` wrote, using the durations in the log:
+
+```
+## Time from start to last commit: <total>
+
+- <step>: <duration>
+```
+
+Whenever another commit is pushed to the PR, update the block.
+
+If the built flow differs from the approved diagram, update the **Data flow** in the issue's implementation notes comment instead of adding a diagram to the PR.
+
+End with the PR link, what changed and which findings remain, then send the push notification that the PR is ready to merge.

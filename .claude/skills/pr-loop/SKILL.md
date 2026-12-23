@@ -1,6 +1,6 @@
 ---
 name: pr-loop
-description: Runs the development loop for one Linear issue: read the issue and its designs, confirm the spec and architecture with the user, build and test, open the PR, review it, and fix the review points the user picks.
+description: "Runs the development loop for one Linear issue: read the issue and its designs, confirm the spec and architecture with the user, build and test, open the PR, review it, and fix the review points the user picks."
 argument-hint: "<issue-id, e.g. WB-21>"
 disable-model-invocation: true
 ---
@@ -15,7 +15,7 @@ Time the whole loop. Before anything else, append `$(date +%s) start` to `.git/p
 
 ## 1. Read
 
-The Linear issue with its comments and linked issues, any Figma links (through the Figma MCP tools), the code it touches, and any `CLAUDE.md` in those folders.
+The Linear issue with its comments and linked issues, any Figma links (through the Figma MCP tools), the code it touches, and any `AGENTS.md` in those folders.
 
 ## 2. Gate: spec and architecture
 
@@ -43,7 +43,7 @@ Implementation, boilerplate and refactoring are yours; tests are the issue's Tes
 ## 3. Build
 
 1. Branch `feat/<ISSUE-ID>` from `origin/main`, and move the issue to In Progress.
-2. Implement, with the tests the issue's Test section lists and the extra ones approved at the spec gate, and no others. Test each behavior once, at the layer that shows it most directly: never write a test that checks what another test already checks.
+2. Implement, without deviating from the settled issue and from what was settled on the spec/architecture gate, and with the tests the issue's Test section lists and the extra ones approved at the spec gate, and no others. Test each behavior once, at the layer that shows it most directly: never write a test that checks what another test already checks.
 3. Run `pnpm check` until it passes, and smoke-test anything runnable (a server, route or page).
 
 ## 4. Ship
