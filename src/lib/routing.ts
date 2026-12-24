@@ -15,7 +15,7 @@ type Route = `${string}/${(typeof SIZES)[number]}`;
 
 // Which models answer each task: the next one is called when one is down.
 const ROUTING = {
-  chat: ["anthropic/large", "openai/large"],
+  chat: ["anthropic/small", "openai/small"],
   generate: ["anthropic/large", "openai/large"],
   research: ["anthropic/large", "openai/large"],
   summarize: ["anthropic/small", "openai/small"],

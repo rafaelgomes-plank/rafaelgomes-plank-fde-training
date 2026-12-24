@@ -22,7 +22,7 @@ _2026-12-09, WB-19_
 
 ## D3. 2 model sizes behind one provider setting
 
-_2026-12-10, WB-25_
+_2026-12-10, WB-25. Replaced by D17._
 
 - **What:** Each task uses either the large or the small model, and `CHAT_PROVIDER` picks the company that provides them ([`models.ts`](../../src/lib/models.ts)). It doesn't change `pnpm chat`, `pnpm explain`, `pnpm browse`, `pnpm scrape`, `pnpm compare:retrieval` or `pnpm frameworks`.
 - **Why:** Features don't depend on a provider. The large model writes for people, while the small one reads, sorts and extracts for much less.
@@ -145,3 +145,12 @@ _2026-12-24, WB-71_
 - **Why:** The loop is under 90 lines and does what today's agents need. `pnpm explain` needs the same hooks and permissions as Claude Code. LangGraph.js saves its checkpoints in the Postgres we already have, and its graph can be drawn, and tested with a scripted model. WorkBot runs Anthropic's models, and OpenAI's adapter for them is in beta. The [comparison](../../docs/frameworks.md) has the measurements.
 - **Cost:** We maintain the loop ourselves, and there will be more than one way to build an agent. The comparison keeps `@openai/agents` installed.
 - **To reverse:** Easy for now, because no product agent uses LangGraph.js. It gets harder once paused runs are saved in its checkpoints.
+
+## D17. A model for each task, chosen by measuring
+
+_2026-12-24, WB-74_
+
+- **What:** One table gives each task its models, in order ([`routing.ts`](../../src/lib/routing.ts)). The chat, extraction, triage, summaries, reading and judging use the small model, while page generation and the research analyst use the large one. When Anthropic is down, OpenAI's model of the same size answers.
+- **Why:** In our [measurements](../../docs/routing.md), the small model did at least as well as the large one in the chat and in extraction, for about 5% of the price. In triage it was slightly worse, but good enough for about 6% of the price. The other 5 tasks weren't measured and keep the size they had.
+- **Cost:** The chat's 12 questions don't cover long conversations or tone. OpenAI's models weren't measured, so the fallback is a judgment, and during an outage people's messages go to OpenAI, which is asked not to store them.
+- **To reverse:** Easy. `ROUTES` changes a task's first model without a code change, and the table changes the default.

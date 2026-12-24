@@ -36,8 +36,8 @@ flowchart TB
   db[("Database: Postgres with pgvector<br/>Work: requests, reports, recordings, documents<br/>Inbox: uploads in progress, notifications<br/>Chat: memories, summaries, notes<br/>Knowledge: chunks, searched by words and meaning<br/>Operations: traces, prompt versions, rate limits")]
 
   subgraph models["Models: a table picks one for each task"]
-    large["Large: claude-sonnet-5-5 or gpt-5.5<br/>chat replies, research analyst, page generation"]
-    small["Small: claude-haiku-5-5 or gpt-5.4-mini<br/>specialists, browser agent, intake, voice,<br/>classification, extraction, recordings,<br/>chat memory and summaries"]
+    large["Large: claude-sonnet-5-5 or gpt-5.5<br/>research analyst, page generation"]
+    small["Small: claude-haiku-5-5 or gpt-5.4-mini<br/>chat replies, specialists, browser agent, intake, voice,<br/>classification, extraction, recordings,<br/>chat memory and summaries"]
   end
 
   subgraph outside["Outside services"]
@@ -51,8 +51,8 @@ flowchart TB
   routes -- "sends events" --> engine
   engine -- "runs each step through /api/inngest" --> routes
   lib --> db
-  lib -- "writes for a person" --> large
-  lib -- "reads, sorts and extracts" --> small
+  lib -- "plans research and builds pages" --> large
+  lib -- "chats, reads, sorts and extracts" --> small
   lib --> outside
 ```
 
@@ -89,7 +89,7 @@ Every model call names its task, and the table in `src/lib/routing.ts` gives eac
 
 | Task        | Routes, in order                  | Used by                                                       |
 | ----------- | --------------------------------- | ------------------------------------------------------------- |
-| `chat`      | `anthropic/large`, `openai/large` | Chat replies                                                  |
+| `chat`      | `anthropic/small`, `openai/small` | Chat replies                                                  |
 | `generate`  | `anthropic/large`, `openai/large` | Page generation                                               |
 | `research`  | `anthropic/large`, `openai/large` | The investigation's analyst                                   |
 | `summarize` | `anthropic/small`, `openai/small` | Chat summaries                                                |
@@ -97,6 +97,8 @@ Every model call names its task, and the table in `src/lib/routing.ts` gives eac
 | `triage`    | `anthropic/small`, `openai/small` | Intake and voice                                              |
 | `read`      | `anthropic/small`, `openai/small` | The investigation's specialists, recordings and `pnpm browse` |
 | `judge`     | `anthropic/small`, `openai/small` | `pnpm eval`                                                   |
+
+The chat, extraction and triage were [measured](routing.md), and the other tasks follow judgment.
 
 `ROUTES` replaces a task's first route without a code change, as in `ROUTES=chat=openai/small`. An unknown task or route makes every AI feature unavailable until it's corrected, and the log lists the ones that exist.
 
