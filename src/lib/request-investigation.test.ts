@@ -1,8 +1,7 @@
-import type { LanguageModel } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
-import { chatModel, ChatUnavailableError } from "@/lib/chat";
+import { ChatUnavailableError, type Model } from "@/lib/models";
 import { type Scripted, scriptedModel } from "@/lib/chat-test-utils";
 import { cliModel } from "@/lib/cli-model";
 import { query } from "@/lib/db";
@@ -15,12 +14,13 @@ import {
 } from "@/lib/reports";
 import { investigateAndSave } from "@/lib/request-investigation";
 import { createRequest, getRequest } from "@/lib/requests";
+import { taskModel } from "@/lib/routing";
 import { clearRequests } from "@/lib/test-db";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
-vi.mock("@/lib/chat", async (original) => ({
-  ...(await original<typeof import("@/lib/chat")>()),
-  chatModel: vi.fn(),
+vi.mock("@/lib/routing", async (original) => ({
+  ...(await original<typeof import("@/lib/routing")>()),
+  taskModel: vi.fn(),
 }));
 vi.mock("@/lib/investigate", async (original) => {
   const actual = await original<typeof import("@/lib/investigate")>();
@@ -43,9 +43,9 @@ const overloaded = () => {
   throw new Error("secret detail");
 };
 
-function useModels(analyst: LanguageModel, specialist = scriptedModel()) {
-  vi.mocked(chatModel).mockImplementation((size) =>
-    size === "large" ? analyst : specialist,
+function useModels(analyst: Model, specialist = scriptedModel()) {
+  vi.mocked(taskModel).mockImplementation((task) =>
+    task === "research" ? analyst : specialist,
   );
 }
 
@@ -59,7 +59,7 @@ let logged: ReturnType<typeof vi.spyOn>;
 beforeEach(async () => {
   await clearRequests();
   vi.mocked(track).mockClear();
-  vi.mocked(chatModel).mockReset();
+  vi.mocked(taskModel).mockReset();
   vi.stubEnv("VOYAGE_API_KEY", "");
   vi.stubEnv("BRAVE_SEARCH_KEY", "");
   logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -168,7 +168,7 @@ describe("investigateAndSave", () => {
     [
       "a missing key",
       () =>
-        vi.mocked(chatModel).mockImplementation(() => {
+        vi.mocked(taskModel).mockImplementation(() => {
           throw new ChatUnavailableError("ANTHROPIC_API_KEY is not set");
         }),
       "ANTHROPIC_API_KEY is not set",

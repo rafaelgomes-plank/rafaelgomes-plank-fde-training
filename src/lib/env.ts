@@ -9,8 +9,8 @@ export function getEnv() {
     // Server-only: LLM provider keys. Unset fails only the provider that streams.
     ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-    // Server-only: claude-cli, anthropic or openai. Unset uses the local Claude CLI.
-    CHAT_PROVIDER: process.env.CHAT_PROVIDER,
+    // Server-only: `task=provider/size` pairs that replace a task's first model. Unset uses the table in routing.ts.
+    ROUTES: process.env.ROUTES,
     // Server-only: the Brave Search key. Unset leaves out the web_search tool.
     BRAVE_SEARCH_KEY: process.env.BRAVE_SEARCH_KEY,
     // Server-only: the Voyage AI key. Unset makes knowledge base search use words only.

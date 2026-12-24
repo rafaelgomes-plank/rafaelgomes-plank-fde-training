@@ -20,8 +20,7 @@ import {
   ChatMetadataSchema,
   messageText,
 } from "@/lib/chat-message";
-import { getEnv } from "@/lib/env";
-import { BACKENDS, ChatUnavailableError } from "@/lib/models";
+import { ChatUnavailableError } from "@/lib/models";
 import { DEFAULT_MAX_TOKENS, MAX_ROUNDS, runTool } from "@/lib/providers";
 import type { Tool } from "@/lib/tool";
 import { customerTools } from "@/lib/tools";
@@ -31,24 +30,6 @@ import {
 } from "@/lib/validation";
 
 export { ChatUnavailableError };
-
-export type ModelSize = "small" | "large";
-
-// Where each provider lists its model of that size.
-const MODEL_INDEX: Record<ModelSize, number> = { small: 0, large: 1 };
-
-export function chatProvider(): string {
-  return getEnv().CHAT_PROVIDER || BACKENDS[0].provider.name;
-}
-
-export function chatModel(size: ModelSize = "small"): LanguageModel {
-  const name = chatProvider();
-  const backend = BACKENDS.find(({ provider }) => provider.name === name);
-  if (!backend) {
-    throw new ChatUnavailableError(`CHAT_PROVIDER "${name}" is not known`);
-  }
-  return backend.model(backend.provider.models[MODEL_INDEX[size]].id);
-}
 
 const ToolResultSchema = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), output: z.string() }),

@@ -50,7 +50,12 @@ variables, with one value for Preview and another for Production.
 
 - **Keys:** `.env.example` lists every key and what happens when it's unset,
   including `ALERT_DAILY_DOLLARS`, the 24-hour model spend that alerts `ops`.
-  Deploys need `CHAT_PROVIDER` set to `anthropic` or `openai`, with its key.
+  Every AI feature needs `ANTHROPIC_API_KEY`, locally too.
+- **Models:** the table in `src/lib/routing.ts` gives each task its models.
+  `ROUTES` replaces a task's first model without a code change, such as
+  `ROUTES=chat=openai/small,triage=openai/small`. In development,
+  `claude-cli/small` and `claude-cli/large` answer on your Claude Code login,
+  but can't read documents or recordings, or run investigations.
 - **Database:** a Postgres with the pgvector extension, in `DATABASE_URL`. The
   app creates its tables on its first query.
 - **Workflows:** Inngest Cloud runs them. Its Vercel integration sets

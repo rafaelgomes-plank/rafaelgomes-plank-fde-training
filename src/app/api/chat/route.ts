@@ -1,4 +1,4 @@
-import { createUIMessageStreamResponse, type LanguageModel } from "ai";
+import { createUIMessageStreamResponse } from "ai";
 import { after } from "next/server";
 
 import {
@@ -7,7 +7,6 @@ import {
   NewestTextSchema,
 } from "@/app/api/chat/types";
 import {
-  chatModel,
   chatTools,
   ChatUnavailableError,
   parseMessages,
@@ -16,8 +15,10 @@ import {
 import { messageText, TOO_MANY_MESSAGES } from "@/lib/chat-message";
 import { compact, contextNote } from "@/lib/context";
 import { learn, memoryNote, recall } from "@/lib/memory";
+import type { Model } from "@/lib/models";
 import { CHAT_PROMPT, livePrompt } from "@/lib/prompts";
 import { allow } from "@/lib/rate-limit";
+import { taskModel } from "@/lib/routing";
 import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
 import {
   type RequestValidationIssue,
@@ -77,9 +78,11 @@ async function reply(request: Request, visitor: string, trace: TraceContext) {
     return badRequest(toRequestValidationIssues(newest.error));
   }
 
-  let model: LanguageModel;
+  let model: Model;
+  let summarizer: Model;
   try {
-    model = chatModel("large");
+    model = taskModel("chat");
+    summarizer = taskModel("summarize");
   } catch (error) {
     if (!(error instanceof ChatUnavailableError)) throw error;
     console.error(`Chat is unavailable: ${error.message}`);
@@ -99,7 +102,7 @@ async function reply(request: Request, visitor: string, trace: TraceContext) {
   const [chosen, { memories, unavailable }, compacted] = await Promise.all([
     livePrompt(CHAT_PROMPT, visitor, CUSTOMER_PROMPT),
     recall(visitor),
-    compact(chatModel("small"), parsed.messages, {
+    compact(summarizer, parsed.messages, {
       conversation,
       abortSignal: request.signal,
     }),

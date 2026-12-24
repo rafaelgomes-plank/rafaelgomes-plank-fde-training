@@ -2,10 +2,11 @@ import {
   type ErrorResponse,
   GenerateRequestSchema,
 } from "@/app/api/generate/types";
-import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import { streamPage } from "@/lib/generate";
+import { ChatUnavailableError } from "@/lib/models";
 import { allow } from "@/lib/rate-limit";
 import { requestSummary } from "@/lib/requests";
+import { taskModel } from "@/lib/routing";
 import { withTrace } from "@/lib/tracing";
 import { toRequestValidationIssues } from "@/lib/validation";
 import { NO_VISITOR, visitorId } from "@/lib/visitor";
@@ -69,7 +70,7 @@ async function generate(request: Request, visitor: string) {
 
   try {
     const page = await streamPage({
-      model: chatModel("large"),
+      model: taskModel("generate"),
       summary: await requestSummary(),
       ...result.data,
       abortSignal: request.signal,

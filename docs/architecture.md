@@ -35,7 +35,7 @@ flowchart TB
   engine["Workflow engine: Inngest<br/>document-approval, reminders, watch"]
   db[("Database: Postgres with pgvector<br/>Work: requests, reports, recordings, documents<br/>Inbox: uploads in progress, notifications<br/>Chat: memories, summaries, notes<br/>Knowledge: chunks, searched by words and meaning<br/>Operations: traces, prompt versions, rate limits")]
 
-  subgraph models["Models: each task has a fixed size, CHAT_PROVIDER sets the provider, with exceptions"]
+  subgraph models["Models: a table picks one for each task"]
     large["Large: claude-sonnet-5-5 or gpt-5.5<br/>chat replies, research analyst, page generation"]
     small["Small: claude-haiku-5-5 or gpt-5.4-mini<br/>specialists, browser agent, intake, voice,<br/>classification, extraction, recordings,<br/>chat memory and summaries"]
   end
@@ -85,7 +85,22 @@ A chat question usually needs a few lookups in one short exchange, so one agent 
 
 ### Models and prices
 
-The [diagram](#system) shows which size answers each task. `CHAT_PROVIDER` picks the provider, but it doesn't change 6 commands: `pnpm chat` takes `--provider`, which is `claude-cli` by default; `pnpm browse`, `pnpm scrape` and `pnpm compare:retrieval` always call Anthropic; `pnpm explain` runs on the Claude Code sign-in; and each framework in `pnpm frameworks` has its own model.
+Every model call names its task, and the table in `src/lib/routing.ts` gives each task its models, as `provider/size` routes. Only the first is called:
+
+| Task        | Routes, in order                  | Used by                                                       |
+| ----------- | --------------------------------- | ------------------------------------------------------------- |
+| `chat`      | `anthropic/large`, `openai/large` | Chat replies                                                  |
+| `generate`  | `anthropic/large`, `openai/large` | Page generation                                               |
+| `research`  | `anthropic/large`, `openai/large` | The investigation's analyst                                   |
+| `summarize` | `anthropic/small`, `openai/small` | Chat summaries                                                |
+| `extract`   | `anthropic/small`, `openai/small` | Documents, chat memory, `pnpm scrape`                         |
+| `triage`    | `anthropic/small`, `openai/small` | Intake and voice                                              |
+| `read`      | `anthropic/small`, `openai/small` | The investigation's specialists, recordings and `pnpm browse` |
+| `judge`     | `anthropic/small`, `openai/small` | `pnpm eval`                                                   |
+
+`ROUTES` replaces a task's first route without a code change, as in `ROUTES=chat=openai/small`. An unknown task or route makes every AI feature unavailable until it's corrected, and the log lists the ones that exist.
+
+4 commands choose their own models: `pnpm chat` takes `--provider`, which is `claude-cli` by default; `pnpm compare:retrieval` always calls Anthropic; `pnpm explain` runs on the Claude Code sign-in; and each framework in `pnpm frameworks` has its own model.
 
 Prices are in dollars per million tokens, input / output:
 

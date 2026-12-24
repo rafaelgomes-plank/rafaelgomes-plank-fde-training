@@ -1,11 +1,5 @@
 import { parseArgs, styleText } from "node:util";
 
-import {
-  chatModel,
-  chatProvider,
-  ChatUnavailableError,
-  type ModelSize,
-} from "@/lib/chat";
 import { closeDatabase } from "@/lib/db";
 import {
   EVAL_KINDS,
@@ -20,6 +14,7 @@ import {
   type Run,
 } from "@/lib/eval";
 import { inPool } from "@/lib/extract";
+import { ChatUnavailableError } from "@/lib/models";
 import { printable } from "@/lib/printable";
 import {
   CHAT_PROMPT,
@@ -27,13 +22,13 @@ import {
   leadingPrompt,
   promptVersion,
 } from "@/lib/prompts";
+import { routeModel, routesFor } from "@/lib/routing";
 import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
 
 const DEFAULT_RUNS = "3";
 const MAX_RUNS = 10;
 // Replies graded at the same time.
 const PARALLEL_RUNS = 4;
-const SIZES: readonly ModelSize[] = ["small", "large"];
 
 function note(message: string) {
   console.error(
@@ -89,8 +84,8 @@ function readArgs(argv: string[]) {
       prompt: { type: "string" },
       runs: { type: "string", default: DEFAULT_RUNS },
       only: { type: "string" },
-      model: { type: "string", default: "large" },
-      judge: { type: "string", default: "small" },
+      model: { type: "string" },
+      judge: { type: "string" },
     },
   });
   return {
@@ -101,8 +96,8 @@ function readArgs(argv: string[]) {
       values.only === undefined
         ? undefined
         : oneOf("only", values.only, EVAL_KINDS),
-    model: oneOf("model", values.model, SIZES),
-    judge: oneOf("judge", values.judge, SIZES),
+    model: values.model ?? routesFor("chat")[0],
+    judge: values.judge ?? routesFor("judge")[0],
   };
 }
 
@@ -145,18 +140,21 @@ async function evaluate(
 
 async function main() {
   const args = readArgs(process.argv.slice(2));
-  if (chatProvider() === "claude-cli") {
+  const models = {
+    model: routeModel(args.model),
+    judge: routeModel(args.judge),
+  };
+  if (models.model.provider === "claude-cli") {
     throw new ChatUnavailableError(
-      "claude-cli can't read the documents, so set CHAT_PROVIDER to anthropic or openai",
+      "claude-cli can't read the documents, so give --model an anthropic or openai route",
     );
   }
-  const models = { model: chatModel(args.model), judge: chatModel(args.judge) };
   const cases = (await readGolden()).filter(
     ({ kind }) => !args.only || kind === args.only,
   );
   const prompt = await findPrompt(args.prompt);
   note(
-    `Grading ${prompt.label}: ${cases.length} cases, ${args.runs} runs each, answered by the ${args.model} model and judged by the ${args.judge} one`,
+    `Grading ${prompt.label}: ${cases.length} cases, ${args.runs} runs each, answered by ${args.model} and judged by ${args.judge}`,
   );
   console.log(HEADER);
   const results = await evaluate(cases, args.runs, (golden) =>

@@ -6,11 +6,12 @@ import {
   IntakeResponseSchema,
 } from "@/app/api/intake/types";
 import { track } from "@/lib/analytics";
-import { chatModel, ChatUnavailableError } from "@/lib/chat";
+import { ChatUnavailableError } from "@/lib/models";
 import { mockObjectModel, scriptedModel } from "@/lib/chat-test-utils";
 import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
+import { taskModel } from "@/lib/routing";
 import {
   addFillerRequests,
   clearRateLimits,
@@ -18,9 +19,9 @@ import {
 } from "@/lib/test-db";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
-vi.mock("@/lib/chat", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/chat")>()),
-  chatModel: vi.fn(),
+vi.mock("@/lib/routing", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/routing")>()),
+  taskModel: vi.fn(),
 }));
 
 const message = "The label printer on floor 2 prints blank labels.";
@@ -55,7 +56,7 @@ beforeEach(async () => {
   await clearRequests();
   await clearRateLimits();
   vi.mocked(track).mockClear();
-  vi.mocked(chatModel).mockReset().mockReturnValue(mockObjectModel(printer));
+  vi.mocked(taskModel).mockReset().mockReturnValue(mockObjectModel(printer));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -71,7 +72,7 @@ describe("POST /api/intake", () => {
     const data = IntakeResponseSchema.parse(await response.json());
     expect(data).toMatchObject(printer);
     expect(await listRequests()).toEqual([data]);
-    expect(chatModel).toHaveBeenCalledExactlyOnceWith("small");
+    expect(taskModel).toHaveBeenCalledExactlyOnceWith("triage");
     expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {
       requestId: data.id,
       team: RequestTeam.Operations,
@@ -115,7 +116,7 @@ describe("POST /api/intake", () => {
     expect(response.status).toBe(422);
     const data = ErrorResponseSchema.parse(await response.json());
     expect(data.issues?.map(({ path }) => path)).toEqual(["message"]);
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(taskModel).not.toHaveBeenCalled();
     await expectNothingFiled();
   });
 
@@ -127,7 +128,7 @@ describe("POST /api/intake", () => {
   );
 
   it("returns 502 when the model's title is over 120 characters", async () => {
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(taskModel).mockReturnValue(
       mockObjectModel({ ...printer, title: "a".repeat(121) }),
     );
 
@@ -139,7 +140,7 @@ describe("POST /api/intake", () => {
   });
 
   it("returns 503 when no model is set up", async () => {
-    vi.mocked(chatModel).mockImplementation(() => {
+    vi.mocked(taskModel).mockImplementation(() => {
       throw new ChatUnavailableError("ANTHROPIC_API_KEY is not set");
     });
 
@@ -151,7 +152,7 @@ describe("POST /api/intake", () => {
   });
 
   it("returns 503 when the model call fails", async () => {
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(taskModel).mockReturnValue(
       scriptedModel(() => {
         throw new Error("overloaded");
       }),
@@ -181,13 +182,13 @@ describe("POST /api/intake", () => {
   it("refuses an address's 21st call in 5 minutes and still files for another", async () => {
     for (let i = 0; i < 20; i++) await sendFrom("203.0.113.1");
     expect(await listRequests()).toHaveLength(20);
-    vi.mocked(chatModel).mockClear();
+    vi.mocked(taskModel).mockClear();
 
     const refused = await sendFrom("203.0.113.1, 198.51.100.7");
 
     expect(refused.status).toBe(429);
     ErrorResponseSchema.parse(await refused.json());
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(taskModel).not.toHaveBeenCalled();
     expect(await listRequests()).toHaveLength(20);
 
     const other = await sendFrom("203.0.113.2");

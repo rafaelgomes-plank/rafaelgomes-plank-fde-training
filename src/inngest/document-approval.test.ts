@@ -7,18 +7,18 @@ import {
   REVIEW_TIMEOUT,
   UPLOADER,
 } from "@/inngest/document-approval";
-import { chatModel } from "@/lib/chat";
 import { scriptedModel } from "@/lib/chat-test-utils";
 import { listDocuments } from "@/lib/documents";
 import { fileOf, getItem, receive, updateItem } from "@/lib/inbox";
 import { listNotifications, notify } from "@/lib/notify";
 import { RequestTeam } from "@/lib/request-model";
 import { listRequests } from "@/lib/requests";
+import { taskModel } from "@/lib/routing";
 import { clearInbox, clearRequests } from "@/lib/test-db";
 
-vi.mock("@/lib/chat", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/chat")>()),
-  chatModel: vi.fn(),
+vi.mock("@/lib/routing", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/routing")>()),
+  taskModel: vi.fn(),
 }));
 
 // Both keep their real behavior, and let a test count or fail a call.
@@ -117,7 +117,7 @@ function reviewed(id: string, decision: string, fields?: object) {
 beforeEach(async () => {
   await clearInbox();
   await clearRequests();
-  vi.mocked(chatModel).mockReset();
+  vi.mocked(taskModel).mockReset();
 });
 
 describe("document-approval", () => {
@@ -330,7 +330,7 @@ describe("document-approval", () => {
     const { error } = await engine.execute();
 
     expect(error).toMatchObject({ name: "NonRetriableError" });
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(taskModel).not.toHaveBeenCalled();
   });
 
   it("classifies and extracts on the model and saves what it found", async () => {
@@ -355,7 +355,7 @@ describe("document-approval", () => {
       JSON.stringify(options.responseFormat).includes('"kind"')
         ? kindModel.doGenerate(options)
         : recordModel.doGenerate(options);
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(taskModel).mockReturnValue(
       scriptedModel(...Array(8).fill(answer)),
     );
     const engine = new InngestTestEngine({

@@ -59,7 +59,7 @@ describe("live page generation", () => {
     it.skipIf(!available)(
       `${provider} builds a dashboard and edits it`,
       async () => {
-        vi.stubEnv("CHAT_PROVIDER", provider);
+        vi.stubEnv("ROUTES", `generate=${provider}/large`);
         await createRequest({ title, details: "It rejects every badge." });
 
         const page = await generate(

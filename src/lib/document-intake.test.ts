@@ -2,7 +2,7 @@ import { PDFDocument } from "@cantoo/pdf-lib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
-import { chatModel, ChatUnavailableError } from "@/lib/chat";
+import { ChatUnavailableError } from "@/lib/models";
 import { scriptedModel } from "@/lib/chat-test-utils";
 import {
   DocumentInputError,
@@ -21,13 +21,14 @@ import { listDocuments } from "@/lib/documents";
 import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
+import { taskModel } from "@/lib/routing";
 import { addFillerRequests, clearRequests } from "@/lib/test-db";
 import { checkPublic, fetchPage } from "@/lib/web";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
-vi.mock("@/lib/chat", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/chat")>()),
-  chatModel: vi.fn(),
+vi.mock("@/lib/routing", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/routing")>()),
+  taskModel: vi.fn(),
 }));
 vi.mock("@/lib/web", async (importOriginal) => {
   const web = await importOriginal<typeof import("@/lib/web")>();
@@ -86,7 +87,7 @@ async function expectNothingStored() {
 beforeEach(async () => {
   await clearRequests();
   vi.mocked(track).mockReset();
-  vi.mocked(chatModel).mockReset();
+  vi.mocked(taskModel).mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -239,7 +240,7 @@ async function pdf(): Promise<File> {
 
 describe("fileFromUpload", () => {
   it("files a PDF and returns the new request's id", async () => {
-    vi.mocked(chatModel).mockReturnValue(complaintModel());
+    vi.mocked(taskModel).mockReturnValue(complaintModel());
 
     const result = await fileFromUpload(await pdf());
 
@@ -263,11 +264,11 @@ describe("fileFromUpload", () => {
     ],
   ])("refuses %s before reading it", async (_, file, problem) => {
     expect(await fileFromUpload(file)).toEqual({ problem });
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(taskModel).not.toHaveBeenCalled();
   });
 
   it("says documents aren't available without a model that reads files", async () => {
-    vi.mocked(chatModel).mockImplementation(() => {
+    vi.mocked(taskModel).mockImplementation(() => {
       throw new ChatUnavailableError("no key");
     });
 
@@ -277,7 +278,7 @@ describe("fileFromUpload", () => {
   });
 
   it("says the document couldn't be read when the model fails, and stores nothing", async () => {
-    vi.mocked(chatModel).mockReturnValue(scriptedModel(kind("invoice")));
+    vi.mocked(taskModel).mockReturnValue(scriptedModel(kind("invoice")));
 
     expect(await fileFromUpload(await pdf())).toEqual({
       problem: DOCUMENT_READ_FAILED,
@@ -287,7 +288,7 @@ describe("fileFromUpload", () => {
 
   it("says the store is full", async () => {
     await addFillerRequests(MAX_STORED_REQUESTS);
-    vi.mocked(chatModel).mockReturnValue(complaintModel());
+    vi.mocked(taskModel).mockReturnValue(complaintModel());
 
     expect(await fileFromUpload(await pdf())).toEqual({
       problem: REQUEST_STORE_FULL_MESSAGE,
