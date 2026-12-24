@@ -6,7 +6,7 @@ Each task has an ordered list of models in `src/lib/routing.ts`. The first answe
 
 ## Results
 
-Run on 2026-12-24 with `pnpm routes --provider anthropic`: 2 runs per case, without a fallback, and with search by words only, so that every run searched the same way.
+Run on 2026-12-24 with `VOYAGE_API_KEY= pnpm routes --provider anthropic`: 2 runs per case, without a fallback, and with search by words only, so that every run searched the same way.
 
 | Task    | Route           | Score | Deviation | $ per case | p95   | Calls |
 | ------- | --------------- | ----- | --------- | ---------- | ----- | ----- |
@@ -59,7 +59,7 @@ The AI SDK gives both the same interface, but these differences still reach Work
 | -------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
 | Prompt caching       | We mark what to cache, in `systemMessages`                   | Automatic. `providers.ts` has no cached price, so its costs here are the highest they could be     |
 | Structured output    | Accepts our schemas as they are                              | Strict by default, and it may refuse a schema with `oneOf`, such as the browser agent's            |
-| Stored content       | The SDK has no such setting                                  | The SDK asks OpenAI to store replies unless we send `store: false`                                 |
+| Stored content       | The SDK has no such setting                                  | OpenAI stores replies unless we send `store: false`                                                |
 | Earlier reasoning    | Signed, so WorkBot removes it from the history               | Leaves out reasoning that came from Anthropic                                                      |
 | Overloaded           | A 529, sometimes as the first part of a stream that said 200 | A 429 or 5xx                                                                                       |
 | Account out of money | Not seen yet                                                 | A 429. The SDK retries it for a whole reply, but not for a streamed one, so the chat can't recover |
