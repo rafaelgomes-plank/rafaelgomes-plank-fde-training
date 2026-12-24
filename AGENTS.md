@@ -90,7 +90,7 @@ Keep the layout shallow: the project is expected to move into a monorepo later.
 
 - Always run `pnpm check` before committing.
 - Keep commits small, with Conventional Commits messages (`feat:`, `fix:`, `chore:`).
-- Branch each issue from the day's `day-<n>` branch and open its pull request against that branch, not `main`. One pull request takes the day branch to `main`.
+- Work in one stack of pull requests a day. The day's `day-<n>` branch is at the bottom, with a pull request to `main`. Branch each issue from the top of the stack, open its pull request against that branch, and add it with `gh stack link`.
 - Minimalism: KISS, DRY, and the fewest concepts, abstractions and lines of code.
 - Keep prompts, tool descriptions and error messages lean, and write a comment only for a reason the code can't show, in one short line.
 - Before showing or committing code, reread it once and simplify what you can.
