@@ -264,6 +264,8 @@ describe("requests", () => {
       reasoning: { effort: "low" },
       temperature: 0.2,
       stream: true,
+      store: false,
+      include: ["reasoning.encrypted_content"],
     });
     expect(warn).toHaveBeenCalledWith("openai ignores stopSequences");
   });

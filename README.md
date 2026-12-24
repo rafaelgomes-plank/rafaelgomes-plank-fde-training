@@ -79,6 +79,7 @@ variables, with one value for Preview and another for Production.
 ### Personal data
 
 - During an outage of Anthropic, what people write goes to OpenAI instead.
+  Every request asks OpenAI not to store it.
 - Traces hold no content: no prompts, messages, replies or tool data.
 - Analytics events hold ids.
 - The memory store is per visitor and erasable.

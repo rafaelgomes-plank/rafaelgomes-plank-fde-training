@@ -2,7 +2,12 @@ import "server-only";
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
-import { APICallError, RetryError, wrapLanguageModel } from "ai";
+import {
+  APICallError,
+  defaultSettingsMiddleware,
+  RetryError,
+  wrapLanguageModel,
+} from "ai";
 
 import { cliModel } from "@/lib/cli-model";
 import { getConfig } from "@/lib/config";
@@ -78,7 +83,13 @@ export const BACKENDS: Backend[] = [
     createAnthropic({ apiKey: requireKey("ANTHROPIC_API_KEY") })(id),
   ),
   backend(openai(), (id) =>
-    createOpenAI({ apiKey: requireKey("OPENAI_API_KEY") })(id),
+    wrapLanguageModel({
+      model: createOpenAI({ apiKey: requireKey("OPENAI_API_KEY") })(id),
+      // OpenAI stores what it receives unless told not to.
+      middleware: defaultSettingsMiddleware({
+        settings: { providerOptions: { openai: { store: false } } },
+      }),
+    }),
   ),
 ];
 

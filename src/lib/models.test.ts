@@ -82,6 +82,17 @@ describe("OUTAGE", () => {
   });
 });
 
+it("asks OpenAI not to store what it receives", async () => {
+  vi.stubEnv("OPENAI_API_KEY", "o");
+  const fetch = vi.fn().mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", fetch);
+  const model = languageModel("openai", "gpt-5.5");
+
+  await generateText({ model, prompt: "Hello", maxRetries: 0 }).catch(() => {});
+
+  expect(JSON.parse(fetch.mock.calls[0][1].body).store).toBe(false);
+});
+
 describe("withFallback", () => {
   function failing(statusCode: number) {
     const fail = async () => {
