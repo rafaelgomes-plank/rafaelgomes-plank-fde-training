@@ -750,3 +750,13 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Compare totals fairly after a failure** (nit, filed automatically). The totals in `cli/frameworks.ts` leave out failed runs, so a framework with one still looks faster and cheaper. Fix: show averages per run that returned.
 - [ ] **Correct the overhead heading** (nit, filed automatically). `docs/frameworks.md` says that overhead shows in tokens and time, as the brief asked, but the times of LangGraph and Claude are almost equal. Fix: mention only tokens.
 - [ ] **Correct the loop's length** (nit, filed automatically). `docs/frameworks.md` says that `runAgent` has 86 lines, but it has 87. Fix: write 87.
+
+### Routing table (from the review of WB-72, PR #196)
+
+- [ ] **Refuse the Claude CLI in `pnpm browse`.** With `ROUTES=read=claude-cli/small`, `cli/browse.ts` runs on a model that never receives the screenshots, so it acts without seeing the page. Fix: refuse it, as `recordingModel` in `src/lib/video.ts` does.
+- [ ] **Replace `CHAT_PROVIDER` in `.env.example`.** It still lists `CHAT_PROVIDER` and leaves out `ROUTES`, and the repo's settings keep agents from opening it. Fix: a person replaces the entry.
+- [ ] **Test every task's default model.** `src/lib/routing.test.ts` checks the default model of only `chat` and `triage`, so another task's size could change without a failure. Fix: check all 8.
+- [ ] **Test the task names in the routes.** The tests of the chat and generate routes pass even if they ask for the wrong task's model. Fix: assert that `taskModel` gets `"summarize"` and `"generate"`.
+- [ ] **Test a specialist on the Claude CLI** (nit, filed automatically). `src/lib/request-investigation.test.ts` covers the refusal only for the analyst. Fix: add a case with the specialist.
+- [ ] **Count tokens as the chat's model does** (nit, filed automatically). `compact` in `src/lib/context.ts` counts with the summary model's provider, so an OpenAI chat with Anthropic summaries uses the rougher estimate. Fix: pass the chat model's provider.
+- [ ] **Leave out an unknown cost** (nit, filed automatically). `pnpm browse` and `pnpm scrape` print $0.0000 on a `claude-cli` route, which has no price. Fix: print only the tokens.
