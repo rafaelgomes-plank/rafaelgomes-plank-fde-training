@@ -470,6 +470,9 @@ export function openai(options?: OpenAIOptions): Provider {
           top_p: completion.topP,
           tools: definitions,
           stream: true,
+          // Nothing is stored, so each round sends the reasoning back itself.
+          store: false,
+          include: ["reasoning.encrypted_content"],
         });
         const response = await readOpenAIStream(stream, text.text);
         addUsage(usage, {
