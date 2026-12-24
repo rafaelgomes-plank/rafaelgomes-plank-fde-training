@@ -2,20 +2,28 @@
 
 Each task has an ordered list of models in `src/lib/routing.ts`. The first answers, and the next takes over when it's down. `pnpm routes` measures the models, so the order can follow results instead of judgment.
 
-**Draft:** the OpenAI rows aren't measured yet, because the account has no credits, and the routes below are a proposal until someone chooses.
+**Draft:** the routes below are a proposal until someone chooses.
 
 ## Results
 
 Run on 2026-12-24 with `VOYAGE_API_KEY= pnpm routes --provider anthropic`: 2 runs per case for the chat and extraction, and 5 for triage. No model had a fallback, and search went by words only, so that every run searched the same way.
 
-| Task    | Route           | Score | Deviation | $ per case | p95   | Calls |
-| ------- | --------------- | ----- | --------- | ---------- | ----- | ----- |
-| chat    | anthropic/small | 0.990 | 0.050     | $0.00046   | 2.2 s | 63    |
-| chat    | anthropic/large | 0.969 | 0.083     | $0.00892   | 3.2 s | 63    |
-| extract | anthropic/small | 1.000 | 0.000     | $0.00067   | 2.9 s | 72    |
-| extract | anthropic/large | 1.000 | 0.000     | $0.01207   | 4.2 s | 72    |
-| triage  | anthropic/small | 0.983 | 0.090     | $0.00017   | 2.2 s | 60    |
-| triage  | anthropic/large | 1.000 | 0.000     | $0.00265   | 4.7 s | 60    |
+| Task    | Route           | Score  | Deviation | $ per case | p95   | Calls |
+| ------- | --------------- | ------ | --------- | ---------- | ----- | ----- |
+| chat    | anthropic/small | 0.990  | 0.050     | $0.00046   | 2.2 s | 63    |
+| chat    | anthropic/large | 0.969  | 0.083     | $0.00892   | 3.2 s | 63    |
+| chat    | openai/small    | no key | –         | –          | –     | –     |
+| chat    | openai/large    | no key | –         | –          | –     | –     |
+| extract | anthropic/small | 1.000  | 0.000     | $0.00067   | 2.9 s | 72    |
+| extract | anthropic/large | 1.000  | 0.000     | $0.01207   | 4.2 s | 72    |
+| extract | openai/small    | no key | –         | –          | –     | –     |
+| extract | openai/large    | no key | –         | –          | –     | –     |
+| triage  | anthropic/small | 0.983  | 0.090     | $0.00017   | 2.2 s | 60    |
+| triage  | anthropic/large | 1.000  | 0.000     | $0.00265   | 4.7 s | 60    |
+| triage  | openai/small    | no key | –         | –          | –     | –     |
+| triage  | openai/large    | no key | –         | –          | –     | –     |
+
+OpenAI's models aren't measured, because there was no key with credits. They're only the fallback in the routes below, at the same size as the model they stand in for, by judgment.
 
 The small model also judged the chat. With the large model as the judge and 3 runs per case, the small one scored 0.986 and the large one 0.972, so the small model didn't win by grading itself.
 
