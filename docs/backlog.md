@@ -769,3 +769,11 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Name the model that answered** (nit, filed automatically). The cache of `pnpm scrape` and the label of `pnpm extract:eval` name the task's first model, even when OpenAI answered. Fix: take the name from the response.
 - [ ] **Leave earlier reasoning out of the size** (nit, filed automatically). `sizeOf` in `src/lib/context.ts` counts reasoning that `src/lib/chat.ts` no longer sends, so long chats are summarized a little early. Fix: skip reasoning parts there.
 - [ ] **Keep the phase of OpenAI's earlier replies.** `contentOnly` in `src/lib/chat.ts` also drops the label that tells a comment from a final answer, which may make later OpenAI replies worse. Fix: compare replies with and without it on a real account, and keep `phase` if it helps.
+
+### Measured routes (from the review of WB-74, PR #199)
+
+- [ ] **Measure OpenAI's models.** `docs/routing.md` has no scores for OpenAI, because there was no key with credits, and nobody has seen it answer during an outage. Fix: run `pnpm routes --provider openai` and `OUTAGE=anthropic pnpm dev`, then update the document and the cost in `AGENTS.md`.
+- [ ] **Score 0 for a request that would be refused.** `pnpm routes` accepts a triage title or details of any length, but `createRequest` refuses them outside its limits. Fix: check the answer against the request's schema first.
+- [ ] **Test more of `pnpm routes`.** No test checks the full 12-row table, a cost or p95 above zero, the tenant, the default of 2 runs, that `--task` leaves the other rows out, the judge's model, that triage creates no request, or a provider that fails during a call. Fix: add these to `cli/routes.test.ts`.
+- [ ] **Count the same calls for a wrong kind** (nit, filed automatically). `cli/routes.ts` skips the extraction when a document's kind is wrong, so a model that gets it wrong looks cheaper. Fix: say so in `docs/routing.md`.
+- [ ] **Run the chat's live tests on its real model.** `src/lib/chat.live.test.ts` still asks for each provider's large model, but the chat now uses the small one. Fix: use `small` there, and run `pnpm test:live`.

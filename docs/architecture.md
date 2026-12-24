@@ -36,8 +36,8 @@ flowchart TB
   db[("Database: Postgres with pgvector<br/>Work: requests, reports, recordings, documents<br/>Inbox: uploads in progress, notifications<br/>Chat: memories, summaries, notes<br/>Knowledge: chunks, searched by words and meaning<br/>Operations: traces, prompt versions, rate limits")]
 
   subgraph models["Models: a table picks one for each task"]
-    large["Large: claude-sonnet-5-5 or gpt-5.5<br/>chat replies, research analyst, page generation"]
-    small["Small: claude-haiku-5-5 or gpt-5.4-mini<br/>specialists, browser agent, intake, voice,<br/>classification, extraction, recordings,<br/>chat memory and summaries"]
+    large["Large: claude-sonnet-5-5 or gpt-5.5<br/>research analyst, page generation"]
+    small["Small: claude-haiku-5-5 or gpt-5.4-mini<br/>chat replies, specialists, browser agent, intake, voice,<br/>classification, extraction, recordings,<br/>chat memory and summaries"]
   end
 
   subgraph outside["Outside services"]
@@ -51,8 +51,8 @@ flowchart TB
   routes -- "sends events" --> engine
   engine -- "runs each step through /api/inngest" --> routes
   lib --> db
-  lib -- "writes for a person" --> large
-  lib -- "reads, sorts and extracts" --> small
+  lib -- "plans research and builds pages" --> large
+  lib -- "chats, reads, sorts and extracts" --> small
   lib --> outside
 ```
 
@@ -66,7 +66,7 @@ The terminal calls the shared modules directly, without going through the API.
 
 | Agent                                           | Pattern               | Model                           | Tools                                                                                          | What ends a run                                                    |
 | ----------------------------------------------- | --------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Chat assistant (`/chat`, `/admin/assistant`)    | Monolithic            | Large                           | `find`, `ls`, `cat` and `grep` on the FAQ and policies, `calculator`, `read_url`               | An answer, 8 steps or 60 seconds                                   |
+| Chat assistant (`/chat`, `/admin/assistant`)    | Monolithic            | Small                           | `find`, `ls`, `cat` and `grep` on the FAQ and policies, `calculator`, `read_url`               | An answer, 8 steps or 60 seconds                                   |
 | Terminal assistant (`pnpm chat`)                | Monolithic            | Small by default                | The same on every section, plus `save_note`, and `web_search` with a Brave key                 | An answer or 8 rounds                                              |
 | Browser agent (`pnpm browse`, `browse_site`)    | Monolithic            | Small                           | Click, type, press, scroll, wait, go to an address                                             | Done, given up, 5 minutes, or 20 steps (8 inside an investigation) |
 | Research analyst (request page, `/investigate`) | Orchestrator          | Large                           | `ask_knowledge_base`, `ask_web`, `write_report`                                                | The report, 15 steps, $0.50 or 300 seconds                         |
@@ -89,7 +89,7 @@ Every model call names its task, and the table in `src/lib/routing.ts` gives eac
 
 | Task        | Routes, in order                  | Used by                                                       |
 | ----------- | --------------------------------- | ------------------------------------------------------------- |
-| `chat`      | `anthropic/large`, `openai/large` | Chat replies                                                  |
+| `chat`      | `anthropic/small`, `openai/small` | Chat replies                                                  |
 | `generate`  | `anthropic/large`, `openai/large` | Page generation                                               |
 | `research`  | `anthropic/large`, `openai/large` | The investigation's analyst                                   |
 | `summarize` | `anthropic/small`, `openai/small` | Chat summaries                                                |
@@ -97,6 +97,8 @@ Every model call names its task, and the table in `src/lib/routing.ts` gives eac
 | `triage`    | `anthropic/small`, `openai/small` | Intake and voice                                              |
 | `read`      | `anthropic/small`, `openai/small` | The investigation's specialists, recordings and `pnpm browse` |
 | `judge`     | `anthropic/small`, `openai/small` | `pnpm eval`                                                   |
+
+The chat, extraction and triage were [measured](routing.md), and the other tasks follow judgment.
 
 `ROUTES` replaces a task's first route without a code change, as in `ROUTES=chat=openai/small`. An unknown task or route makes every AI feature unavailable until it's corrected, and the log lists the ones that exist.
 
@@ -126,7 +128,7 @@ Prices are in dollars per million tokens, input / output:
 1. The browser sends the whole conversation to `POST /api/chat`, with the visitor's cookie.
 2. The route checks the messages' shape, then the visitor's limit of 20 messages in 5 minutes.
 3. It reads the visitor's prompt version and their `memories`. When the conversation is over 24,000 tokens, the small model summarizes the older messages into `conversation_summaries`.
-4. The large model gets the prompt, the memories, the summary and the recent messages. It streams the reply, calling tools for up to 8 steps.
+4. The small model gets the prompt, the memories, the summary and the recent messages. It streams the reply, calling tools for up to 8 steps.
 5. After a complete reply, the small model picks out up to 3 new facts about the person and saves them in the `memories` table, for the next message. The browser saves the conversation.
 
 So a message's memory has 3 sources: facts from `memories`, a summary from `conversation_summaries`, and the recent messages, which the browser sends.

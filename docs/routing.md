@@ -1,0 +1,74 @@
+# Model routing
+
+Each task has an ordered list of models in `src/lib/routing.ts`. The first answers, and the next takes over when it's down. `pnpm routes` measures the models, so the order can follow results instead of judgment.
+
+## Results
+
+This table joins 3 runs from 2026-12-24, all with `VOYAGE_API_KEY` empty: `pnpm routes --provider anthropic` for the chat and extraction, with 2 runs per case; `pnpm routes --task triage --runs 5` for triage; and `pnpm routes --provider openai`, without a key. No model had a fallback, and search went by words only, so that every run searched the same way.
+
+| Task    | Route           | Score  | Deviation | $ per case | p95   | Calls |
+| ------- | --------------- | ------ | --------- | ---------- | ----- | ----- |
+| chat    | anthropic/small | 0.990  | 0.050     | $0.00046   | 2.2 s | 63    |
+| chat    | anthropic/large | 0.969  | 0.083     | $0.00892   | 3.2 s | 63    |
+| chat    | openai/small    | no key | –         | –          | –     | –     |
+| chat    | openai/large    | no key | –         | –          | –     | –     |
+| extract | anthropic/small | 1.000  | 0.000     | $0.00067   | 2.9 s | 72    |
+| extract | anthropic/large | 1.000  | 0.000     | $0.01207   | 4.2 s | 72    |
+| extract | openai/small    | no key | –         | –          | –     | –     |
+| extract | openai/large    | no key | –         | –          | –     | –     |
+| triage  | anthropic/small | 0.983  | 0.090     | $0.00017   | 2.2 s | 60    |
+| triage  | anthropic/large | 1.000  | 0.000     | $0.00265   | 4.7 s | 60    |
+| triage  | openai/small    | no key | –         | –          | –     | –     |
+| triage  | openai/large    | no key | –         | –          | –     | –     |
+
+OpenAI's models aren't measured, because there was no key with credits. They're only the fallback in the routes below, at the same size as the model they stand in for, by judgment.
+
+The small model also judged the chat. With the large model as the judge and 3 runs per case, the small one scored 0.986 and the large one 0.972, so the small model didn't win by grading itself.
+
+## How to read them
+
+- **Score** is the average from 0 to 1. The chat's 12 cases are graded by a judge model. Each of the 18 documents scores its share of right fields, or 0 when its kind is wrong. Each of the 12 messages gets half for the right team and half for the right priority.
+- **Ties:** the standard error is the deviation divided by the square root of the number of scores. A smaller gap is a tie, and the cheaper model wins it.
+- **p95** is the time that 95% of the model calls stay under. A chat reply makes 2 or 3 calls.
+- **Extraction is too easy to rank the models.** It's perfect on both sizes, so it shows that the small model is enough for these documents, not that the two are equal on harder ones.
+- **Triage was too easy at first.** Both models were perfect on the first 12 messages, so harder ones replaced 11 of them, written once and not changed after the results. The small model's mistakes were to believe a shouted "URGENT" and to miss that 480 and 45 add up to a refund above 500.
+- **Style isn't graded.** The judge ignores length and wording, and the chat's 12 cases are single questions, so they don't show how a long conversation goes.
+
+## Routes
+
+Chosen on 2026-12-24, as decision [D17](../brain/architecture/decisions.md). Only the chat changed, from the large model to the small one.
+
+| Task        | Routes, in order                  | Based on   | Why                                                                                                                                                                                                 |
+| ----------- | --------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chat`      | `anthropic/small`, `openai/small` | Measured   | The small model scores at least as well under both judges, for about 5% of the price. Its replies are also faster.                                                                                  |
+| `extract`   | `anthropic/small`, `openai/small` | Measured   | Both sizes got every field right, so this is a tie. The small model costs about 5% as much.                                                                                                         |
+| `triage`    | `anthropic/small`, `openai/small` | Measured   | The large model is better by slightly more than the standard error, so this isn't a tie. The small one was still chosen, because it got only 2 of 60 answers half wrong and costs about 6% as much. |
+| `generate`  | `anthropic/large`, `openai/large` | Unmeasured | Its closest measured task is `chat`, but it builds a whole page in a strict format, so it doesn't follow that result. It keeps the large model until it's measured.                                 |
+| `research`  | `anthropic/large`, `openai/large` | Unmeasured | Its closest measured task is `chat`, but it plans and directs other agents, so it doesn't follow that result. It keeps the large model until it's measured.                                         |
+| `summarize` | `anthropic/small`, `openai/small` | Unmeasured | It condenses text that it's given, like `extract`. It follows that task to the small model.                                                                                                         |
+| `read`      | `anthropic/small`, `openai/small` | Unmeasured | It finds facts in documents, pages and images, like `extract`. It follows that task to the small model.                                                                                             |
+| `judge`     | `anthropic/small`, `openai/small` | Unmeasured | It sorts a reply into 5 scores, like `triage`. Both judges ranked the chat's models in the same order, so the small one is enough.                                                                  |
+
+## What a person sees
+
+| Event                       | What happens                                                                                                                                                                            |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anthropic is down           | OpenAI answers, and the person sees no difference                                                                                                                                       |
+| Both are down               | The chat keeps the question and shows "WorkBot can't reach its model right now. Try again in a minute." after about 6 seconds of retries. Other features say that they aren't available |
+| A provider's rate limit     | The same as an outage: the next model answers                                                                                                                                           |
+| WorkBot's own rate limit    | "You've sent a lot of messages. Try again in a few minutes.", and the message goes back to the box                                                                                      |
+| The model declines politely | The reply says so, like any other answer                                                                                                                                                |
+| The provider blocks a reply | The reply is empty or stops early, without an explanation. The other provider isn't asked                                                                                               |
+
+## How the 2 APIs differ
+
+The AI SDK gives both the same interface, but these differences still reach WorkBot:
+
+| Topic                | Anthropic                                                    | OpenAI                                                                                             |
+| -------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Prompt caching       | We mark what to cache, in `systemMessages`                   | Automatic. `providers.ts` has no cached price, so its costs here are the highest they could be     |
+| Structured output    | Accepts our schemas as they are                              | Strict by default, and it may refuse a schema with `oneOf`, such as the browser agent's            |
+| Stored content       | The SDK has no such setting                                  | OpenAI stores replies unless a request sends `store: false`, so all of ours do                     |
+| Earlier reasoning    | Signed, so only Claude accepts it                            | Has ids that work only while it's stored. WorkBot sends earlier replies as plain content to both   |
+| Overloaded           | A 529, sometimes as the first part of a stream that said 200 | A 429 or 5xx                                                                                       |
+| Account out of money | Not seen yet                                                 | A 429. The SDK retries it for a whole reply, but not for a streamed one, so the chat can't recover |

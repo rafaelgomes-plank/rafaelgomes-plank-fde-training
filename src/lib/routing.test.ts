@@ -24,10 +24,13 @@ describe("routesFor", () => {
   });
 
   it.each([
-    ["chat=openai/small", ["openai/small", "openai/large"]],
-    [" chat=openai/large , judge=openai/large", ["openai/large"]],
-    ["chat=claude-cli/large", ["claude-cli/large", "openai/large"]],
-    ["", ["anthropic/large", "openai/large"]],
+    ["chat=openai/small", ["openai/small"]],
+    [
+      " chat=openai/large , judge=openai/large",
+      ["openai/large", "openai/small"],
+    ],
+    ["chat=claude-cli/large", ["claude-cli/large", "openai/small"]],
+    ["", ["anthropic/small", "openai/small"]],
   ])("reads ROUTES %j", (value, routes) => {
     vi.stubEnv("ROUTES", value);
 
@@ -50,7 +53,7 @@ describe("routesFor", () => {
 
 describe("taskModel", () => {
   it.each([
-    [undefined, "claude-sonnet-5-5", "claude-haiku-5-5"],
+    [undefined, "claude-haiku-5-5", "claude-haiku-5-5"],
     ["chat=openai/small", "gpt-5.4-mini", "claude-haiku-5-5"],
   ])("with ROUTES %s, answers the chat with %s", (value, chat, triage) => {
     vi.stubEnv("ROUTES", value);
@@ -70,7 +73,7 @@ describe("taskModel", () => {
     vi.stubEnv("OUTAGE", "anthropic");
 
     await expect(taskModel("chat").doGenerate({ prompt: [] })).rejects.toThrow(
-      "Simulated outage of claude-sonnet-5-5",
+      "Simulated outage of claude-haiku-5-5",
     );
   });
 
