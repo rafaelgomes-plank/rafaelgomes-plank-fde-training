@@ -49,6 +49,11 @@ const PRICED_ONLY: Model[] = [
     id: "claude-opus-5-5",
     price: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   },
+  // OpenAI's rates, checked on 2026-12-24. Its higher rates over 272,000 input tokens aren't counted.
+  {
+    id: "gpt-6-luna",
+    price: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+  },
 ];
 
 const OPENAI_MODELS: Model[] = [

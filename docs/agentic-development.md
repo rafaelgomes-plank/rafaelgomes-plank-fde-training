@@ -10,20 +10,20 @@ The [brain](../brain/README.md) holds context instead of rules: what WorkBot is,
 
 ## From issue to merged pull request
 
-1. Each day has a `day-<n>` branch, created from `main`. The day's issue branches start from it and their pull requests target it.
+1. Each day has one stack of pull requests on GitHub. At the bottom, the `day-<n>` branch has a pull request to `main`. Each issue's branch starts from the top of the stack, its pull request targets that branch, and `gh stack link` adds it.
 2. The issue is the spec: a short brief with a goal, acceptance criteria, constraints, related code and test. `/linear-issue` settles the open decisions with the user, then creates it with the same text on Linear and GitHub.
 3. A CLI takes the brief and:
    1. Uses the Plan mode before edits that touch more than one package (plan documented in the PR)
    2. Builds the change on a `feat/WB-<n>` branch and runs `pnpm check`.
 4. The pull request fills in 4 sections: Brief, Plan, Session and Checks.
-5. CI runs the same checks, and a person reviews by reading the diff and checking if all of the acceptance criteria pass (and are enforced by a test, where one applies). Then, the PR is merged into the day branch.
-6. At the end of the day, one pull request takes the day branch to `main`. Its Brief has a `Closes #<n>` for each issue, because GitHub closes issues only when a pull request reaches `main`.
+5. CI runs the same checks, and a person reviews by reading the diff and checking if all of the acceptance criteria pass (and are enforced by a test, where one applies). Then, the PR waits in the stack.
+6. At the end of the day, merging the top pull request takes the whole stack to `main`, because GitHub also merges every one below it. The day's pull request has a `Closes #<n>` for each issue.
 
 **Session links:** the Session section lists every session that worked on the change, with its CLI and what it covered. A cloud session is given as a link, and a local one as its id, which opens only on the machine that ran it.
 
 ### Many small tasks at once
 
-`scripts/fleet.mjs` runs steps 3 to 5 for a batch of small, settled tasks, with several agents at a time. Run it from the day branch, whose name gives the batch its label, such as `fleet-day-23`.
+`scripts/fleet.mjs` runs steps 3 to 5 for a batch of small, settled tasks, with several agents at a time. Its pull requests aren't stacked: they merge into the day branch one by one. Run it from that branch, whose name gives the batch its label, such as `fleet-day-23`.
 
 1. Write the tasks in one file, in the shape of `docs/fleet-tasks.md` and by the rules in the `linear-issue` skill, and have a separate agent review them.
 2. `node scripts/fleet.mjs file <tasks.md>` creates their GitHub issues. An issue from `/linear-issue` joins the batch only when it's given the label.

@@ -10,7 +10,7 @@ Before each AskUserQuestion round or plan approval at a gate, and when the loop 
 
 Time the whole loop. Before anything else, note the time from `date +%s`. Once the spec and architecture are approved, write it as `<time> start` to `.git/pr-loop-<ISSUE-ID>.log` (inside `.git/`, so never committed). Then, at the end of each step, append `$(date +%s) <step>`. Steps 1 and 2 count as one step, `spec and architecture`, which ends when the branch is created.
 
-The issue's branch starts from the day branch and its pull request targets it, never `main`. The day branch is the `day-<n>` with the highest number, on GitHub or only here. If there is none, or its pull request to `main` has already merged, ask the user which branch to use. It's `<day>` below.
+The issue's branch starts from the top of the day's stack and its pull request targets that branch, never `main`. The bottom of the stack is the `day-<n>` branch with the highest number, with a pull request to `main`. From there, follow the open pull requests up, each targeting the branch below it. The last one's branch is `<base>` below, or the day branch if there are none. If the day branch or its pull request is missing or already merged, ask the user what to do.
 
 ## 1. Read
 
@@ -43,14 +43,14 @@ Implementation, boilerplate and refactoring are yours; tests are the issue's Tes
 
 ## 3. Build
 
-1. Fetch, push `<day>` if it isn't on GitHub, branch `feat/<ISSUE-ID>` from `origin/<day>`, and move the issue to In Progress.
+1. Fetch, branch `feat/<ISSUE-ID>` from `origin/<base>`, and move the issue to In Progress.
 2. Implement, without deviating from the settled issue and from what was settled on the spec/architecture gate, and with the tests the issue's Test section lists and the extra ones approved at the spec gate, and no others. If the build has to depart from what was approved, stop and ask the user before going on. Test each behavior once, at the layer that shows it most directly: never write a test that checks what another test already checks.
 3. Run `pnpm check` until it passes, and smoke-test anything runnable (a server, route or page).
 
 ## 4. Ship
 
 1. Commit only this work as `type(<ISSUE-ID>): ...`, with no Co-Authored-By line. Ask which commit any user edits or unrelated files belong in.
-2. Push and fill in `.github/pull_request_template.md` in a temporary file. In Brief, use `Closes #<n>` with a link to the Linear issue when there is a GitHub brief, and `Closes <ISSUE-ID>` when there isn't. In Plan, give the steps of the plan as a numbered list. In Session, list each session with its CLI, what it covered, and its link if it ran in the cloud or its id if it ran locally. In Checks, report the results. Open the PR with `gh pr create --base <day> --fill --body-file <file>`.
+2. Push and fill in `.github/pull_request_template.md` in a temporary file. In Brief, use `Closes #<n>` with a link to the Linear issue when there is a GitHub brief, and `Closes <ISSUE-ID>` when there isn't. In Plan, give the steps of the plan as a numbered list. In Session, list each session with its CLI, what it covered, and its link if it ran in the cloud or its id if it ran locally. In Checks, report the results. Open the PR with `gh pr create --base <base> --fill --body-file <file>`. Add it to the stack with `gh stack link <stack> <pr>`, where `gh api repos/{owner}/{repo}/pulls/<day pr> --jq .stack.number` gives the stack. If there's no stack yet, link the day's pull request and this one, in that order. Then add its `Closes #<n>` to the day's pull request.
 3. Run the `pr-review` skill on the PR.
 
 ## 5. Gate: review points
@@ -78,4 +78,4 @@ Whenever another commit is pushed to the PR, update the block.
 
 If the built flow differs from the approved diagram, update the **Data flow** in the issue's implementation notes comment instead of adding a diagram to the PR.
 
-End with the PR link, what changed and which findings remain, then send the push notification that the PR is ready to merge.
+End with the PR link, what changed and which findings remain, then send the push notification that the PR is ready in the stack. Say that merging it also merges every pull request below it, up to `main`.
