@@ -7,6 +7,8 @@ export type AppConfig = {
   commit: string;
   inngest: { eventKey?: string; signingKey?: string };
   alertDailyDollars: number;
+  // Providers and model ids that fail on purpose.
+  outage: string[];
 };
 
 function resolveEnvironment(value: string | undefined): AppEnvironment {
@@ -23,15 +25,28 @@ function resolveAlertDollars(value: string | undefined): number {
     : DEFAULT_ALERT_DOLLARS;
 }
 
+function resolveOutage(
+  value: string | undefined,
+  environment: AppEnvironment,
+): string[] {
+  if (environment === "production") return [];
+  return (value ?? "")
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
 export function getConfig(): AppConfig {
   const env = getEnv();
+  const environment = resolveEnvironment(env.VERCEL_ENV);
   return {
-    environment: resolveEnvironment(env.VERCEL_ENV),
+    environment,
     commit: env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || "local",
     inngest: {
       eventKey: env.INNGEST_EVENT_KEY || undefined,
       signingKey: env.INNGEST_SIGNING_KEY || undefined,
     },
     alertDailyDollars: resolveAlertDollars(env.ALERT_DAILY_DOLLARS),
+    outage: resolveOutage(env.OUTAGE, environment),
   };
 }

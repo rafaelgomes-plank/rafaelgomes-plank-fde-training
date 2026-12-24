@@ -1,14 +1,19 @@
 import "server-only";
 
 import { getEnv } from "@/lib/env";
-import { BACKENDS, ChatUnavailableError, type Model } from "@/lib/models";
+import {
+  BACKENDS,
+  ChatUnavailableError,
+  type Model,
+  withFallback,
+} from "@/lib/models";
 
 // In the order each provider lists its models.
 const SIZES = ["small", "large"] as const;
 
 type Route = `${string}/${(typeof SIZES)[number]}`;
 
-// Which models answer each task, first choice first. Only the first is called.
+// Which models answer each task: the next one is called when one is down.
 const ROUTING = {
   chat: ["anthropic/large", "openai/large"],
   generate: ["anthropic/large", "openai/large"],
@@ -69,6 +74,17 @@ export function routeModel(route: string): Model {
   return model();
 }
 
+// A fallback without its key is left out.
+function fallback(route: string): Model[] {
+  try {
+    return [routeModel(route)];
+  } catch (error) {
+    if (error instanceof ChatUnavailableError) return [];
+    throw error;
+  }
+}
+
 export function taskModel(task: Task): Model {
-  return routeModel(routesFor(task)[0]);
+  const [first, ...rest] = routesFor(task);
+  return withFallback([routeModel(first), ...rest.flatMap(fallback)]);
 }

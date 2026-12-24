@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MESSAGE_TOO_LONG } from "@/app/api/chat/types";
 import { Chat } from "@/components/chat";
-import { TOO_MANY_MESSAGES } from "@/lib/chat-message";
+import { MODEL_DOWN, TOO_MANY_MESSAGES } from "@/lib/chat-message";
 
 afterEach(() => {
   cleanup();
@@ -129,6 +129,22 @@ describe("Chat", () => {
 
     await screen.findByText(MESSAGE_TOO_LONG);
     expect(save).toHaveBeenLastCalledWith([]);
+  });
+
+  it("keeps the question and offers to try again when no model answers", async () => {
+    const chunk = { type: "error", errorText: MODEL_DOWN };
+    vi.stubGlobal(
+      "fetch",
+      async () => new Response(`data: ${JSON.stringify(chunk)}\n\n`),
+    );
+    render(<Chat id="c1" initialMessages={[]} />);
+
+    await userEvent.type(screen.getByRole("textbox"), "Who approves?{Enter}");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "WorkBot can't reach its model right now. Try again in a minute.Try again",
+    );
+    expect(screen.getByText("Who approves?")).toBeDefined();
   });
 
   it("offers to try again when a saved conversation ends on a question", async () => {

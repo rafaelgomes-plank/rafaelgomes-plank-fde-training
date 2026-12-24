@@ -19,6 +19,8 @@ import {
   type ChatMessage,
   isToolPart,
   messageText,
+  MODEL_DOWN,
+  REPLY_FAILED,
   TOO_MANY_MESSAGES,
 } from "@/lib/chat-message";
 
@@ -47,7 +49,8 @@ function isTooLong(error: Error | undefined): boolean {
 function errorText(error: Error | undefined): string {
   if (isTooLong(error)) return MESSAGE_TOO_LONG;
   if (isRateLimited(error)) return TOO_MANY_MESSAGES;
-  return "WorkBot couldn't finish this reply.";
+  if (error?.message === MODEL_DOWN) return MODEL_DOWN;
+  return REPLY_FAILED;
 }
 
 type ChatProps = {

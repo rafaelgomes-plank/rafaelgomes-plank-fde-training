@@ -3,9 +3,11 @@ import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { query } from "@/lib/db";
+import { withFallback } from "@/lib/models";
 import { clearTraces } from "@/lib/test-db";
 import {
   recordTrace,
+  SimulatedOutage,
   traced,
   type TraceRow,
   traceSummary,
@@ -109,6 +111,39 @@ describe("traced", () => {
         ok: false,
         error: "Error",
       },
+    ]);
+  });
+
+  it("names a simulated outage, then the model that answered", async () => {
+    const down = haiku({
+      doGenerate: async () => {
+        throw new SimulatedOutage("claude-haiku-5-5");
+      },
+    });
+    const next = traced(
+      new MockLanguageModelV4({
+        modelId: "gpt-5.4-mini",
+        doGenerate: async () => ({
+          content: [{ type: "text", text: "Hi" }],
+          finishReason,
+          usage,
+          warnings: [],
+        }),
+      }),
+    );
+
+    await withTrace(visitor, () =>
+      generateText({ model: withFallback([down, next]), prompt: "Hello" }),
+    );
+
+    expect(await traces()).toMatchObject([
+      {
+        model: "claude-haiku-5-5",
+        ok: false,
+        error: "Simulated outage of claude-haiku-5-5",
+      },
+      // 1,000 in at $0.75 and 200 out at $4.50.
+      { model: "gpt-5.4-mini", ok: true, dollars: 0.00165 },
     ]);
   });
 

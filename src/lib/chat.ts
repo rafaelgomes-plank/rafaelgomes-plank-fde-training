@@ -19,8 +19,10 @@ import {
   type ChatMessage,
   ChatMetadataSchema,
   messageText,
+  MODEL_DOWN,
+  REPLY_FAILED,
 } from "@/lib/chat-message";
-import { ChatUnavailableError } from "@/lib/models";
+import { ChatUnavailableError, isRetryable } from "@/lib/models";
 import { DEFAULT_MAX_TOKENS, MAX_ROUNDS, runTool } from "@/lib/providers";
 import type { Tool } from "@/lib/tool";
 import { customerTools } from "@/lib/tools";
@@ -195,6 +197,8 @@ export async function streamChat({
   return toUIMessageStream<ToolSet, ChatMessage>({
     stream: result.stream,
     tools,
+    // The provider's own message stays on the server.
+    onError: (error) => (isRetryable(error) ? MODEL_DOWN : REPLY_FAILED),
     messageMetadata: ({ part }) => {
       if (part.type === "start" && memoryUnavailable) {
         return { memoryUnavailable };
