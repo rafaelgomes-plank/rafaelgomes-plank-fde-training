@@ -132,10 +132,16 @@ function isCutShort(reason: FinishReason): boolean {
   return reason === "length" || reason === "tool-calls";
 }
 
-function withoutSignedThinking(message: ChatMessage): ChatMessage {
-  const parts = message.parts.filter(
-    (part) => part.type !== "reasoning" || !part.providerMetadata?.anthropic,
-  );
+// Signatures and ids work only for the provider that made them, and OpenAI
+// refuses ids that it didn't store.
+function contentOnly(message: ChatMessage): ChatMessage {
+  const parts = message.parts
+    .filter((part) => part.type !== "reasoning")
+    .map((part) => ({
+      ...part,
+      providerMetadata: undefined,
+      callProviderMetadata: undefined,
+    }));
   return { ...message, parts };
 }
 
@@ -182,13 +188,10 @@ export async function streamChat({
     model,
     instructions: systemMessages(prompt, note),
     // A tool call that Stop cut off has no result to send back.
-    messages: await convertToModelMessages(
-      messages.map(withoutSignedThinking),
-      {
-        tools,
-        ignoreIncompleteToolCalls: true,
-      },
-    ),
+    messages: await convertToModelMessages(messages.map(contentOnly), {
+      tools,
+      ignoreIncompleteToolCalls: true,
+    }),
     tools,
     stopWhen: isStepCount(MAX_ROUNDS),
     maxOutputTokens: DEFAULT_MAX_TOKENS,
