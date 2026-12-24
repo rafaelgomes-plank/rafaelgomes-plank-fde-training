@@ -97,6 +97,8 @@ export async function runOpenAI(
 
   const runner = new Runner({
     modelProvider,
+    // The SDK would upload each run's content to OpenAI.
+    tracingDisabled: true,
     // Nothing is stored, so each turn sends the reasoning back itself.
     modelSettings: {
       store: false,
