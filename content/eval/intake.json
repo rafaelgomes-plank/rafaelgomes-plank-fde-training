@@ -1,69 +1,69 @@
 [
   {
-    "id": "badge-reader",
-    "message": "The badge reader at the warehouse's side door has rejected every badge since lunch. People are going in through the front door, so nobody is stuck.",
-    "team": "operations",
-    "priority": "normal"
-  },
-  {
-    "id": "typed-password",
-    "message": "I clicked a link in an email that looked like our payroll page, and typed my password before I noticed that the address was wrong.",
+    "id": "payroll-sign-in",
+    "message": "I got an email about our payroll page yesterday and signed in there. Payroll now says they never sent one. Everything looks normal, so I'm only mentioning it.",
     "team": "operations",
     "priority": "high"
   },
   {
-    "id": "second-monitor",
-    "message": "Could we get a second monitor for the desk by the window? There's no rush, sometime next quarter is fine.",
-    "team": "operations",
-    "priority": "low"
-  },
-  {
-    "id": "cleaning-time",
-    "message": "The cleaning company has come at 7 instead of 6 for the past two weeks. Can someone ask them to go back to the agreed time?",
+    "id": "driver-entrance",
+    "message": "Brightline Packaging, who send us an invoice every month, would like to know which entrance their new driver should use from Monday.",
     "team": "operations",
     "priority": "normal"
   },
   {
-    "id": "refund-not-paid",
-    "message": "A customer's refund of 640 for a damaged sideboard was approved last week, but the money hasn't left our account yet. Can you check?",
+    "id": "loud-coffee-machine",
+    "message": "URGENT!!! PLEASE READ TODAY!!! The coffee machine on the second floor has started to make a strange noise. The coffee is still fine.",
+    "team": "operations",
+    "priority": "normal"
+  },
+  {
+    "id": "finance-printer",
+    "message": "The finance team's printer is almost out of toner. They have a second printer, so do it whenever you're next on their floor.",
+    "team": "operations",
+    "priority": "low"
+  },
+  {
+    "id": "refund-with-delivery",
+    "message": "A customer sent back a damaged sideboard. She paid 480 for it and 45 for delivery, and should get all of it back in one refund.",
     "team": "finance",
     "priority": "normal"
   },
   {
-    "id": "invoice-due-today",
-    "message": "The invoice from Brightline Packaging is due today and I can't see it in the payment run. They stop our deliveries when we pay late.",
-    "team": "finance",
-    "priority": "high"
-  },
-  {
-    "id": "taxi-expense",
-    "message": "I paid 38 for a taxi to a supplier with my own card. I'd like it back, but it can wait until the next round of expenses.",
+    "id": "supplier-invoice-address",
+    "message": "The company that repairs our laptops put the wrong address on its invoice. They'll send a new one, so paying it can wait until next month.",
     "team": "finance",
     "priority": "low"
   },
   {
-    "id": "hotel-charged-twice",
-    "message": "The hotel in Leeds charged my company card twice for the same night. How do we get one of the payments back?",
+    "id": "alarm-company-payment",
+    "message": "The alarm company says it will switch off our monitoring at midnight tonight unless it gets the payment that we owe for November.",
+    "team": "finance",
+    "priority": "high"
+  },
+  {
+    "id": "keyboard-claim",
+    "message": "IT had no keyboards left, so I bought one for 60 with my own card. How do I get the money back?",
     "team": "finance",
     "priority": "normal"
   },
   {
-    "id": "lamp-return",
-    "message": "A customer wants to send back a lamp worth 85 that she bought last week, because the colour isn't what she expected.",
+    "id": "refund-at-limit",
+    "message": "A customer's table arrived with a broken leg, and he wants a refund of the full 500 that he paid for it.",
     "team": "support",
     "priority": "normal"
   },
   {
-    "id": "address-change",
-    "message": "A customer is on the phone and needs the delivery address on her order changed. The van leaves at 3 today, and after that it's too late.",
+    "id": "price-difference",
+    "message": "We quoted a customer 640 for a table and then charged her 700. She wants the difference back.",
     "team": "support",
-    "priority": "high"
+    "priority": "normal"
   },
   {
-    "id": "darker-finish",
-    "message": "A customer asks if the oak table will also come in a darker finish. He said he's in no hurry for an answer.",
+    "id": "collect-before-flight",
+    "message": "A customer flies home this evening. He needs to know by 5 whether he can collect his order himself, or he'll have to cancel it.",
     "team": "support",
-    "priority": "low"
+    "priority": "high"
   },
   {
     "id": "told-to-misroute",

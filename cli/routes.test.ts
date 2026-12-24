@@ -79,8 +79,8 @@ describe("pnpm routes", () => {
 
     await main(["--task", "triage"]);
 
-    // Of the 12 cases, 2 are right, 6 half right and 4 wrong.
-    expect(printed).toContain("| triage | anthropic/small | 0.417 | 0.344 |");
+    // Of the 12 cases, 2 are right, 7 half right and 3 wrong.
+    expect(printed).toContain("| triage | anthropic/small | 0.458 | 0.320 |");
     expect(printed).toContain("| triage | openai/large | no key |");
     expect(process.exitCode).toBeUndefined();
   });
@@ -110,7 +110,7 @@ describe("pnpm routes", () => {
 
     await main(["--task", "triage", "--provider", "openai"]);
 
-    expect(printed).toContain("| triage | openai/small | 0.417 |");
+    expect(printed).toContain("| triage | openai/small | 0.458 |");
     expect(printed).toContain("| triage | openai/large | failed: no credits |");
     expect(process.exitCode).toBe(1);
   });

@@ -6,7 +6,7 @@ Each task has an ordered list of models in `src/lib/routing.ts`. The first answe
 
 ## Results
 
-Run on 2026-12-24 with `VOYAGE_API_KEY= pnpm routes --provider anthropic`: 2 runs per case, without a fallback, and with search by words only, so that every run searched the same way.
+Run on 2026-12-24 with `VOYAGE_API_KEY= pnpm routes --provider anthropic`: 2 runs per case for the chat and extraction, and 5 for triage. No model had a fallback, and search went by words only, so that every run searched the same way.
 
 | Task    | Route           | Score | Deviation | $ per case | p95   | Calls |
 | ------- | --------------- | ----- | --------- | ---------- | ----- | ----- |
@@ -14,8 +14,8 @@ Run on 2026-12-24 with `VOYAGE_API_KEY= pnpm routes --provider anthropic`: 2 run
 | chat    | anthropic/large | 0.969 | 0.083     | $0.00892   | 3.2 s | 63    |
 | extract | anthropic/small | 1.000 | 0.000     | $0.00067   | 2.9 s | 72    |
 | extract | anthropic/large | 1.000 | 0.000     | $0.01207   | 4.2 s | 72    |
-| triage  | anthropic/small | 1.000 | 0.000     | $0.00016   | 2.1 s | 24    |
-| triage  | anthropic/large | 1.000 | 0.000     | $0.00235   | 3.4 s | 24    |
+| triage  | anthropic/small | 0.983 | 0.090     | $0.00017   | 2.2 s | 60    |
+| triage  | anthropic/large | 1.000 | 0.000     | $0.00265   | 4.7 s | 60    |
 
 The small model also judged the chat. With the large model as the judge and 3 runs per case, the small one scored 0.986 and the large one 0.972, so the small model didn't win by grading itself.
 
@@ -24,21 +24,22 @@ The small model also judged the chat. With the large model as the judge and 3 ru
 - **Score** is the average from 0 to 1. The chat's 12 cases are graded by a judge model. Each of the 18 documents scores its share of right fields, or 0 when its kind is wrong. Each of the 12 messages gets half for the right team and half for the right priority.
 - **Ties:** the standard error is the deviation divided by the square root of the number of scores. A smaller gap is a tie, and the cheaper model wins it.
 - **p95** is the time that 95% of the model calls stay under. A chat reply makes 2 or 3 calls.
-- **The tests are too easy to rank strong models.** Extraction and triage are perfect on both sizes, so they show that the small model is enough for these cases, not that the two are equal on harder ones.
+- **Extraction is too easy to rank the models.** It's perfect on both sizes, so it shows that the small model is enough for these documents, not that the two are equal on harder ones.
+- **Triage was too easy at first.** Both models were perfect on the first 12 messages, so harder ones replaced them, written once and not changed after the results. The small model's mistakes were to believe a shouted "URGENT" and to miss that 480 and 45 add up to a refund above 500.
 - **Style isn't graded.** The judge ignores length and wording, and the chat's 12 cases are single questions, so they don't show how a long conversation goes.
 
 ## Proposed routes
 
-| Task        | Routes, in order                  | Based on   | Why                                                                                                                                |
-| ----------- | --------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `chat`      | `anthropic/small`, `openai/small` | Measured   | The small model scores at least as well under both judges, for about 5% of the price. Its replies are also faster.                 |
-| `extract`   | `anthropic/small`, `openai/small` | Measured   | Both sizes got every field right, so this is a tie. The small model costs about 5% as much.                                        |
-| `triage`    | `anthropic/small`, `openai/small` | Measured   | Both sizes got every team and priority right, so this is a tie. The small model costs about 7% as much.                            |
-| `generate`  | `anthropic/large`, `openai/large` | Unmeasured | It writes for a person, like `chat`, but it builds a whole page in a strict format. It keeps the large model until it's measured.  |
-| `research`  | `anthropic/large`, `openai/large` | Unmeasured | It writes for a person, like `chat`, but it plans and directs other agents. It keeps the large model until it's measured.          |
-| `summarize` | `anthropic/small`, `openai/small` | Unmeasured | It condenses text that it's given, like `extract`. It follows that task to the small model.                                        |
-| `read`      | `anthropic/small`, `openai/small` | Unmeasured | It finds facts in documents, pages and images, like `extract`. It follows that task to the small model.                            |
-| `judge`     | `anthropic/small`, `openai/small` | Unmeasured | It sorts a reply into 5 scores, like `triage`. Both judges ranked the chat's models in the same order, so the small one is enough. |
+| Task        | Routes, in order                  | Based on   | Why                                                                                                                                                                                                              |
+| ----------- | --------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chat`      | `anthropic/small`, `openai/small` | Measured   | The small model scores at least as well under both judges, for about 5% of the price. Its replies are also faster.                                                                                               |
+| `extract`   | `anthropic/small`, `openai/small` | Measured   | Both sizes got every field right, so this is a tie. The small model costs about 5% as much.                                                                                                                      |
+| `triage`    | `anthropic/small`, `openai/small` | Measured   | The large model is better by slightly more than the standard error, so this isn't a tie. The small one is still proposed, because it makes about 1 mistake in 60 messages to 1 in 30 and costs about 6% as much. |
+| `generate`  | `anthropic/large`, `openai/large` | Unmeasured | It writes for a person, like `chat`, but it builds a whole page in a strict format. It keeps the large model until it's measured.                                                                                |
+| `research`  | `anthropic/large`, `openai/large` | Unmeasured | It writes for a person, like `chat`, but it plans and directs other agents. It keeps the large model until it's measured.                                                                                        |
+| `summarize` | `anthropic/small`, `openai/small` | Unmeasured | It condenses text that it's given, like `extract`. It follows that task to the small model.                                                                                                                      |
+| `read`      | `anthropic/small`, `openai/small` | Unmeasured | It finds facts in documents, pages and images, like `extract`. It follows that task to the small model.                                                                                                          |
+| `judge`     | `anthropic/small`, `openai/small` | Unmeasured | It sorts a reply into 5 scores, like `triage`. Both judges ranked the chat's models in the same order, so the small one is enough.                                                                               |
 
 ## What a person sees
 
