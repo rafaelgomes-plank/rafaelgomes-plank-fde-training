@@ -8,32 +8,30 @@ import { cleanUrl } from "@/lib/research";
 import { type Tool, tool, type ToolResult } from "@/lib/tool";
 import { employeeTools, readUrlTool } from "@/lib/tools";
 
-const SCHEME = "knowledge://";
-const URLS = /https?:\/\/\S*[^\s.,;:!?)\]}>"']/g;
-
 type Source = { title: string; address: string };
 export type Finding = { text: string; source: Source };
 export type Notebook = {
   openable: string[];
-  read: Source[];
+  read: [address: string, source: Source][];
   findings: Finding[];
   report?: string;
 };
 
+const SCHEME = "knowledge://";
 const line = z.string().trim().min(1);
 const done = (output: string): ToolResult => ({ ok: true, output });
 const refuse = (error: string): ToolResult => ({ ok: false, error });
 const addressOf = (source: string) => cleanUrl(source) ?? source;
 
 export function newNotebook(question: string): Notebook {
-  const openable = (question.match(URLS) ?? []).map(addressOf);
-  return { openable, read: [], findings: [] };
+  const urls = question.match(/https?:\/\/\S*[^\s.,;:!?)\]}>"']/g) ?? [];
+  return { openable: urls.map(addressOf), read: [], findings: [] };
 }
 
 export function researchTools(notebook: Notebook, { web = true } = {}): Tool[] {
   const { openable, read, findings } = notebook;
   const webSearch = web && employeeTools().find((t) => t.name === "web_search");
-  const sawPage = ({ url }: { url: string }) => openable.push(addressOf(url));
+  const sawResult = ({ url }: { url: string }) => openable.push(addressOf(url));
   const search: Tool =
     webSearch ||
     tool({
@@ -50,7 +48,7 @@ export function researchTools(notebook: Notebook, { web = true } = {}): Tool[] {
     });
 
   const runSearch: Tool["run"] = (input, context) =>
-    search.run(input, { ...context, sawPage });
+    search.run(input, { ...context, sawPage: sawResult });
 
   return [
     { ...search, run: runSearch },
@@ -62,13 +60,15 @@ export function researchTools(notebook: Notebook, { web = true } = {}): Tool[] {
         const address = addressOf(url);
         const document = !webSearch && getDocument(address.replace(SCHEME, ""));
         if (document) {
-          read.push({ title: document.title, address });
+          read.push([address, { title: document.title, address }]);
           return done(`# ${document.title}\n\n${document.body}`);
         }
         if (!openable.includes(address)) return refuse("search for it first");
-        const page = await readUrlTool.run({ url: address }, context);
-        if (page.ok) read.push({ title: new URL(address).hostname, address });
-        return page;
+        const sawPage = ({ url: final }: { url: string }) => {
+          const source = { title: new URL(final).hostname, address: final };
+          read.push([address, source], [addressOf(final), source]);
+        };
+        return readUrlTool.run({ url: address }, { ...context, sawPage });
       },
     }),
     tool({
@@ -76,10 +76,10 @@ export function researchTools(notebook: Notebook, { web = true } = {}): Tool[] {
       description: "Saves one fact, with the address of the source you read.",
       input: z.object({ text: line.max(1000), source: line }),
       run: async ({ text, source: named }) => {
-        const source = read.find((s) => s.address === addressOf(named));
+        const source = new Map(read).get(addressOf(named));
         if (!source) return refuse("read that source with read_url first");
         findings.push({ text, source });
-        return done(`Saved. Cite it as: ${source.title}`);
+        return done(`Saved. Cite it as [${source.title}]`);
       },
     }),
     tool({
@@ -88,7 +88,7 @@ export function researchTools(notebook: Notebook, { web = true } = {}): Tool[] {
       input: z.object({ report: line }),
       run: async ({ report }) => {
         if (notebook.report) return refuse("the report is already saved");
-        const titles = findings.map(({ source }) => source.title);
+        const titles = findings.map(({ source }) => `[${source.title}]`);
         const cited = !titles.length || titles.some((t) => report.includes(t));
         if (!cited) return refuse(`cite one of these: ${titles.join("; ")}`);
         notebook.report = report;

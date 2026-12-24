@@ -38,7 +38,7 @@ it("searches, reads, saves a finding and writes a report", async () => {
   const page = await call("read_url", { url: REFUNDS });
   expect(page).toMatchObject({ output: expect.stringMatching(/^# Refunds\n/) });
   await call("save_finding", { text: FACT, source: REFUNDS });
-  const report = "No, the limit is 100 (Refunds).";
+  const report = "No, the limit is 100 [Refunds].";
   await call("write_report", { report });
 
   expect(notebook.findings).toEqual([
@@ -58,7 +58,9 @@ it("refuses an unread source, a report that names no saved title and an unknown 
   await call("read_url", { url: REFUNDS });
   await call("save_finding", save);
   expect(
-    await call("write_report", { report: "No, as the refunds policy says." }),
+    await call("write_report", {
+      report: "Refunds above 100 need a manager [refunds].",
+    }),
   ).toEqual({ ok: false, error: expect.stringContaining("Refunds") });
   expect(notebook.report).toBeUndefined();
 
@@ -116,7 +118,7 @@ it("names a web source by its site, never by the page's own title", async () => 
   await call("read_url", { url });
 
   expect(await call("save_finding", { text: "14 days.", source: url })).toEqual(
-    { ok: true, output: "Saved. Cite it as: evil.example" },
+    { ok: true, output: "Saved. Cite it as [evil.example]" },
   );
 });
 
@@ -126,4 +128,18 @@ it("opens no company document in a run that searches the web", async () => {
 
   expect(await call("read_url", { url: REFUNDS })).toMatchObject({ ok: false });
   expect(notebook.read).toEqual([]);
+});
+
+it("cites the page a redirect ends on, under either address", async () => {
+  const url = "https://example.com/go";
+  const final = "https://other.example/page";
+  vi.mocked(readPage).mockResolvedValue({ url: final, text: "14 days." });
+  const { notebook, call } = start(`What does ${url} say?`);
+
+  await call("read_url", { url });
+  await call("save_finding", { text: "14 days.", source: url });
+  await call("save_finding", { text: "14 days.", source: final });
+
+  const source = { title: "other.example", address: final };
+  expect(notebook.findings.map((f) => f.source)).toEqual([source, source]);
 });
