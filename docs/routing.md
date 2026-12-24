@@ -60,7 +60,7 @@ The AI SDK gives both the same interface, but these differences still reach Work
 | -------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
 | Prompt caching       | We mark what to cache, in `systemMessages`                   | Automatic. `providers.ts` has no cached price, so its costs here are the highest they could be     |
 | Structured output    | Accepts our schemas as they are                              | Strict by default, and it may refuse a schema with `oneOf`, such as the browser agent's            |
-| Stored content       | The SDK has no such setting                                  | OpenAI stores replies unless we send `store: false`                                                |
-| Earlier reasoning    | Signed, so WorkBot removes it from the history               | Leaves out reasoning that came from Anthropic                                                      |
+| Stored content       | The SDK has no such setting                                  | OpenAI stores replies unless a request sends `store: false`, so all of ours do                     |
+| Earlier reasoning    | Signed, so only Claude accepts it                            | Has ids that work only while it's stored. WorkBot sends earlier replies as plain content to both   |
 | Overloaded           | A 529, sometimes as the first part of a stream that said 200 | A 429 or 5xx                                                                                       |
 | Account out of money | Not seen yet                                                 | A 429. The SDK retries it for a whole reply, but not for a streamed one, so the chat can't recover |
