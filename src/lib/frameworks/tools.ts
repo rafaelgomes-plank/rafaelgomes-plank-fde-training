@@ -3,8 +3,8 @@ import "server-only";
 import { z } from "zod";
 
 import { getEmbedder } from "@/lib/embeddings";
-import { find, getDocument, SECTIONS } from "@/lib/knowledge";
-import { cleanTitle, cleanUrl } from "@/lib/research";
+import { find, getDocument, listDocuments, SECTIONS } from "@/lib/knowledge";
+import { cleanUrl } from "@/lib/research";
 import { type Tool, tool, type ToolContext, type ToolResult } from "@/lib/tool";
 import { employeeTools, readUrlTool } from "@/lib/tools";
 
@@ -17,8 +17,8 @@ export type Finding = { text: string; source: Source };
 
 // Plain data, so a framework can save it with its own state and restore it.
 export type Notebook = {
-  // The titles of the web pages this run may open, by address.
-  openable: Record<string, string>;
+  // The web addresses this run may open.
+  openable: string[];
   // The sources this run has read, by each address that names them.
   read: Record<string, Source>;
   findings: Finding[];
@@ -26,11 +26,8 @@ export type Notebook = {
 };
 
 export function newNotebook(question: string): Notebook {
-  const named = (question.match(/https?:\/\/\S+/g) ?? []).flatMap(
+  const openable = (question.match(/https?:\/\/\S+/g) ?? []).flatMap(
     (address) => cleanUrl(address.replace(/[.,;:!?)\]}>"']+$/, "")) ?? [],
-  );
-  const openable = Object.fromEntries(
-    named.map((address) => [address, new URL(address).hostname]),
   );
   return { openable, read: {}, findings: [] };
 }
@@ -45,61 +42,59 @@ function addressOf(source: string): string {
   return source.replace(/#.*$/, "").replace(/\/$/, "");
 }
 
-const searchDocuments = tool({
-  name: "web_search",
-  description:
-    "Searches for sources and returns titles, addresses and short extracts. Call it first, and again with other words when it misses. Then call read_url on the addresses that look right.",
-  input: z.object({
-    query: z.string().trim().min(1).max(400),
-    count: z
-      .number()
-      .int()
-      .min(1)
-      .max(10)
-      .default(5)
-      .describe("How many results, 1 to 10"),
-  }),
-  run: async ({ query, count }) => {
-    const { matches } = await find(query, getEmbedder(), SECTIONS);
-    // Matches are sections, best first, so each document keeps its best one.
-    const best = new Map<string, string>();
-    for (const { path, content } of matches) {
-      const [document] = path.split("#");
-      if (!best.has(document)) best.set(document, content);
-    }
-    const results = [...best].flatMap(([path, content]) => {
-      const document = getDocument(path);
-      if (!document) return [];
-      const extract = content.replace(/\s+/g, " ").slice(0, SNIPPET_CHARS);
-      return [`${document.title}\n${KNOWLEDGE}${path}\n${extract}`];
-    });
-    const numbered = results.slice(0, count).map((r, i) => `${i + 1}. ${r}`);
-    return { ok: true, output: numbered.join("\n\n") || "No results." };
-  },
-});
+function documentSearch(): Tool {
+  return tool({
+    name: "web_search",
+    description:
+      "Searches for sources and returns titles, addresses and short extracts. Call it first, and again with other words when it misses. Then call read_url on the addresses that look right.",
+    input: z.object({
+      query: z.string().trim().min(1).max(400),
+      count: z
+        .number()
+        .int()
+        .min(1)
+        .max(10)
+        .default(5)
+        .describe("How many results, 1 to 10"),
+    }),
+    run: async ({ query, count }) => {
+      const { matches } = await find(query, getEmbedder(), SECTIONS);
+      // Matches are sections, best first, so each document keeps its best one.
+      const best = new Map<string, string>();
+      for (const { path, content } of matches) {
+        const [document] = path.split("#");
+        if (!best.has(document)) best.set(document, content);
+      }
+      const documents = listDocuments();
+      const results = [...best].flatMap(([path, content]) => {
+        const document = getDocument(path, documents);
+        if (!document) return [];
+        const extract = content.replace(/\s+/g, " ").slice(0, SNIPPET_CHARS);
+        return [`${document.title}\n${KNOWLEDGE}${path}\n${extract}`];
+      });
+      const numbered = results.slice(0, count).map((r, i) => `${i + 1}. ${r}`);
+      return { ok: true, output: numbered.join("\n\n") || "No results." };
+    },
+  });
+}
 
 function noting(notebook: Notebook): ToolContext["sawPage"] {
-  return ({ url, title, requested }) => {
+  return ({ url, requested }) => {
     const address = cleanUrl(url);
     if (!address) return;
     // A search result can be opened, but only an opened page can be cited.
     if (requested === undefined) {
-      notebook.openable[address] = cleanTitle(title ?? "");
+      notebook.openable.push(address);
       return;
     }
-    const asked = cleanUrl(requested) ?? address;
-    const source = {
-      title: notebook.openable[asked] ?? new URL(address).hostname,
-      address,
-    };
+    // The page's own title could hold instructions, or pass for a company document's.
+    const source = { title: new URL(address).hostname, address };
     notebook.read[address] = source;
-    notebook.read[asked] = source;
+    notebook.read[cleanUrl(requested) ?? address] = source;
   };
 }
 
-function searchTool(notebook: Notebook, web: boolean): Tool {
-  const search = employeeTools().find(({ name }) => name === "web_search");
-  if (!web || !search) return searchDocuments;
+function webSearch(notebook: Notebook, search: Tool): Tool {
   return {
     ...search,
     run: (input, context) =>
@@ -115,7 +110,7 @@ function readDocument(notebook: Notebook, address: string): ToolResult {
   return { ok: true, output: `# ${title}\n\n${body}` };
 }
 
-function readTool(notebook: Notebook): Tool {
+function readTool(notebook: Notebook, onWeb: boolean): Tool {
   return tool({
     name: "read_url",
     description:
@@ -125,9 +120,17 @@ function readTool(notebook: Notebook): Tool {
     }),
     run: async ({ url }, context) => {
       const address = addressOf(url);
-      if (address.startsWith(KNOWLEDGE)) return readDocument(notebook, address);
+      if (address.startsWith(KNOWLEDGE)) {
+        // A web search could carry the document's text out.
+        if (onWeb) {
+          return refuse(
+            "company documents can't be opened in a web search run",
+          );
+        }
+        return readDocument(notebook, address);
+      }
       // A hostile page could ask for an address that carries company text out.
-      if (!Object.hasOwn(notebook.openable, address)) {
+      if (!notebook.openable.includes(address)) {
         return refuse(
           "only addresses that web_search returned or the question names can be opened",
         );
@@ -195,9 +198,12 @@ export function researchTools(
   notebook: Notebook,
   { web = true }: { web?: boolean } = {},
 ): Tool[] {
+  const search = web
+    ? employeeTools().find(({ name }) => name === "web_search")
+    : undefined;
   return [
-    searchTool(notebook, web),
-    readTool(notebook),
+    search ? webSearch(notebook, search) : documentSearch(),
+    readTool(notebook, search !== undefined),
     saveTool(notebook),
     reportTool(notebook),
   ];
