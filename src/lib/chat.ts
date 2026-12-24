@@ -141,6 +141,7 @@ function contentOnly(message: ChatMessage): ChatMessage {
       ...part,
       providerMetadata: undefined,
       callProviderMetadata: undefined,
+      resultProviderMetadata: undefined,
     }));
   return { ...message, parts };
 }

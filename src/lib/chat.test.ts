@@ -168,6 +168,15 @@ describe("streamChat", () => {
             output: "1",
             callProviderMetadata: providerMetadata,
           },
+          {
+            type: "tool-calculator",
+            toolCallId: "call_2",
+            state: "output-error",
+            input: { expression: "?" },
+            errorText: "Invalid",
+            callProviderMetadata: providerMetadata,
+            resultProviderMetadata: providerMetadata,
+          },
         ],
       },
       { ...question, id: "m3" },
@@ -176,7 +185,11 @@ describe("streamChat", () => {
     const [, , reply] = model.doStreamCalls[0].prompt;
     expect(reply).toMatchObject({
       role: "assistant",
-      content: [{ type: "text", text: "Hello" }, { type: "tool-call" }],
+      content: [
+        { type: "text", text: "Hello" },
+        { type: "tool-call" },
+        { type: "tool-call" },
+      ],
     });
     expect(JSON.stringify(reply)).not.toMatch(/signature|itemId/);
   });
