@@ -2,10 +2,10 @@ import { spawnSync } from "node:child_process";
 
 import { afterAll, describe, expect, it, vi } from "vitest";
 
-import { chatModel } from "@/lib/chat";
 import { getEnv } from "@/lib/env";
 import { triage } from "@/lib/intake";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { taskModel } from "@/lib/routing";
 
 const hasClaude = !spawnSync("claude", ["--version"]).error;
 
@@ -20,12 +20,12 @@ describe("live triage", () => {
     ["openai", Boolean(getEnv().OPENAI_API_KEY)],
   ] as const) {
     it.skipIf(!available)(`${provider} triages a broken printer`, async () => {
-      vi.stubEnv("CHAT_PROVIDER", provider);
+      vi.stubEnv("ROUTES", `triage=${provider}/small`);
       vi.stubEnv("VERCEL_ENV", undefined);
 
       const { title, team, priority } = await triage(
         "Hi, the label printer in the warehouse has been printing blank labels since this morning, so we can't ship any orders. I already changed the roll and restarted it.",
-        chatModel("small"),
+        taskModel("triage"),
       );
 
       expect(team).toBe(RequestTeam.Operations);

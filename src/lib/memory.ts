@@ -4,7 +4,7 @@ import { generateText, type LanguageModel, Output } from "ai";
 import { io } from "next/cache";
 import { z } from "zod";
 
-import { chatModel } from "@/lib/chat";
+import { taskModel } from "@/lib/routing";
 import { dataBlock } from "@/lib/data-block";
 import { query } from "@/lib/db";
 import { DEFAULT_MAX_TOKENS } from "@/lib/providers";
@@ -148,7 +148,7 @@ export async function learn(
   known: Fact[],
 ): Promise<void> {
   try {
-    const found = await extractMemories(chatModel("small"), exchange, known);
+    const found = await extractMemories(taskModel("extract"), exchange, known);
     await remember(visitor, found);
   } catch (error) {
     console.error(`Memory: couldn't learn facts (${errorMessage(error)}).`);

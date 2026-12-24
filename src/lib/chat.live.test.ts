@@ -32,6 +32,13 @@ function withVisitor(id: string | undefined) {
   } as unknown as Awaited<ReturnType<typeof cookies>>);
 }
 
+function useProvider(provider: string) {
+  vi.stubEnv(
+    "ROUTES",
+    `chat=${provider}/large,summarize=${provider}/small,extract=${provider}/small`,
+  );
+}
+
 const hasClaude = !spawnSync("claude", ["--version"]).error;
 
 // Never the database in .env.local: these tests store memories.
@@ -50,7 +57,7 @@ afterAll(async () => {
 
 describe("live chat", () => {
   it.skipIf(!hasClaude)("the Claude CLI streams a text reply", async () => {
-    vi.stubEnv("CHAT_PROVIDER", "claude-cli");
+    useProvider("claude-cli");
 
     const response = await ask("What is 1234 times 5678?");
 
@@ -66,7 +73,7 @@ describe("live chat", () => {
     ["openai", Boolean(getEnv().OPENAI_API_KEY)],
   ] as const) {
     it.skipIf(!available)(`${provider} remembers a fact`, async () => {
-      vi.stubEnv("CHAT_PROVIDER", provider);
+      useProvider(provider);
       const visitor = crypto.randomUUID();
       withVisitor(visitor);
 
@@ -89,7 +96,7 @@ describe("live chat", () => {
     ["openai", getEnv().OPENAI_API_KEY],
   ] as const) {
     it.skipIf(!key)(`${provider} streams a calculator call`, async () => {
-      vi.stubEnv("CHAT_PROVIDER", provider);
+      useProvider(provider);
 
       const response = await ask("What is 1234 times 5678?");
 

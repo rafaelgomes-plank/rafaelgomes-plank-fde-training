@@ -1,14 +1,24 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { languageModel } from "@/lib/models";
+import { BACKENDS, languageModel } from "@/lib/models";
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+describe("BACKENDS", () => {
+  it("offers no Opus model", () => {
+    const ids = BACKENDS.flatMap(({ provider }) =>
+      provider.models.map(({ id }) => id),
+    );
+
+    expect(ids.join()).not.toContain("opus");
+  });
+});
+
 describe("languageModel", () => {
-  it("returns the chosen provider's model, whatever CHAT_PROVIDER says", () => {
-    vi.stubEnv("CHAT_PROVIDER", "anthropic");
+  it("returns the chosen provider's model, whatever ROUTES says", () => {
+    vi.stubEnv("ROUTES", "chat=anthropic/small");
     vi.stubEnv("OPENAI_API_KEY", "o");
 
     expect(languageModel("openai", "gpt-5.5")).toMatchObject({

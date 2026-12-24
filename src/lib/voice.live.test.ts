@@ -1,9 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { chatModel } from "@/lib/chat";
 import { closeDatabase } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { RequestTeam } from "@/lib/request-model";
+import { taskModel } from "@/lib/routing";
 import { MAX_SAY_LENGTH, voiceTurn } from "@/lib/voice";
 import type { Turn } from "@/lib/voice-model";
 
@@ -23,8 +23,8 @@ describe("live voice call", () => {
   it.skipIf(!getEnv().ANTHROPIC_API_KEY)(
     "files a caller's report on the small model",
     async () => {
-      vi.stubEnv("CHAT_PROVIDER", "anthropic");
-      const model = chatModel("small");
+      vi.stubEnv("ROUTES", "");
+      const model = taskModel("triage");
       const turns: Turn[] = [
         {
           speaker: "caller",

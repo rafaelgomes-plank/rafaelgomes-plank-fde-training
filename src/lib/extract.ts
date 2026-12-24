@@ -16,7 +16,7 @@ import {
 } from "ai";
 import { z } from "zod";
 
-import { chatModel } from "@/lib/chat";
+import { taskModel } from "@/lib/routing";
 import { untrusted } from "@/lib/tools";
 import { fetchPage, isHtml, pageText, parseHtml } from "@/lib/web";
 
@@ -73,10 +73,10 @@ export class ExtractError extends Error {}
 
 // A model that can read files; the Claude CLI only takes text.
 export function extractionModel(): LanguageModel {
-  const model = chatModel("small");
-  if (typeof model !== "string" && model.provider === "claude-cli") {
+  const model = taskModel("extract");
+  if (model.provider === "claude-cli") {
     throw new ExtractError(
-      "Documents need an AI model that can read files, so set CHAT_PROVIDER to anthropic or openai.",
+      "Documents need an AI model that can read files, so give the extract task an anthropic or openai route in ROUTES.",
     );
   }
   return model;

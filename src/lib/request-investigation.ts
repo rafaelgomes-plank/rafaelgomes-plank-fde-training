@@ -4,8 +4,8 @@ import type { LanguageModel } from "ai";
 
 import type { Stopped } from "@/lib/agent";
 import { track } from "@/lib/analytics";
-import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import { investigate } from "@/lib/investigate";
+import { ChatUnavailableError } from "@/lib/models";
 import {
   claimInvestigation,
   releaseInvestigation,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/reports";
 import type { WorkRequest } from "@/lib/request-model";
 import { getRequest } from "@/lib/requests";
+import { taskModel } from "@/lib/routing";
 
 // Says why no report was saved. Anyone can read it, so raw errors go to the log.
 export type InvestigationState = { problem?: string };
@@ -49,11 +50,14 @@ function logProblem(id: string, reason: string) {
 type Models = { analyst: LanguageModel; specialist: LanguageModel };
 
 function chooseModels(): Models {
-  const analyst = chatModel("large");
-  if (typeof analyst !== "string" && analyst.provider === "claude-cli") {
+  const models = {
+    analyst: taskModel("research"),
+    specialist: taskModel("read"),
+  };
+  if (Object.values(models).some((model) => model.provider === "claude-cli")) {
     throw new ChatUnavailableError("claude-cli can't call tools yet");
   }
-  return { analyst, specialist: chatModel("small") };
+  return models;
 }
 
 async function runAndSave(

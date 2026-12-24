@@ -8,7 +8,7 @@ import ffmpegPath from "ffmpeg-static";
 import { generateText, type LanguageModel, Output } from "ai";
 import { z } from "zod";
 
-import { chatModel } from "@/lib/chat";
+import { taskModel } from "@/lib/routing";
 import { dataBlock } from "@/lib/data-block";
 
 // 90 frames is 12 model calls at 8 per batch.
@@ -224,10 +224,10 @@ export async function extractFrames(
 
 // A model that can read images; the Claude CLI only takes text.
 export function recordingModel(): LanguageModel {
-  const model = chatModel("small");
-  if (typeof model !== "string" && model.provider === "claude-cli") {
+  const model = taskModel("read");
+  if (model.provider === "claude-cli") {
     throw new VideoError(
-      "Recordings need an AI model that can read images, so set CHAT_PROVIDER to anthropic or openai.",
+      "Recordings need an AI model that can read images, so give the read task an anthropic or openai route in ROUTES.",
     );
   }
   return model;

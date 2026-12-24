@@ -1,13 +1,7 @@
 import { createUIMessageStreamResponse } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  chatModel,
-  chatTools,
-  ChatUnavailableError,
-  parseMessages,
-  streamChat,
-} from "@/lib/chat";
+import { chatTools, parseMessages, streamChat } from "@/lib/chat";
 import type { ChatMessage } from "@/lib/chat-message";
 import {
   mockModel,
@@ -15,7 +9,6 @@ import {
   textStep,
   toolStep,
 } from "@/lib/chat-test-utils";
-import { anthropic, claudeCli, openai } from "@/lib/providers";
 import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
 import { customerTools } from "@/lib/tools";
 
@@ -28,7 +21,6 @@ const question: ChatMessage = {
 beforeEach(() => {
   vi.stubEnv("ANTHROPIC_API_KEY", "a");
   vi.stubEnv("OPENAI_API_KEY", "o");
-  vi.stubEnv("CHAT_PROVIDER", undefined);
   vi.stubEnv("BRAVE_SEARCH_KEY", undefined);
   vi.stubEnv("VERCEL_ENV", undefined);
 });
@@ -49,56 +41,6 @@ async function replyChunks(
   });
   return readChunks(createUIMessageStreamResponse({ stream }));
 }
-
-describe("chatModel", () => {
-  it.each([
-    [undefined, "claude-cli", "haiku", "sonnet"],
-    ["", "claude-cli", "haiku", "sonnet"],
-    ["claude-cli", "claude-cli", "haiku", "sonnet"],
-    ["anthropic", "anthropic", "claude-haiku-5-5", "claude-sonnet-5-5"],
-    ["openai", "openai", "gpt-5.4-mini", "gpt-5.5"],
-  ])(
-    "maps CHAT_PROVIDER %s to %s with %s and %s",
-    (value, name, small, large) => {
-      vi.stubEnv("CHAT_PROVIDER", value);
-      const provider = expect.stringContaining(name);
-
-      expect(chatModel()).toMatchObject({ modelId: small, provider });
-      expect(chatModel("small")).toMatchObject({ modelId: small, provider });
-      expect(chatModel("large")).toMatchObject({ modelId: large, provider });
-    },
-  );
-
-  it("offers no Opus model", () => {
-    const ids = [claudeCli(), anthropic(), openai()].flatMap(({ models }) =>
-      models.map(({ id }) => id),
-    );
-
-    expect(ids.join()).not.toContain("opus");
-  });
-
-  it("refuses an unknown provider", () => {
-    vi.stubEnv("CHAT_PROVIDER", "gemini");
-
-    expect(() => chatModel()).toThrow(ChatUnavailableError);
-  });
-
-  it.each(["production", "preview"])("refuses the CLI on %s", (environment) => {
-    vi.stubEnv("VERCEL_ENV", environment);
-
-    expect(() => chatModel()).toThrow(ChatUnavailableError);
-  });
-
-  it.each([
-    ["anthropic", "ANTHROPIC_API_KEY"],
-    ["openai", "OPENAI_API_KEY"],
-  ])("refuses %s without %s", (name, key) => {
-    vi.stubEnv("CHAT_PROVIDER", name);
-    vi.stubEnv(key, undefined);
-
-    expect(() => chatModel()).toThrow(`${key} is not set`);
-  });
-});
 
 describe("chatTools", () => {
   it("offers only the customer tools, with their own schemas", () => {

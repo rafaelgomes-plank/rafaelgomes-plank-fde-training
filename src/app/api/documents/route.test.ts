@@ -6,13 +6,14 @@ import {
   ErrorResponseSchema,
 } from "@/app/api/documents/types";
 import { track } from "@/lib/analytics";
-import { chatModel, ChatUnavailableError } from "@/lib/chat";
+import { ChatUnavailableError } from "@/lib/models";
 import { scriptedModel } from "@/lib/chat-test-utils";
 import { TOO_LARGE, WRONG_TYPE } from "@/lib/document-limits";
 import { listDocuments } from "@/lib/documents";
 import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
+import { taskModel } from "@/lib/routing";
 import {
   addFillerRequests,
   clearRateLimits,
@@ -20,9 +21,9 @@ import {
 } from "@/lib/test-db";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
-vi.mock("@/lib/chat", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/chat")>()),
-  chatModel: vi.fn(),
+vi.mock("@/lib/routing", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/routing")>()),
+  taskModel: vi.fn(),
 }));
 
 const EMAIL_TEXT = `From: Dana Ruiz <dana@example.com>
@@ -107,7 +108,7 @@ beforeEach(async () => {
   await clearRateLimits();
   await clearRequests();
   vi.mocked(track).mockReset();
-  vi.mocked(chatModel).mockReset().mockReturnValue(complaintModel());
+  vi.mocked(taskModel).mockReset().mockReturnValue(complaintModel());
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -247,7 +248,7 @@ describe("POST /api/documents", () => {
   });
 
   it("returns 502 and stores nothing when the model's answer can't be used", async () => {
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(taskModel).mockReturnValue(
       scriptedModel({ text: JSON.stringify({ kind: "memo" }) }),
     );
 
@@ -259,7 +260,7 @@ describe("POST /api/documents", () => {
   });
 
   it("returns 503 without a model that reads files", async () => {
-    vi.mocked(chatModel).mockImplementation(() => {
+    vi.mocked(taskModel).mockImplementation(() => {
       throw new ChatUnavailableError("no key");
     });
 
@@ -289,7 +290,7 @@ describe("POST /api/documents", () => {
 
     expect(response.status).toBe(429);
     ErrorResponseSchema.parse(await response.json());
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(taskModel).not.toHaveBeenCalled();
     await expectNothingStored();
   });
 
