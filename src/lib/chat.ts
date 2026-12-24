@@ -199,6 +199,8 @@ export async function streamChat({
     tools,
     // The provider's own message stays on the server.
     onError: (error) => (isRetryable(error) ? MODEL_DOWN : REPLY_FAILED),
+    // The model reads a failed tool call's error on its next turns.
+    redactToolErrors: false,
     messageMetadata: ({ part }) => {
       if (part.type === "start" && memoryUnavailable) {
         return { memoryUnavailable };

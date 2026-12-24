@@ -334,6 +334,19 @@ describe("POST /api/chat", () => {
     );
   });
 
+  it("keeps the error of a failed tool call", async () => {
+    vi.mocked(taskModel).mockReturnValue(
+      mockModel(toolStep("calculator", { wrong: 1 }), textStep(["Sorry."])),
+    );
+
+    const chunks = await readChunks(await post(valid));
+
+    const failed = chunks.find(({ type }) => type === "tool-input-error");
+    expect(failed).toMatchObject({
+      errorText: expect.stringContaining("Invalid input for tool calculator"),
+    });
+  });
+
   it.each([
     [503, MODEL_DOWN],
     [401, REPLY_FAILED],
