@@ -85,7 +85,7 @@ A chat question usually needs a few lookups in one short exchange, so one agent 
 
 ### Models and prices
 
-The [diagram](#system) shows which size answers each task. `CHAT_PROVIDER` picks the provider, but it doesn't change 5 commands: `pnpm chat` takes `--provider`, which is `claude-cli` by default; `pnpm browse`, `pnpm scrape` and `pnpm compare:retrieval` always call Anthropic; and `pnpm explain` runs on the Claude Code sign-in.
+The [diagram](#system) shows which size answers each task. `CHAT_PROVIDER` picks the provider, but it doesn't change 6 commands: `pnpm chat` takes `--provider`, which is `claude-cli` by default; `pnpm browse`, `pnpm scrape` and `pnpm compare:retrieval` always call Anthropic; `pnpm explain` runs on the Claude Code sign-in; and each framework in `pnpm frameworks` has its own model.
 
 Prices are in dollars per million tokens, input / output:
 
@@ -137,6 +137,7 @@ Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
 | Interface                | shadcn/ui on Base UI, Tailwind CSS   | Accessible components that live in the repo                                             |
 | Model calls              | AI SDK 7                             | One interface for Anthropic, OpenAI and the Claude CLI, with streaming and typed output |
 | Reply explainer          | Claude Agent SDK                     | Runs subagents, with hooks that check each result, on the Claude Code sign-in           |
+| Agents that pause        | LangGraph.js, not in the product yet | Saves its checkpoints in the same Postgres, so a run can wait for a person and resume   |
 | Workflows                | Inngest                              | Saves each step, retries it, and waits days for an event without holding a server       |
 | Database                 | Postgres with pgvector               | Records, word search and vector search in one place; PGlite runs the same SQL locally   |
 | Validation               | Zod                                  | One schema checks request bodies, tool inputs and model output                          |
@@ -150,6 +151,7 @@ Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
 
 - **One agent over specialists for the chat**, because a person is waiting for a streamed reply, at the price of one prompt and one context that carry every kind of question.
 - **Specialists over a single call with retrieved text for research**, because they gave 20 of 20 complete answers against 8 of 20, at the price of about 3 times the cost. The [comparison](retrieval-comparison.md) has the figures, which no person has confirmed yet.
+- **Our own agent loop over a framework**, because it's under 90 lines and does what today's agents need, at the price of maintaining it. LangGraph.js is for the first agent that must pause for a person and resume. The [comparison](frameworks.md) has the measurements.
 - **An event-driven workflow over a single request for document approval**, because a review can take days, at the price of depending on a workflow engine.
 - **Fixed pipelines over agents for the other features**, because their steps are known in advance, at the price of handling only the cases the code foresees.
 - **One Postgres over a separate vector store and cache**, because there is one service to run and back up, at the price of one outage reaching requests, the inbox and search together.
@@ -165,7 +167,7 @@ Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
 - A chat visitor can send 20 messages in 5 minutes.
 - Many calls to outside services have a time limit, such as 10 seconds for a web page and 90 for an extraction. WorkBot sets none on these:
   - The chat's reply, summary and memory calls, and page generation. On Vercel, only the route's `maxDuration` ends them.
-  - The model calls of `pnpm chat` and its `/research`, of `pnpm explain`, and of the traditional RAG answers in `pnpm compare:retrieval`.
+  - The model calls of `pnpm chat` and its `/research`, of `pnpm explain`, of the traditional RAG answers in `pnpm compare:retrieval`, and of `pnpm frameworks`.
   - Events sent to Inngest, and Postgres queries, where only connecting is limited, to 3 seconds.
   - The PostHog MCP server's requests.
 - One investigation runs per request at a time.

@@ -24,7 +24,7 @@ _2026-12-09, WB-19_
 
 _2026-12-10, WB-25_
 
-- **What:** Each task uses either the large or the small model, and `CHAT_PROVIDER` picks the company that provides them ([`models.ts`](../../src/lib/models.ts)). It doesn't change `pnpm chat`, `pnpm explain`, `pnpm browse`, `pnpm scrape` or `pnpm compare:retrieval`.
+- **What:** Each task uses either the large or the small model, and `CHAT_PROVIDER` picks the company that provides them ([`models.ts`](../../src/lib/models.ts)). It doesn't change `pnpm chat`, `pnpm explain`, `pnpm browse`, `pnpm scrape`, `pnpm compare:retrieval` or `pnpm frameworks`.
 - **Why:** Features don't depend on a provider. The large model writes for people, while the small one reads, sorts and extracts for much less.
 - **Cost:** There is no fallback, so when the provider is down, every AI feature stops.
 - **To reverse:** Moderate. The code changes in one place, but every prompt would need testing again.
@@ -136,3 +136,12 @@ _2026-12-22, WB-64_
 - **Why:** We can switch between CLIs without repeating the rules, and each folder's rules stay next to its code.
 - **Cost:** Servers and permissions are still written 3 times, because each CLI has its own format.
 - **To reverse:** Easy. Delete the files of the CLI we stop using.
+
+## D16. Our own agent loop, with LangGraph.js for agents that pause
+
+_2026-12-24, WB-71_
+
+- **What:** The product keeps its own loop ([`agent.ts`](../../src/lib/agent.ts)), and `pnpm explain` stays on the Claude Agent SDK. LangGraph.js is the framework for the first agent that must pause for a person and resume, which isn't built yet. The OpenAI Agents SDK is a pattern to copy, not a dependency.
+- **Why:** The loop is under 90 lines and does what today's agents need. `pnpm explain` needs the same hooks and permissions as Claude Code. LangGraph.js saves its checkpoints in the Postgres we already have, and its graph can be drawn, and tested with a scripted model. WorkBot runs Anthropic's models, and OpenAI's adapter for them is in beta. The [comparison](../../docs/frameworks.md) has the measurements.
+- **Cost:** We maintain the loop ourselves, and there will be more than one way to build an agent. The comparison keeps `@openai/agents` installed.
+- **To reverse:** Easy for now, because no product agent uses LangGraph.js. It gets harder once paused runs are saved in its checkpoints.
