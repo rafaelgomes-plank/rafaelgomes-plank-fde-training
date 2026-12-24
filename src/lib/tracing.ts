@@ -3,6 +3,7 @@ import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import {
+  APICallError,
   type LanguageModel,
   type LanguageModelMiddleware,
   wrapLanguageModel,
@@ -81,6 +82,18 @@ function toUsage(usage: ModelUsage | undefined, metadata: Metadata): Usage {
   return result;
 }
 
+// Fails like a provider that is down, so callers can't tell the difference.
+export class SimulatedOutage extends APICallError {
+  constructor(model: string) {
+    super({
+      message: `Simulated outage of ${model}`,
+      url: "",
+      requestBodyValues: {},
+      statusCode: 503,
+    });
+  }
+}
+
 export const CANCELLED = "cancelled";
 
 // The caller left: a plain abort, or Next.js's own for a closed request.
@@ -91,6 +104,7 @@ const ABORTS = ["AbortError", "ResponseAborted"];
 export function errorLabel(error: unknown): string {
   if (!(error instanceof Error)) return `thrown ${typeof error}`;
   if (ABORTS.includes(error.name)) return CANCELLED;
+  if (error instanceof SimulatedOutage) return error.message;
   const fields = error as { statusCode?: unknown; status?: unknown };
   const status = fields.statusCode ?? fields.status;
   return typeof status === "number" ? `${error.name} ${status}` : error.name;
@@ -194,6 +208,23 @@ export async function traceTotals(hours: number): Promise<TraceTotals> {
     [hours, CANCELLED],
   );
   return totals;
+}
+
+export type RouteTraces = { calls: number; dollars: number; p95: number };
+
+// What one model's calls cost and took since a moment, without the failed ones.
+export async function routeTraces(
+  call: { tenant: string; name: string; model: string },
+  since: Date,
+): Promise<RouteTraces> {
+  const [traces] = await query<RouteTraces>(
+    `SELECT count(*)::int AS calls,
+       coalesce(sum(dollars), 0)::float AS dollars, ${PERCENTILES}
+     FROM traces
+     WHERE tenant = $1 AND name = $2 AND model = $3 AND ok AND created_at >= $4`,
+    [call.tenant, call.name, call.model, since],
+  );
+  return traces;
 }
 
 export type TenantSpend = { tenant: string; calls: number; dollars: number };

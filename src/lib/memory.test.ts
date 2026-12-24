@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { chatModel } from "@/lib/chat";
 import { mockObjectModel } from "@/lib/chat-test-utils";
 import * as db from "@/lib/db";
 import {
@@ -14,9 +13,10 @@ import {
   recall,
   remember,
 } from "@/lib/memory";
+import { taskModel } from "@/lib/routing";
 import { clearMemories, clearSummaries } from "@/lib/test-db";
 
-vi.mock("@/lib/chat", () => ({ chatModel: vi.fn() }));
+vi.mock("@/lib/routing", () => ({ taskModel: vi.fn() }));
 
 const ana = crypto.randomUUID();
 const ben = crypto.randomUUID();
@@ -30,7 +30,7 @@ const texts = async (visitor: string) =>
 
 beforeEach(async () => {
   vi.restoreAllMocks();
-  vi.mocked(chatModel).mockReset();
+  vi.mocked(taskModel).mockReset();
   await clearMemories();
   await clearSummaries();
 });
@@ -200,19 +200,19 @@ describe("extractMemories", () => {
 
 describe("learn", () => {
   it("stores what the small model finds", async () => {
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(taskModel).mockReturnValue(
       mockObjectModel({ memories: [finance] }),
     );
 
     await learn(ana, exchange, []);
 
-    expect(chatModel).toHaveBeenCalledExactlyOnceWith("small");
+    expect(taskModel).toHaveBeenCalledExactlyOnceWith("extract");
     expect(await texts(ana)).toEqual([finance.text]);
   });
 
   it("logs a failed extraction without the exchange and stores nothing", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(chatModel).mockReturnValue(mockObjectModel("not memories"));
+    vi.mocked(taskModel).mockReturnValue(mockObjectModel("not memories"));
 
     await expect(learn(ana, exchange, [])).resolves.toBeUndefined();
 

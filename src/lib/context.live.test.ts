@@ -2,10 +2,10 @@ import { spawnSync } from "node:child_process";
 
 import { afterAll, describe, expect, it, vi } from "vitest";
 
-import { chatModel } from "@/lib/chat";
 import type { ChatMessage } from "@/lib/chat-message";
 import { summarize } from "@/lib/context";
 import { getEnv } from "@/lib/env";
+import { taskModel } from "@/lib/routing";
 
 const hasClaude = !spawnSync("claude", ["--version"]).error;
 
@@ -50,10 +50,10 @@ describe("live summary", () => {
     ["openai", Boolean(getEnv().OPENAI_API_KEY)],
   ] as const) {
     it.skipIf(!available)(`${provider} summarizes 3 messages`, async () => {
-      vi.stubEnv("CHAT_PROVIDER", provider);
+      vi.stubEnv("ROUTES", `summarize=${provider}/small`);
       vi.stubEnv("VERCEL_ENV", undefined);
 
-      const summary = await summarize(chatModel("small"), messages);
+      const summary = await summarize(taskModel("summarize"), messages);
 
       expect(summary).toMatch(/Lisbon/i);
       expect(summary.split(/\s+/).length).toBeLessThanOrEqual(150);

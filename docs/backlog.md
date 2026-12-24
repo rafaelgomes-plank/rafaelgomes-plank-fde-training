@@ -746,7 +746,34 @@ To be revisited: decide for each one whether to fix it or drop it.
 ### Framework comparison (from the review of WB-71, PR #192)
 
 - [ ] **Give every run the same search.** All runs of `pnpm frameworks` share Voyage's rate limit. In the measured run it refused 15 searches by meaning, which then matched only words, so the frameworks may not have searched equally well. `docs/frameworks.md` also says that search was mostly by words, though the total number of searches is unknown. Fix: run it again with `VOYAGE_API_KEY` empty, and update the figures and that sentence.
-- [ ] **Turn off OpenAI's tracing.** `runOpenAI` in `src/lib/frameworks/openai.ts` sends prompts, tool inputs and document text to OpenAI's trace dashboard, as WB-70's brief chose. Fix: pass `tracingDisabled: true` to the `Runner`.
 - [ ] **Compare totals fairly after a failure** (nit, filed automatically). The totals in `cli/frameworks.ts` leave out failed runs, so a framework with one still looks faster and cheaper. Fix: show averages per run that returned.
 - [ ] **Correct the overhead heading** (nit, filed automatically). `docs/frameworks.md` says that overhead shows in tokens and time, as the brief asked, but the times of LangGraph and Claude are almost equal. Fix: mention only tokens.
 - [ ] **Correct the loop's length** (nit, filed automatically). `docs/frameworks.md` says that `runAgent` has 86 lines, but it has 87. Fix: write 87.
+
+### Routing table (from the review of WB-72, PR #196)
+
+- [ ] **Refuse the Claude CLI in `pnpm browse`.** With `ROUTES=read=claude-cli/small`, `cli/browse.ts` runs on a model that never receives the screenshots, so it acts without seeing the page. Fix: refuse it, as `recordingModel` in `src/lib/video.ts` does.
+- [ ] **Replace `CHAT_PROVIDER` in `.env.example`.** It still lists `CHAT_PROVIDER` and leaves out `ROUTES`, and the repo's settings keep agents from opening it. Fix: a person replaces the entry.
+- [ ] **Test every task's default model.** `src/lib/routing.test.ts` checks the default model of only `chat` and `triage`, so another task's size could change without a failure. Fix: check all 8.
+- [ ] **Test the task names in the routes.** The tests of the chat and generate routes pass even if they ask for the wrong task's model. Fix: assert that `taskModel` gets `"summarize"` and `"generate"`.
+- [ ] **Test a specialist on the Claude CLI** (nit, filed automatically). `src/lib/request-investigation.test.ts` covers the refusal only for the analyst. Fix: add a case with the specialist.
+- [ ] **Count tokens as the chat's model does** (nit, filed automatically). `compact` in `src/lib/context.ts` counts with the summary model's provider, so an OpenAI chat with Anthropic summaries uses the rougher estimate. Fix: pass the chat model's provider.
+- [ ] **Leave out an unknown cost** (nit, filed automatically). `pnpm browse` and `pnpm scrape` print $0.0000 on a `claude-cli` route, which has no price. Fix: print only the tokens.
+
+### Model fallback (from the review of WB-73, PR #197)
+
+- [ ] **Test that OpenAI is really the next model.** No test checks that `taskModel` in `src/lib/routing.ts` reaches OpenAI when its key is set. Fix: with both keys, `OUTAGE=anthropic` and a fake `fetch`, check that the request goes to OpenAI.
+- [ ] **Let `pnpm browse` survive an outage.** The `Action` union in `src/lib/browser-agent.ts` becomes a `oneOf`, which OpenAI's strict schemas may refuse, so the fallback may fail there. Fix: try it on OpenAI, and use `z.union` if it's refused.
+- [ ] **Say what else goes to OpenAI** (nit, filed automatically). `README.md` names only an outage and what people write. A rate limit or a timeout also moves a call to OpenAI, with its memories, documents and tool results. Fix: say so in the same line.
+- [ ] **Report a cancelled fallback as cancelled** (nit, filed automatically). When a call is stopped or times out while the second model answers, `withFallback` in `src/lib/models.ts` reports the first model's outage instead. Fix: throw the abort error.
+- [ ] **Name the model that answered** (nit, filed automatically). The cache of `pnpm scrape` and the label of `pnpm extract:eval` name the task's first model, even when OpenAI answered. Fix: take the name from the response.
+- [ ] **Leave earlier reasoning out of the size** (nit, filed automatically). `sizeOf` in `src/lib/context.ts` counts reasoning that `src/lib/chat.ts` no longer sends, so long chats are summarized a little early. Fix: skip reasoning parts there.
+- [ ] **Keep the phase of OpenAI's earlier replies.** `contentOnly` in `src/lib/chat.ts` also drops the label that tells a comment from a final answer, which may make later OpenAI replies worse. Fix: compare replies with and without it on a real account, and keep `phase` if it helps.
+
+### Measured routes (from the review of WB-74, PR #199)
+
+- [ ] **Measure OpenAI's models.** `docs/routing.md` has no scores for OpenAI, because there was no key with credits, and nobody has seen it answer during an outage. Fix: run `pnpm routes --provider openai` and `OUTAGE=anthropic pnpm dev`, then update the document and the cost in `AGENTS.md`.
+- [ ] **Score 0 for a request that would be refused.** `pnpm routes` accepts a triage title or details of any length, but `createRequest` refuses them outside its limits. Fix: check the answer against the request's schema first.
+- [ ] **Test more of `pnpm routes`.** No test checks the full 12-row table, a cost or p95 above zero, the tenant, the default of 2 runs, that `--task` leaves the other rows out, the judge's model, that triage creates no request, or a provider that fails during a call. Fix: add these to `cli/routes.test.ts`.
+- [ ] **Count the same calls for a wrong kind** (nit, filed automatically). `cli/routes.ts` skips the extraction when a document's kind is wrong, so a model that gets it wrong looks cheaper. Fix: say so in `docs/routing.md`.
+- [ ] **Run the chat's live tests on its real model.** `src/lib/chat.live.test.ts` still asks for each provider's large model, but the chat now uses the small one. Fix: use `small` there, and run `pnpm test:live`.

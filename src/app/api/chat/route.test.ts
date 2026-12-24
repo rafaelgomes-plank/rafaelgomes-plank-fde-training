@@ -1,10 +1,16 @@
+import { APICallError } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
 import { after } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/chat/route";
 import { ErrorResponseSchema, MESSAGE_TOO_LONG } from "@/app/api/chat/types";
-import { chatModel, ChatUnavailableError } from "@/lib/chat";
-import { TOO_MANY_MESSAGES } from "@/lib/chat-message";
+import { ChatUnavailableError } from "@/lib/models";
+import {
+  MODEL_DOWN,
+  REPLY_FAILED,
+  TOO_MANY_MESSAGES,
+} from "@/lib/chat-message";
 import {
   mockModel,
   mockObjectModel,
@@ -14,15 +20,16 @@ import {
 } from "@/lib/chat-test-utils";
 import * as db from "@/lib/db";
 import { type Fact, listMemories, remember } from "@/lib/memory";
+import { taskModel } from "@/lib/routing";
 import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
 import { clearMemories, clearRateLimits, clearTraces } from "@/lib/test-db";
 import { traced } from "@/lib/tracing";
 import { NO_VISITOR } from "@/lib/visitor";
 import { withVisitor } from "@/lib/visitor-test-utils";
 
-vi.mock("@/lib/chat", async (original) => ({
-  ...(await original<typeof import("@/lib/chat")>()),
-  chatModel: vi.fn(),
+vi.mock("@/lib/routing", async (original) => ({
+  ...(await original<typeof import("@/lib/routing")>()),
+  taskModel: vi.fn(),
 }));
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("next/server", async (original) => ({
@@ -57,14 +64,14 @@ function post(body: unknown) {
 
 beforeEach(async () => {
   await clearRateLimits();
-  vi.mocked(chatModel).mockReset();
+  vi.mocked(taskModel).mockReset();
   vi.mocked(after).mockReset();
   withVisitor();
 });
 
 describe("POST /api/chat", () => {
   it("streams the whole reply when a trace can't be written", async () => {
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(taskModel).mockReturnValue(
       traced(mockModel(textStep(["Hel", "lo"]))),
     );
     const query = db.query;
@@ -88,7 +95,7 @@ describe("POST /api/chat", () => {
   it("answers with the code's prompt when the prompts can't be read", async () => {
     await clearTraces();
     const model = mockModel(textStep(["Hi"]));
-    vi.mocked(chatModel).mockReturnValue(traced(model));
+    vi.mocked(taskModel).mockReturnValue(traced(model));
     const query = db.query;
     vi.spyOn(db, "query").mockImplementation((text, params) =>
       text.includes("prompts")
@@ -113,7 +120,7 @@ describe("POST /api/chat", () => {
   });
 
   it("streams a text reply as UI message chunks", async () => {
-    vi.mocked(chatModel).mockReturnValue(mockModel(textStep(["Hel", "lo"])));
+    vi.mocked(taskModel).mockReturnValue(mockModel(textStep(["Hel", "lo"])));
 
     const response = await post(valid);
 
@@ -134,7 +141,7 @@ describe("POST /api/chat", () => {
   });
 
   it("streams a tool call, its result and the answer", async () => {
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(taskModel).mockReturnValue(
       mockModel(
         toolStep("calculator", { expression: "2 + 3" }),
         textStep(["5"]),
@@ -162,7 +169,7 @@ describe("POST /api/chat", () => {
   });
 
   it("streams a refused call as an output with ok: false", async () => {
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(taskModel).mockReturnValue(
       mockModel(
         toolStep("calculator", { expression: "1 / 0" }),
         textStep(["No"]),
@@ -234,7 +241,7 @@ describe("POST /api/chat", () => {
     expect(response.status).toBe(400);
     const { issues } = ErrorResponseSchema.parse(await response.json());
     expect(issues?.[0].path).toBe(path);
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(taskModel).not.toHaveBeenCalled();
   });
 
   it("refuses a newest message over 10,000 characters and calls no model", async () => {
@@ -252,11 +259,11 @@ describe("POST /api/chat", () => {
       path: "messages",
       message: MESSAGE_TOO_LONG,
     });
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(taskModel).not.toHaveBeenCalled();
   });
 
   it("counts only typed text toward the limit", async () => {
-    vi.mocked(chatModel).mockReturnValue(mockModel(textStep(["Hi"])));
+    vi.mocked(taskModel).mockReturnValue(mockModel(textStep(["Hi"])));
     const message = user("a".repeat(10_000));
     const reasoning = { type: "reasoning", text: "a".repeat(20_000) };
 
@@ -270,7 +277,7 @@ describe("POST /api/chat", () => {
   });
 
   it("accepts a newest message of exactly 10,000 characters", async () => {
-    vi.mocked(chatModel).mockReturnValue(mockModel(textStep(["Hi"])));
+    vi.mocked(taskModel).mockReturnValue(mockModel(textStep(["Hi"])));
 
     const response = await post({
       id: "c1",
@@ -282,7 +289,7 @@ describe("POST /api/chat", () => {
   });
 
   it("answers a long history of normal messages", async () => {
-    vi.mocked(chatModel).mockReturnValue(mockModel(textStep(["Hi"])));
+    vi.mocked(taskModel).mockReturnValue(mockModel(textStep(["Hi"])));
     const history = Array.from({ length: 11 }, (_, i) => ({
       ...user("a".repeat(1_000)),
       id: `m${i}`,
@@ -306,7 +313,7 @@ describe("POST /api/chat", () => {
 
   it("refuses a visitor's 21st message in 5 minutes and still answers another visitor", async () => {
     const model = mockModel(textStep(["Hi"]));
-    vi.mocked(chatModel).mockReturnValue(model);
+    vi.mocked(taskModel).mockReturnValue(model);
     for (let i = 0; i < 20; i++) await readChunks(await post(valid));
     expect(model.doStreamCalls).toHaveLength(20);
 
@@ -327,9 +334,53 @@ describe("POST /api/chat", () => {
     );
   });
 
+  it("keeps the error of a failed tool call", async () => {
+    vi.mocked(taskModel).mockReturnValue(
+      mockModel(toolStep("calculator", { wrong: 1 }), textStep(["Sorry."])),
+    );
+
+    const chunks = await readChunks(await post(valid));
+
+    const failed = chunks.find(({ type }) => type === "tool-input-error");
+    expect(failed).toMatchObject({
+      errorText: expect.stringContaining("Invalid input for tool calculator"),
+    });
+  });
+
+  it.each([
+    [503, MODEL_DOWN],
+    [401, REPLY_FAILED],
+  ])(
+    "hides the provider's message when every model fails with a %i, and learns nothing",
+    async (statusCode, errorText) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.mocked(taskModel).mockReturnValue(
+        new MockLanguageModelV4({
+          doStream: async () => {
+            throw new APICallError({
+              message: "secret detail",
+              url: "",
+              requestBodyValues: {},
+              statusCode,
+              // Makes the SDK's retries immediate.
+              responseHeaders: { "retry-after-ms": "0" },
+            });
+          },
+        }),
+      );
+
+      const chunks = await readChunks(await post(valid));
+
+      expect(chunks).toContainEqual({ type: "error", errorText });
+      expect(JSON.stringify(chunks)).not.toContain("secret detail");
+      expect(after).not.toHaveBeenCalled();
+      log.mockRestore();
+    },
+  );
+
   it("answers 503 without the cause when the model isn't available", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(chatModel).mockImplementation(() => {
+    vi.mocked(taskModel).mockImplementation(() => {
       throw new ChatUnavailableError("ANTHROPIC_API_KEY is not set");
     });
 
@@ -355,8 +406,8 @@ describe("POST /api/chat with memories", () => {
   function withModels(facts: Fact[], ...steps: Parameters<typeof mockModel>) {
     const large = mockModel(...steps);
     const small = mockObjectModel({ memories: facts });
-    vi.mocked(chatModel).mockImplementation((size) =>
-      size === "large" ? large : small,
+    vi.mocked(taskModel).mockImplementation((task) =>
+      task === "chat" ? large : small,
     );
     return { large, small };
   }

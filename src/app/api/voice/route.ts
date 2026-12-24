@@ -6,14 +6,15 @@ import {
   type VoiceResponse,
 } from "@/app/api/voice/types";
 import { track } from "@/lib/analytics";
-import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import { InvalidTriageError } from "@/lib/intake";
+import { ChatUnavailableError } from "@/lib/models";
 import { allow } from "@/lib/rate-limit";
 import {
   REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
 } from "@/lib/request-errors";
 import type { WorkRequest } from "@/lib/request-model";
+import { taskModel } from "@/lib/routing";
 import { withTrace } from "@/lib/tracing";
 import { toRequestValidationIssues } from "@/lib/validation";
 import { NO_VISITOR, visitorId } from "@/lib/visitor";
@@ -127,7 +128,7 @@ async function voice(request: Request) {
 
   let reply: VoiceReply;
   try {
-    reply = await voiceTurn(result.data.turns, chatModel("small"));
+    reply = await voiceTurn(result.data.turns, taskModel("triage"));
   } catch (error) {
     return toErrorResponse(error);
   }

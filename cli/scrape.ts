@@ -1,13 +1,12 @@
 import { parseArgs, styleText } from "node:util";
 
-import { languageModel } from "@/lib/models";
 import { printable, printableJson } from "@/lib/printable";
 import { costOf, type Usage } from "@/lib/providers";
+import { taskModel } from "@/lib/routing";
 import { scrape } from "@/lib/scrape";
 import { scrapeCache } from "@/lib/scrape-cache";
 import { Supplier } from "@/lib/supplier";
 
-const MODEL = "claude-haiku-5-5";
 const USAGE = "Usage: pnpm scrape <url> [--pages n] [--fresh]";
 
 // Everything but the records goes to stderr, so stdout can be piped as JSON.
@@ -39,14 +38,14 @@ function readArgs() {
   return { url: positionals[0], pages, fresh: values.fresh };
 }
 
-function spent(usage: Usage): string {
-  const dollars = costOf(MODEL, usage).toFixed(4);
+function spent(model: string, usage: Usage): string {
+  const dollars = costOf(model, usage).toFixed(4);
   return `${usage.input_tokens} tokens in, ${usage.output_tokens} out, $${dollars}`;
 }
 
 async function main() {
   const { url, pages, fresh } = readArgs();
-  const model = languageModel("anthropic", MODEL);
+  const model = taskModel("extract");
   const { records, usage, failed } = await scrape(url, Supplier, model, {
     pages,
     cache: scrapeCache({ fresh }),
@@ -56,7 +55,7 @@ async function main() {
     printableJson(records.map(({ record, source }) => ({ ...record, source }))),
   );
   if (records.length === 0) note("No suppliers found");
-  note(spent(usage));
+  note(spent(model.modelId, usage));
   if (failed) fail(`${failed.url}: ${failed.error.message}`);
 }
 

@@ -27,8 +27,8 @@ import { WebError } from "@/lib/web";
 
 const chat = vi.hoisted(() => ({ provider: "anthropic" }));
 
-vi.mock("@/lib/chat", () => ({
-  chatModel: () => ({ provider: chat.provider, modelId: "small" }),
+vi.mock("@/lib/routing", () => ({
+  taskModel: () => ({ provider: chat.provider, modelId: "claude-haiku-5-5" }),
 }));
 
 // web.ts fetches with undici, so this sends its requests to the stub.
@@ -574,9 +574,7 @@ describe("extractionModel", () => {
   it("refuses claude-cli, which can't read files", () => {
     chat.provider = "claude-cli";
 
-    expect(() => extractionModel()).toThrow(
-      /CHAT_PROVIDER to anthropic or openai/,
-    );
+    expect(() => extractionModel()).toThrow(/an anthropic or openai route/);
   });
 
   it("returns the small model of the other providers", () => {

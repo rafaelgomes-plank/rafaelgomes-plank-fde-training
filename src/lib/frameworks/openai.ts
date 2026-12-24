@@ -95,20 +95,26 @@ export async function runOpenAI(
     ],
   });
 
-  const { rawResponses } = await new Runner({ modelProvider }).run(
-    researcher,
-    question,
-    {
-      maxTurns: maxSteps,
-      toolNotFoundBehavior: "return_error_to_model",
-      errorHandlers: {
-        maxTurns: () => {
-          reachedLimit = true;
-          return { finalOutput: "" };
-        },
+  const runner = new Runner({
+    modelProvider,
+    // The SDK would upload each run's content to OpenAI.
+    tracingDisabled: true,
+    // Nothing is stored, so each turn sends the reasoning back itself.
+    modelSettings: {
+      store: false,
+      providerData: { include: ["reasoning.encrypted_content"] },
+    },
+  });
+  const { rawResponses } = await runner.run(researcher, question, {
+    maxTurns: maxSteps,
+    toolNotFoundBehavior: "return_error_to_model",
+    errorHandlers: {
+      maxTurns: () => {
+        reachedLimit = true;
+        return { finalOutput: "" };
       },
     },
-  );
+  });
   const usage: Usage = { input_tokens: 0, output_tokens: 0 };
   for (const { usage: call } of rawResponses) {
     const [details] = call.inputTokensDetails;

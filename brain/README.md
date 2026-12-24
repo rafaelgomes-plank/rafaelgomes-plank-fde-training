@@ -5,7 +5,7 @@ These notes give the people and agents who build WorkBot the context behind it. 
 | Note                                                                     | What it covers                                                                 | Reviewed   |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ---------- |
 | [`brain/product/workbot.md`](product/workbot.md)                         | WorkBot's surfaces, who uses each, and what WorkBot doesn't do                 | 2026-12-22 |
-| [`brain/architecture/decisions.md`](architecture/decisions.md)           | 16 lasting decisions, with the reason, the cost and how to reverse each        | 2026-12-24 |
+| [`brain/architecture/decisions.md`](architecture/decisions.md)           | 17 lasting decisions, with the reason, the cost and how to reverse each        | 2026-12-24 |
 | [`brain/customers/fieldstone-supply.md`](customers/fieldstone-supply.md) | The customer's teams and documents, what it asked for and what it was promised | 2026-12-22 |
 | [`brain/style/writing.md`](style/writing.md)                             | How we write docs, issues and what WorkBot says to people                      | 2026-12-22 |
 | [`brain/style/code.md`](style/code.md)                                   | How we write code                                                              | 2026-12-22 |

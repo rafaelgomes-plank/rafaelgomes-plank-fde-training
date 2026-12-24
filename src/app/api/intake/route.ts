@@ -4,14 +4,15 @@ import {
   type IntakeResponse,
 } from "@/app/api/intake/types";
 import { track } from "@/lib/analytics";
-import { chatModel, ChatUnavailableError } from "@/lib/chat";
 import { intake, InvalidTriageError } from "@/lib/intake";
+import { ChatUnavailableError } from "@/lib/models";
 import { allow } from "@/lib/rate-limit";
 import {
   REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
 } from "@/lib/request-errors";
 import type { WorkRequest } from "@/lib/request-model";
+import { taskModel } from "@/lib/routing";
 import { withTrace } from "@/lib/tracing";
 import { toRequestValidationIssues } from "@/lib/validation";
 
@@ -115,7 +116,7 @@ async function fileIntake(request: Request) {
 
   let created: WorkRequest;
   try {
-    created = await intake(result.data.message, chatModel("small"));
+    created = await intake(result.data.message, taskModel("triage"));
   } catch (error) {
     return toErrorResponse(error);
   }

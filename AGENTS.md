@@ -47,7 +47,8 @@ The commands below call real models, so they can cost money. Their options are i
 - `pnpm video <file>`: Turns a recording of up to 90 frames, 3 minutes by default, into a timeline
 - `pnpm extract <file or url> --as invoice|email|letter|job`: Extracts a typed record as JSON, and lists the fields under 0.7 confidence for a person to check
 - `pnpm extract:eval`: Extracts the 18 labelled documents in `content/eval/documents` and scores the fields. When a field is wrong, check its label in `expected.json` too
-- `pnpm eval`: Grades the chat's replies to the 12 cases in `content/eval/golden.json` with a judge model, for about $0.35. Run it before giving a new prompt version traffic
+- `pnpm eval`: Grades the chat's replies to the 12 cases in `content/eval/golden.json` with a judge model, for about $0.05. Run it before giving a new prompt version traffic
+- `pnpm routes`: Measures the chat, extraction and triage on each provider's 2 models, twice per case. Anthropic's half costs about $0.75, and OpenAI's hasn't been measured yet. `--task`, `--provider` and `--runs` narrow it. It needs `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and Chrome. The results are in `docs/routing.md`
 - `pnpm compare:retrieval`: Answers 10 questions with traditional RAG and with the investigation analyst, for about $0.30. The marked results are in `docs/retrieval-comparison.md`
 - `pnpm frameworks`: Researches 5 topics with LangGraph, the Claude Agent SDK and the OpenAI Agents SDK, for about $0.02. It needs `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and a Claude Code sign-in. The results are in `docs/frameworks.md`
 - `pnpm test:live`: Runs the tests that call the real APIs, for about $0.12. CI never runs them, so run it after changing a prompt, or a module in `src/lib` that calls a model or another outside service. Some of the tests need Chrome

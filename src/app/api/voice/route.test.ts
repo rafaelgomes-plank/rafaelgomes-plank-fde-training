@@ -6,11 +6,12 @@ import {
   VoiceResponseSchema,
 } from "@/app/api/voice/types";
 import { track } from "@/lib/analytics";
-import { chatModel, ChatUnavailableError } from "@/lib/chat";
+import { ChatUnavailableError } from "@/lib/models";
 import { scriptedModel } from "@/lib/chat-test-utils";
 import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
+import { taskModel } from "@/lib/routing";
 import {
   addFillerRequests,
   clearRateLimits,
@@ -26,9 +27,9 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("next/server", () => ({
   after: (task: () => unknown) => void task(),
 }));
-vi.mock("@/lib/chat", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/chat")>()),
-  chatModel: vi.fn(),
+vi.mock("@/lib/routing", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/routing")>()),
+  taskModel: vi.fn(),
 }));
 
 const report = "The label printer on floor 2 prints blank labels.";
@@ -87,7 +88,7 @@ beforeEach(async () => {
   await clearRequests();
   await clearRateLimits();
   vi.mocked(track).mockClear();
-  vi.mocked(chatModel).mockReset().mockReturnValue(filing());
+  vi.mocked(taskModel).mockReset().mockReturnValue(filing());
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -103,12 +104,12 @@ describe("POST /api/voice", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: NO_VISITOR });
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(taskModel).not.toHaveBeenCalled();
     await expectNothingFiled();
   });
 
   it("returns 200 with WorkBot's question and files nothing", async () => {
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(taskModel).mockReturnValue(
       scriptedModel(line("Since when?", false)),
     );
 
@@ -119,7 +120,7 @@ describe("POST /api/voice", () => {
       say: "Since when?",
       done: false,
     });
-    expect(chatModel).toHaveBeenCalledExactlyOnceWith("small");
+    expect(taskModel).toHaveBeenCalledExactlyOnceWith("triage");
     await expectNothingFiled();
   });
 
@@ -185,7 +186,7 @@ describe("POST /api/voice", () => {
     expect(response.status).toBe(422);
     const data = ErrorResponseSchema.parse(await response.json());
     expect(data.issues?.length).toBeGreaterThan(0);
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(taskModel).not.toHaveBeenCalled();
     await expectNothingFiled();
   });
 
@@ -209,11 +210,11 @@ describe("POST /api/voice", () => {
       for (let call = 0; call < 60; call++) {
         expect((await sendFrom(forwardedFor)).status).toBe(200);
       }
-      vi.mocked(chatModel).mockClear();
+      vi.mocked(taskModel).mockClear();
     }
 
     beforeEach(() => {
-      vi.mocked(chatModel).mockImplementation(() =>
+      vi.mocked(taskModel).mockImplementation(() =>
         scriptedModel(line("Since when?", false)),
       );
     });
@@ -225,7 +226,7 @@ describe("POST /api/voice", () => {
 
       expect(response.status).toBe(429);
       ErrorResponseSchema.parse(await response.json());
-      expect(chatModel).not.toHaveBeenCalled();
+      expect(taskModel).not.toHaveBeenCalled();
       expect((await sendFrom("203.0.113.2")).status).toBe(200);
     });
 
@@ -237,7 +238,7 @@ describe("POST /api/voice", () => {
   });
 
   it("returns 502 when both lines are over 300 characters", async () => {
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(taskModel).mockReturnValue(
       scriptedModel(line("a".repeat(301), false), line("b".repeat(301), false)),
     );
 
@@ -249,7 +250,7 @@ describe("POST /api/voice", () => {
   });
 
   it("returns 502 when intake can't file the request", async () => {
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(taskModel).mockReturnValue(
       scriptedModel(line("Filing it.", true), {
         text: JSON.stringify({ ...printer, title: "a".repeat(121) }),
       }),
@@ -260,7 +261,7 @@ describe("POST /api/voice", () => {
   });
 
   it("returns 503 when no model is set up", async () => {
-    vi.mocked(chatModel).mockImplementation(() => {
+    vi.mocked(taskModel).mockImplementation(() => {
       throw new ChatUnavailableError("ANTHROPIC_API_KEY is not set");
     });
 
@@ -272,7 +273,7 @@ describe("POST /api/voice", () => {
   });
 
   it("returns 503 when the model call fails, without its message", async () => {
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(taskModel).mockReturnValue(
       scriptedModel(() => {
         throw new Error("overloaded");
       }),

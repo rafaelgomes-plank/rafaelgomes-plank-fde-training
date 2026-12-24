@@ -214,7 +214,7 @@ describe("duration", () => {
 
 describe("recordingModel", () => {
   it("refuses the Claude CLI, which can't read images", () => {
-    vi.stubEnv("CHAT_PROVIDER", "claude-cli");
+    vi.stubEnv("ROUTES", "read=claude-cli/small");
 
     expect(() => recordingModel()).toThrow(VideoError);
 

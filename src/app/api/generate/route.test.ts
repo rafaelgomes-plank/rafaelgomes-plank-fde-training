@@ -13,18 +13,19 @@ import {
   MAX_PAGE_LENGTH,
   MAX_PROMPT_LENGTH,
 } from "@/app/api/generate/types";
-import { chatModel, ChatUnavailableError } from "@/lib/chat";
+import { ChatUnavailableError } from "@/lib/models";
 import { mockModel, textStep } from "@/lib/chat-test-utils";
 import { createRequest } from "@/lib/requests";
+import { taskModel } from "@/lib/routing";
 import { clearRateLimits, clearRequests } from "@/lib/test-db";
 
 import { NO_VISITOR } from "@/lib/visitor";
 import { withVisitor } from "@/lib/visitor-test-utils";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
-vi.mock("@/lib/chat", async (original) => ({
-  ...(await original<typeof import("@/lib/chat")>()),
-  chatModel: vi.fn(),
+vi.mock("@/lib/routing", async (original) => ({
+  ...(await original<typeof import("@/lib/routing")>()),
+  taskModel: vi.fn(),
 }));
 
 const text = {
@@ -68,7 +69,7 @@ function post(body: unknown, signal?: AbortSignal) {
 }
 
 function useModel(model: MockLanguageModelV4) {
-  vi.mocked(chatModel).mockReturnValue(model);
+  vi.mocked(taskModel).mockReturnValue(model);
   return model;
 }
 
@@ -96,7 +97,7 @@ let log: ReturnType<typeof vi.spyOn>;
 
 beforeEach(async () => {
   withVisitor();
-  vi.mocked(chatModel).mockReset();
+  vi.mocked(taskModel).mockReset();
   log = vi.spyOn(console, "error").mockImplementation(() => {});
   await clearRequests();
   await clearRateLimits();
@@ -114,7 +115,7 @@ describe("POST /api/generate", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: NO_VISITOR });
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(taskModel).not.toHaveBeenCalled();
   });
 
   it("answers 429 to a visitor over the limit, but not to another", async () => {
@@ -300,7 +301,7 @@ describe("POST /api/generate", () => {
     expect(response.status).toBe(422);
     const { issues } = ErrorResponseSchema.parse(await response.json());
     expect(issues?.map((issue) => issue.path)).toEqual([path]);
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(taskModel).not.toHaveBeenCalled();
   });
 
   it("names every invalid field", async () => {
@@ -324,7 +325,7 @@ describe("POST /api/generate", () => {
   );
 
   it("answers 503 without the cause when no model is configured", async () => {
-    vi.mocked(chatModel).mockImplementation(() => {
+    vi.mocked(taskModel).mockImplementation(() => {
       throw new ChatUnavailableError("ANTHROPIC_API_KEY is not set");
     });
 

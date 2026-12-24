@@ -10,7 +10,6 @@ import {
 } from "@/lib/chat-message";
 import { dataBlock } from "@/lib/data-block";
 import { query } from "@/lib/db";
-import { getEnv } from "@/lib/env";
 
 export const CONTEXT_BUDGET = 24_000;
 const TRANSCRIPT_BUDGET = 24_000;
@@ -23,8 +22,7 @@ const OMITTED = "[Earlier messages were left out.]";
 export class SummaryError extends Error {}
 
 // OpenAI's current models share the o200k_base encoding.
-let encoding: Tiktoken | undefined =
-  getEnv().CHAT_PROVIDER === "openai" ? get_encoding("o200k_base") : undefined;
+let encoding: Tiktoken | undefined;
 
 function countTokens(text: string, provider?: string): number {
   if (!provider?.startsWith("openai") || text.length > LARGE_PART_CHARS) {

@@ -6,11 +6,10 @@ import {
   chromeBrowser,
   startBounds,
 } from "@/lib/browser-agent";
-import { languageModel } from "@/lib/models";
 import { printable } from "@/lib/printable";
 import { costOf } from "@/lib/providers";
+import { taskModel } from "@/lib/routing";
 
-const MODEL = "claude-haiku-5-5";
 const USAGE = 'Usage: pnpm browse --start <url> "<task>"';
 
 function readArgs() {
@@ -50,21 +49,21 @@ function printResult({ done, text, url, steps }: Run) {
   process.exitCode = 1;
 }
 
-function printCost({ usage }: Run) {
-  const dollars = costOf(MODEL, usage).toFixed(4);
+function printCost(model: string, { usage }: Run) {
+  const dollars = costOf(model, usage).toFixed(4);
   const spent = `${usage.input_tokens} tokens in, ${usage.output_tokens} out, $${dollars}`;
   console.log(styleText("dim", spent));
 }
 
 async function main() {
   const { start, task } = readArgs();
-  const model = languageModel("anthropic", MODEL);
+  const model = taskModel("read");
   const browser = await chromeBrowser(startBounds(start));
   const run = await browse(task, start, model, browser, {
     on: { action: printAction },
   });
   printResult(run);
-  printCost(run);
+  printCost(model.modelId, run);
 }
 
 main().catch((error: Error) => {
