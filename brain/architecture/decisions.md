@@ -153,4 +153,4 @@ _2026-12-24, WB-74_
 - **What:** One table gives each task its models, in order ([`routing.ts`](../../src/lib/routing.ts)). The chat, extraction, triage, summaries, reading and judging use the small model, while page generation and the research analyst use the large one. When Anthropic is down, OpenAI's model of the same size answers.
 - **Why:** In our [measurements](../../docs/routing.md), the small model did at least as well as the large one in the chat and in extraction, for about 5% of the price. In triage it was slightly worse, but good enough for about 6% of the price. The other 5 tasks weren't measured and keep the size they had.
 - **Cost:** The chat's 12 questions don't cover long conversations or tone. OpenAI's models weren't measured, so the fallback is a judgment, and during an outage people's messages go to OpenAI, which is asked not to store them.
-- **To reverse:** Easy. `ROUTES` changes a task's first model without a code change, and the table changes the default.
+- **To reverse:** Easy. `ROUTES` changes a task's first model without a code change, but keeps its fallback. The table changes both.
