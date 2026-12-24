@@ -99,7 +99,9 @@ export function researchGraph({
 
   async function ask(asked: typeof researcher, messages: BaseMessage[]) {
     const system = new SystemMessage(INSTRUCTIONS);
-    const reply = await asked.invoke([system, ...messages]);
+    const reply = await asked.invoke([system, ...messages], {
+      cache_control: { type: "ephemeral" },
+    });
     const used = reply.usage_metadata;
     const usage: Usage = {
       input_tokens: used?.input_tokens ?? 0,
