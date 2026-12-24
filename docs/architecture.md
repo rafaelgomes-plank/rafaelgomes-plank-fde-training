@@ -85,7 +85,7 @@ A chat question usually needs a few lookups in one short exchange, so one agent 
 
 ### Models and prices
 
-Every model call names its task, and the table in `src/lib/routing.ts` gives each task its models, as `provider/size` routes. Only the first is called:
+Every model call names its task, and the table in `src/lib/routing.ts` gives each task its models, as `provider/size` routes. The first answers, and the next one takes over when it's down:
 
 | Task        | Routes, in order                  | Used by                                                       |
 | ----------- | --------------------------------- | ------------------------------------------------------------- |
@@ -99,6 +99,8 @@ Every model call names its task, and the table in `src/lib/routing.ts` gives eac
 | `judge`     | `anthropic/small`, `openai/small` | `pnpm eval`                                                   |
 
 `ROUTES` replaces a task's first route without a code change, as in `ROUTES=chat=openai/small`. An unknown task or route makes every AI feature unavailable until it's corrected, and the log lists the ones that exist.
+
+An investigation's dollar limits, and the costs that commands print, use the price of the first route's model, so they read low while OpenAI answers. Traces price each call on the model that answered.
 
 4 commands choose their own models: `pnpm chat` takes `--provider`, which is `claude-cli` by default; `pnpm compare:retrieval` always calls Anthropic; `pnpm explain` runs on the Claude Code sign-in; and each framework in `pnpm frameworks` has its own model.
 
@@ -189,7 +191,8 @@ Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
 
 **Retries**
 
-- The AI SDK retries a failed model call twice. The terminal assistant's API clients retry 3 times.
+- A model call moves to the task's next route after a 408, 409, 429 or 5xx, or a failed connection. It doesn't move after another error, a timeout, a refusal or a cancelled call, or once the reply has started. Each call starts again from the first route.
+- The AI SDK then retries the whole chain twice. The terminal assistant's API clients retry 3 times.
 - Inngest retries a failed step 3 times, without repeating the finished ones.
 - Extraction asks again, up to 3 attempts, when the answer misses the schema.
 
@@ -197,7 +200,7 @@ Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
 
 | Service                     | What happens                                                                                                                                                                                           |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Model provider              | **No fallback.** Every AI feature fails after its retries, and WorkBot never switches to another provider                                                                                              |
+| Model provider              | The task's next route answers, so OpenAI takes over from Anthropic. When both are down, the chat keeps the question and offers to try again, and the other features fail                               |
 | Postgres                    | Requests, the inbox and `find`, which searches `chunks`, stop. The chat still replies and can read documents with `ls`, `cat` and `grep`, with the prompt from the code, no memories and no rate limit |
 | Inngest                     | Inbox uploads are refused, and approvals and schedules stop. Documents can still be filed through `/requests/new`                                                                                      |
 | Voyage                      | Search uses words only                                                                                                                                                                                 |
@@ -217,7 +220,6 @@ Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
 
 ### Missing: proposed backlog items
 
-- [ ] **Fallback chain:** when the model provider fails, try the other one. Today its outage stops every AI feature.
 - [ ] **Circuit breaker:** stop calling a service for a while after repeated failures. Today each request waits through its own retries.
 - [ ] **Response cache:** reuse the answer to a repeated question. Today only Anthropic's prompt cache lowers the chat's cost, and `pnpm scrape` keeps its results for 24 hours.
 - [ ] **Shared rate limit:** one limit across every route that calls a model. Today only the chat has one, so voice, page generation, intake, documents and investigations have none.

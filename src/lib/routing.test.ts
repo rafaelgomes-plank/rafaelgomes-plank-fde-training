@@ -65,6 +65,15 @@ describe("taskModel", () => {
     expect(() => taskModel("chat")).toThrow("ANTHROPIC_API_KEY is not set");
   });
 
+  it("leaves out a fallback without its key", async () => {
+    vi.stubEnv("OPENAI_API_KEY", undefined);
+    vi.stubEnv("OUTAGE", "anthropic");
+
+    await expect(taskModel("chat").doGenerate({ prompt: [] })).rejects.toThrow(
+      "Simulated outage of claude-sonnet-5-5",
+    );
+  });
+
   it.each(["production", "preview"])("refuses the CLI on %s", (environment) => {
     vi.stubEnv("VERCEL_ENV", environment);
     vi.stubEnv("ROUTES", "chat=claude-cli/small");

@@ -143,9 +143,14 @@ describe("streamChat", () => {
     ]);
   });
 
-  it("leaves out Claude's signed thinking from earlier replies", async () => {
+  it.each([
+    ["Claude's signed thinking", { anthropic: { signature: "s" } }],
+    [
+      "OpenAI's reasoning and ids",
+      { openai: { itemId: "rs_1", reasoningEncryptedContent: null } },
+    ],
+  ])("leaves out %s from earlier replies", async (_, providerMetadata) => {
     const model = mockModel(textStep(["Hi"]));
-    const signed = { anthropic: { signature: "s" } };
 
     await replyChunks(model, [
       question,
@@ -153,8 +158,25 @@ describe("streamChat", () => {
         id: "m2",
         role: "assistant",
         parts: [
-          { type: "reasoning", text: "Hmm", providerMetadata: signed },
-          { type: "text", text: "Hello" },
+          { type: "reasoning", text: "Hmm", providerMetadata },
+          { type: "text", text: "Hello", providerMetadata },
+          {
+            type: "tool-calculator",
+            toolCallId: "call_1",
+            state: "output-available",
+            input: { expression: "1" },
+            output: "1",
+            callProviderMetadata: providerMetadata,
+          },
+          {
+            type: "tool-calculator",
+            toolCallId: "call_2",
+            state: "output-error",
+            input: { expression: "?" },
+            errorText: "Invalid",
+            callProviderMetadata: providerMetadata,
+            resultProviderMetadata: providerMetadata,
+          },
         ],
       },
       { ...question, id: "m3" },
@@ -163,8 +185,13 @@ describe("streamChat", () => {
     const [, , reply] = model.doStreamCalls[0].prompt;
     expect(reply).toMatchObject({
       role: "assistant",
-      content: [{ type: "text", text: "Hello" }],
+      content: [
+        { type: "text", text: "Hello" },
+        { type: "tool-call" },
+        { type: "tool-call" },
+      ],
     });
+    expect(JSON.stringify(reply)).not.toMatch(/signature|itemId/);
   });
 
   it("stops after 8 steps and marks the reply as cut short", async () => {

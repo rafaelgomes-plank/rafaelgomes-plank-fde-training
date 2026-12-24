@@ -5,6 +5,11 @@ import { z } from "zod";
 export const TOO_MANY_MESSAGES =
   "You've sent a lot of messages. Try again in a few minutes.";
 
+export const REPLY_FAILED = "WorkBot couldn't finish this reply.";
+
+export const MODEL_DOWN =
+  "WorkBot can't reach its model right now. Try again in a minute.";
+
 export const ChatMetadataSchema = z
   .object({
     // The reply stopped at the token or step limit.

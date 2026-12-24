@@ -117,6 +117,10 @@ it("hands off to the Writer, which writes again after a refusal", async () => {
     ["write_report"],
   ]);
   expect(requests.at(-1)?.modelSettings.toolChoice).toBe("write_report");
+  for (const { modelSettings, tracing } of requests) {
+    expect(modelSettings.store).toBe(false);
+    expect(tracing).toBe(false);
+  }
   expect(result).toMatchObject({
     stopped: "answered",
     report: REPORT,

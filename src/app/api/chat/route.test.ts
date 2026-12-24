@@ -1,10 +1,16 @@
+import { APICallError } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
 import { after } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/chat/route";
 import { ErrorResponseSchema, MESSAGE_TOO_LONG } from "@/app/api/chat/types";
 import { ChatUnavailableError } from "@/lib/models";
-import { TOO_MANY_MESSAGES } from "@/lib/chat-message";
+import {
+  MODEL_DOWN,
+  REPLY_FAILED,
+  TOO_MANY_MESSAGES,
+} from "@/lib/chat-message";
 import {
   mockModel,
   mockObjectModel,
@@ -327,6 +333,50 @@ describe("POST /api/chat", () => {
       expect.objectContaining({ type: "text-delta", delta: "Hi" }),
     );
   });
+
+  it("keeps the error of a failed tool call", async () => {
+    vi.mocked(taskModel).mockReturnValue(
+      mockModel(toolStep("calculator", { wrong: 1 }), textStep(["Sorry."])),
+    );
+
+    const chunks = await readChunks(await post(valid));
+
+    const failed = chunks.find(({ type }) => type === "tool-input-error");
+    expect(failed).toMatchObject({
+      errorText: expect.stringContaining("Invalid input for tool calculator"),
+    });
+  });
+
+  it.each([
+    [503, MODEL_DOWN],
+    [401, REPLY_FAILED],
+  ])(
+    "hides the provider's message when every model fails with a %i, and learns nothing",
+    async (statusCode, errorText) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.mocked(taskModel).mockReturnValue(
+        new MockLanguageModelV4({
+          doStream: async () => {
+            throw new APICallError({
+              message: "secret detail",
+              url: "",
+              requestBodyValues: {},
+              statusCode,
+              // Makes the SDK's retries immediate.
+              responseHeaders: { "retry-after-ms": "0" },
+            });
+          },
+        }),
+      );
+
+      const chunks = await readChunks(await post(valid));
+
+      expect(chunks).toContainEqual({ type: "error", errorText });
+      expect(JSON.stringify(chunks)).not.toContain("secret detail");
+      expect(after).not.toHaveBeenCalled();
+      log.mockRestore();
+    },
+  );
 
   it("answers 503 without the cause when the model isn't available", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});

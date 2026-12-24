@@ -19,8 +19,10 @@ import {
   type ChatMessage,
   ChatMetadataSchema,
   messageText,
+  MODEL_DOWN,
+  REPLY_FAILED,
 } from "@/lib/chat-message";
-import { ChatUnavailableError } from "@/lib/models";
+import { ChatUnavailableError, isRetryable } from "@/lib/models";
 import { DEFAULT_MAX_TOKENS, MAX_ROUNDS, runTool } from "@/lib/providers";
 import type { Tool } from "@/lib/tool";
 import { customerTools } from "@/lib/tools";
@@ -130,10 +132,17 @@ function isCutShort(reason: FinishReason): boolean {
   return reason === "length" || reason === "tool-calls";
 }
 
-function withoutSignedThinking(message: ChatMessage): ChatMessage {
-  const parts = message.parts.filter(
-    (part) => part.type !== "reasoning" || !part.providerMetadata?.anthropic,
-  );
+// Signatures and ids work only for the provider that made them, and OpenAI
+// refuses ids that it didn't store.
+function contentOnly(message: ChatMessage): ChatMessage {
+  const parts = message.parts
+    .filter((part) => part.type !== "reasoning")
+    .map((part) => ({
+      ...part,
+      providerMetadata: undefined,
+      callProviderMetadata: undefined,
+      resultProviderMetadata: undefined,
+    }));
   return { ...message, parts };
 }
 
@@ -180,13 +189,10 @@ export async function streamChat({
     model,
     instructions: systemMessages(prompt, note),
     // A tool call that Stop cut off has no result to send back.
-    messages: await convertToModelMessages(
-      messages.map(withoutSignedThinking),
-      {
-        tools,
-        ignoreIncompleteToolCalls: true,
-      },
-    ),
+    messages: await convertToModelMessages(messages.map(contentOnly), {
+      tools,
+      ignoreIncompleteToolCalls: true,
+    }),
     tools,
     stopWhen: isStepCount(MAX_ROUNDS),
     maxOutputTokens: DEFAULT_MAX_TOKENS,
@@ -195,6 +201,10 @@ export async function streamChat({
   return toUIMessageStream<ToolSet, ChatMessage>({
     stream: result.stream,
     tools,
+    // The provider's own message stays on the server.
+    onError: (error) => (isRetryable(error) ? MODEL_DOWN : REPLY_FAILED),
+    // The model reads a failed tool call's error on its next turns.
+    redactToolErrors: false,
     messageMetadata: ({ part }) => {
       if (part.type === "start" && memoryUnavailable) {
         return { memoryUnavailable };

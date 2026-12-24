@@ -35,6 +35,16 @@ workbot/system@2`, and compare its scores with the live version's. A judge model
 scores the replies to the 12 cases in `content/eval/golden.json`. Scores vary
 between runs, so read the spread before trusting a small difference.
 
+## Rehearse an outage
+
+`OUTAGE` makes models fail on purpose, everywhere but in production. It takes
+provider names or model ids, separated by commas:
+
+- `OUTAGE=anthropic pnpm dev`: OpenAI answers, and `/admin/traces` shows the
+  simulated failure before each answer.
+- `OUTAGE=anthropic,openai pnpm dev`: nothing answers, so the chat keeps the
+  question and offers to try again.
+
 ## Deploy
 
 Vercel hosts the app, in one project with two environments:
@@ -51,7 +61,8 @@ variables, with one value for Preview and another for Production.
 - **Keys:** `.env.example` lists every key and what happens when it's unset,
   including `ALERT_DAILY_DOLLARS`, the 24-hour model spend that alerts `ops`.
   Every AI feature needs `ANTHROPIC_API_KEY`, locally too.
-- **Models:** the table in `src/lib/routing.ts` gives each task its models.
+- **Models:** the table in `src/lib/routing.ts` gives each task its models. When
+  Anthropic is down, OpenAI answers, if `OPENAI_API_KEY` is set.
   `ROUTES` replaces a task's first model without a code change, such as
   `ROUTES=chat=openai/small,triage=openai/small`. In development,
   `claude-cli/small` and `claude-cli/large` answer on your Claude Code login,
@@ -67,6 +78,8 @@ variables, with one value for Preview and another for Production.
 
 ### Personal data
 
+- During an outage of Anthropic, what people write goes to OpenAI instead.
+  Every request asks OpenAI not to store it.
 - Traces hold no content: no prompts, messages, replies or tool data.
 - Analytics events hold ids.
 - The memory store is per visitor and erasable.
