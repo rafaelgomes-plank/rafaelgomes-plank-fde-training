@@ -100,6 +100,7 @@ export async function runOpenAI(
     question,
     {
       maxTurns: maxSteps,
+      toolNotFoundBehavior: "return_error_to_model",
       errorHandlers: {
         maxTurns: () => {
           reachedLimit = true;

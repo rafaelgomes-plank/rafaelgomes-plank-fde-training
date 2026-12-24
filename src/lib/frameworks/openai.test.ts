@@ -125,6 +125,13 @@ it("hands off to the Writer, which writes again after a refusal", async () => {
   });
 });
 
+it("goes on when the Researcher calls a tool it doesn't have", async () => {
+  const write: Turn = ["write_report", { report: REPORT }];
+  const { run } = scripted([read, save, write, handOff, write]);
+
+  expect((await run(question)).report).toBe(REPORT);
+});
+
 it("returns its findings and no report at the limit", async () => {
   const { run, requests } = scripted([read, save, read]);
 

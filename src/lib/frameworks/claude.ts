@@ -26,6 +26,8 @@ import type { Tool } from "@/lib/tool";
 
 const MODEL = "claude-haiku-5-5";
 const SERVER = "research";
+// The SDK runs only read-only tools side by side.
+const READ_ONLY = ["web_search", "read_url"];
 
 type RunQuery = (params: {
   prompt: string;
@@ -45,7 +47,10 @@ function researchServer(tools: Tool[]) {
           const text = result.ok ? result.output : result.error;
           return { content: [{ type: "text", text }], isError: !result.ok };
         },
-        { alwaysLoad: true },
+        {
+          alwaysLoad: true,
+          annotations: { readOnlyHint: READ_ONLY.includes(name) },
+        },
       ),
     ),
   });
@@ -100,7 +105,8 @@ export async function runClaude(
       allowDangerouslySkipPermissions: true,
       includePartialMessages: true,
       // The machine's sign-in, with no settings, saved session or API key.
-      env: getClaudeCliEnv(),
+      // costOf prices 5-minute cache writes, not the 1-hour ones a login gets.
+      env: { ...getClaudeCliEnv(), CLAUDE_CODE_PROMPT_CACHE_TTL: "5m" },
       cwd: tmpdir(),
       settingSources: [],
       strictMcpConfig: true,
