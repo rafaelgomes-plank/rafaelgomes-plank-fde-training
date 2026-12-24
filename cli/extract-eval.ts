@@ -3,22 +3,17 @@ import { styleText } from "node:util";
 
 import type { LanguageModel } from "ai";
 
-import { isDocumentKind, schemas } from "@/lib/document-model";
-import {
-  extract,
-  extractionModel,
-  inPool,
-  type TokenUsage,
-} from "@/lib/extract";
+import { extractionModel, inPool, type TokenUsage } from "@/lib/extract";
 import {
   evalSource,
   HEADER,
+  type Labels,
   openRenderer,
   readLabels,
   type Renderer,
   row,
   type Row,
-  score,
+  scoreDocument,
   totalLine,
 } from "@/lib/extract-eval";
 import { printable } from "@/lib/printable";
@@ -56,28 +51,15 @@ async function evaluate(
   renderer: Renderer,
   model: LanguageModel,
   document: string,
-  kind: string,
-  expected: Record<string, unknown>,
+  label: Labels[string],
 ): Promise<Row> {
-  const scored = Object.keys(expected).length;
+  const { kind } = label;
+  const scored = Object.keys(label.expected).length;
   const base = { document, kind, scored, review: [] };
-  if (!isDocumentKind(kind)) {
-    return { ...base, right: 0, wrong: [], error: `unknown kind ${kind}` };
-  }
   try {
     const source = await evalSource(renderer, document, kind);
-    const result = await extract(source, schemas[kind], model, { spend });
-    const { right, wrong } = score(
-      expected,
-      result.data as Record<string, unknown>,
-    );
-    return {
-      ...base,
-      right: right.length,
-      wrong,
-      attempts: result.attempts,
-      review: result.review,
-    };
+    const result = await scoreDocument(source, label, model, { spend });
+    return { ...base, ...result, right: result.right.length };
   } catch (error) {
     return { ...base, right: 0, wrong: [], error: (error as Error).message };
   }
@@ -101,9 +83,9 @@ async function run() {
     const rows = await inPool(
       entries.map((entry, i) => ({ entry, i })),
       PARALLEL_DOCUMENTS,
-      async ({ entry: [document, { kind, expected }], i }) => {
+      async ({ entry: [document, label], i }) => {
         note(`Extracting ${document}`);
-        finished[i] = await evaluate(renderer, model, document, kind, expected);
+        finished[i] = await evaluate(renderer, model, document, label);
         flush();
         return finished[i];
       },

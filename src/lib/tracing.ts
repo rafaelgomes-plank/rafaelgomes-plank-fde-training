@@ -210,6 +210,23 @@ export async function traceTotals(hours: number): Promise<TraceTotals> {
   return totals;
 }
 
+export type RouteTraces = { calls: number; dollars: number; p95: number };
+
+// What one model's calls cost and took since a moment, without the failed ones.
+export async function routeTraces(
+  call: { tenant: string; name: string; model: string },
+  since: Date,
+): Promise<RouteTraces> {
+  const [traces] = await query<RouteTraces>(
+    `SELECT count(*)::int AS calls,
+       coalesce(sum(dollars), 0)::float AS dollars, ${PERCENTILES}
+     FROM traces
+     WHERE tenant = $1 AND name = $2 AND model = $3 AND ok AND created_at >= $4`,
+    [call.tenant, call.name, call.model, since],
+  );
+  return traces;
+}
+
 export type TenantSpend = { tenant: string; calls: number; dollars: number };
 
 export type PromptSpend = {

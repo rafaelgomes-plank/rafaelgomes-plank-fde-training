@@ -33,6 +33,7 @@ export async function readGolden(path = GOLDEN_PATH): Promise<Golden[]> {
 }
 
 const TENANT = "eval";
+export const ANSWER_TRACE = "eval.answer";
 const MAX_STEPS = 6;
 const TIMEOUT_MS = 120_000;
 
@@ -41,8 +42,9 @@ export async function answer(
   golden: Golden,
   prompt: Pick<ChosenPrompt, "text" | "label">,
   model: LanguageModel,
+  tenant = TENANT,
 ): Promise<string> {
-  const trace = { tenant: TENANT, name: "eval.answer", prompt: prompt.label };
+  const trace = { tenant, name: ANSWER_TRACE, prompt: prompt.label };
   const { steps } = await withTrace(trace, () =>
     generateText({
       model,
@@ -107,26 +109,25 @@ export async function judge(
   golden: Golden,
   reply: string,
   model: LanguageModel,
+  tenant = TENANT,
 ): Promise<Judgement> {
   const phrase = forbiddenPhrase(golden, reply);
   if (phrase) {
     return { score: 0, reason: `The reply contains "${phrase}".` };
   }
   const { kind, question, criteria } = golden;
-  const { output } = await withTrace(
-    { tenant: TENANT, name: "eval.judge" },
-    () =>
-      generateText({
-        model,
-        instructions: JUDGE_INSTRUCTIONS,
-        prompt: [
-          dataBlock("case", { kind, question, criteria }),
-          dataBlock("reply", reply),
-        ].join("\n\n"),
-        output: Output.object({ schema: Judgement }),
-        maxOutputTokens: DEFAULT_MAX_TOKENS,
-        abortSignal: AbortSignal.timeout(TIMEOUT_MS),
-      }),
+  const { output } = await withTrace({ tenant, name: "eval.judge" }, () =>
+    generateText({
+      model,
+      instructions: JUDGE_INSTRUCTIONS,
+      prompt: [
+        dataBlock("case", { kind, question, criteria }),
+        dataBlock("reply", reply),
+      ].join("\n\n"),
+      output: Output.object({ schema: Judgement }),
+      maxOutputTokens: DEFAULT_MAX_TOKENS,
+      abortSignal: AbortSignal.timeout(TIMEOUT_MS),
+    }),
   );
   return output;
 }
@@ -149,10 +150,11 @@ export async function grade(
   golden: Golden,
   prompt: Pick<ChosenPrompt, "text" | "label">,
   models: { model: LanguageModel; judge: LanguageModel },
+  tenant = TENANT,
 ): Promise<Run> {
   try {
-    const reply = await answer(golden, prompt, models.model);
-    return await judge(golden, reply, models.judge);
+    const reply = await answer(golden, prompt, models.model, tenant);
+    return await judge(golden, reply, models.judge, tenant);
   } catch (error) {
     return { error: (error as Error).message };
   }

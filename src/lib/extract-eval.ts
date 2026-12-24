@@ -3,10 +3,17 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import type { LanguageModel } from "ai";
 import { z } from "zod";
 
-import { KINDS } from "@/lib/document-model";
-import { type FileType, type Source, sourceFromPath } from "@/lib/extract";
+import { isDocumentKind, KINDS, schemas } from "@/lib/document-model";
+import {
+  extract,
+  type ExtractOptions,
+  type FileType,
+  type Resolved,
+  sourceFromPath,
+} from "@/lib/extract";
 
 export const EVAL_DIR = "content/eval/documents";
 
@@ -72,6 +79,22 @@ export function score(
   const right = fields.filter((field) => matches(expected[field], data[field]));
   const wrong = fields.filter((field) => !right.includes(field));
   return { right, wrong };
+}
+
+// Extracts one labelled document, and compares its fields with the label's.
+export async function scoreDocument(
+  source: Resolved,
+  { kind, expected }: Labels[string],
+  model: LanguageModel,
+  options?: ExtractOptions,
+): Promise<Score & { attempts: number; review: string[] }> {
+  if (!isDocumentKind(kind)) throw new Error(`unknown kind ${kind}`);
+  const result = await extract(source, schemas[kind], model, options);
+  return {
+    ...score(expected, result.data as Record<string, unknown>),
+    attempts: result.attempts,
+    review: result.review,
+  };
 }
 
 export const HEADER = [
@@ -166,9 +189,11 @@ export async function evalSource(
   renderer: Renderer,
   document: string,
   kind: string,
-): Promise<Source> {
+): Promise<Resolved> {
   const path = join(EVAL_DIR, document);
-  if (!document.endsWith(".html")) return sourceFromPath(path);
+  if (!document.endsWith(".html")) {
+    return (await sourceFromPath(path)) as Resolved;
+  }
   const rendered = await renderer.render(await readFile(path, "utf8"), kind);
   return { type: "file", ...rendered, origin: document };
 }
