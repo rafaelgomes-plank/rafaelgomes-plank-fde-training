@@ -2,7 +2,7 @@
 description: "Reviews a pull request or the current branch with the brief-reviewer, bug-hunter, performance-reviewer and security-reviewer agents, then writes one review with the brief's criteria, the findings by severity and a verdict. Use when the user asks to review a pull request or branch."
 ---
 
-Argument: `$ARGUMENTS`. The diff command is `gh pr diff <n>` if it is a pull request number, otherwise `git diff main...HEAD`. Don't run it yourself.
+Argument: `$ARGUMENTS`. The diff command is `gh pr diff <n>` if it is a pull request number, otherwise `git diff <base>...HEAD`, where the base is the day branch (the `day-<n>` with the highest number) or, on the day branch itself, `main`. Don't run it yourself.
 
 For a pull request number, get its head commit with `gh pr view <n> --json headRefOid --jq .headRefOid` and run `git fetch origin pull/<n>/head`. Unless `git rev-parse HEAD` already equals that commit, the local checkout is not the code under review: tell each reviewer the commit and to read files with `git show <sha>:<path>` and search with `git grep <pattern> <sha>`, never with Read, Grep or Glob on the working tree. Tell them to run each command by itself, starting with `git` or `gh` and with the commit written out: a shell variable, `cd` or `git -C` gets it denied. If either command fails, stop and report that the review could not run.
 

@@ -20,7 +20,6 @@ const USAGE = `Usage:
   node scripts/fleet.mjs run [--local <slots>] [--cloud <slots>] [--batch <pull requests>]
   node scripts/fleet.mjs status
   node scripts/fleet.mjs report`;
-const LABEL = "fleet";
 const SECTIONS = [
   "Goal",
   "Acceptance criteria",
@@ -102,6 +101,8 @@ const inQueue = (...args) => online("git", args, { cwd: QUEUE });
 const timed = (message) =>
   console.log(`${new Date().toLocaleTimeString()} ${message}`);
 const branchOf = (number) => `fleet/${number}`;
+// Each branch has its own batch of tasks.
+const labelOf = (base) => `fleet-${base}`;
 const minutesSince = (time) => Math.floor((Date.now() - time) / MINUTE);
 
 function parseTask(chunk) {
@@ -132,21 +133,21 @@ export function parseTasks(source) {
   return tasks;
 }
 
-async function ensureLabel(gh) {
+async function ensureLabel(label, gh) {
   const labels = JSON.parse(
     await gh("label", "list", "--json", "name", "--limit", "1000"),
   );
-  if (labels.some(({ name }) => name === LABEL)) return;
-  await gh("label", "create", LABEL, "--description", "A task for the fleet");
+  if (labels.some(({ name }) => name === label)) return;
+  await gh("label", "create", label, "--description", "A task for the fleet");
 }
 
 // Skips tasks that already have an issue, so a run that stopped can be repeated.
-export async function fileTasks(source, gh = github, log = console.log) {
+export async function fileTasks(source, label, gh = github, log = console.log) {
   const tasks = parseTasks(source);
-  await ensureLabel(gh);
+  await ensureLabel(label, gh);
   const listing = ["--state", "all", "--json", "title", "--limit", "1000"];
   const issues = JSON.parse(
-    await gh("issue", "list", "--label", LABEL, ...listing),
+    await gh("issue", "list", "--label", label, ...listing),
   );
   const filed = new Set(issues.map(({ title }) => title));
   for (const { title, body } of tasks) {
@@ -154,7 +155,7 @@ export async function fileTasks(source, gh = github, log = console.log) {
       log(`Already filed: ${title}`);
       continue;
     }
-    const issue = ["--title", title, "--body", body, "--label", LABEL];
+    const issue = ["--title", title, "--body", body, "--label", label];
     log(await gh("issue", "create", ...issue));
   }
 }
@@ -232,7 +233,7 @@ function stateOf({ issue, entry, pull, running }) {
   return "queued";
 }
 
-async function loadTasks() {
+async function loadTasks(base) {
   const listing = ["--state", "all", "--limit"];
   const entries = readEntries();
   // Before the pull requests: a session that ends in between has already pushed.
@@ -243,7 +244,7 @@ async function loadTasks() {
   }
   const [issues, pulls] = await Promise.all([
     github(
-      ...["issue", "list", "--label", LABEL, ...listing, "1000"],
+      ...["issue", "list", "--label", labelOf(base), ...listing, "1000"],
       ...["--json", "number,title,state,body,createdAt"],
     ).then(JSON.parse),
     github(
@@ -265,6 +266,18 @@ async function loadTasks() {
     return { ...task, state: stateOf(task) };
   });
   return tasks.sort((a, b) => a.issue.number - b.issue.number);
+}
+
+async function requireTasks(base) {
+  const tasks = await loadTasks(base);
+  if (tasks.length > 0) return tasks;
+  throw new Error(`No issue has the label "${labelOf(base)}"`);
+}
+
+async function currentBranch() {
+  const branch = await git("branch", "--show-current");
+  if (branch) return branch;
+  throw new Error("Check out the fleet's branch");
 }
 
 function steps(number) {
@@ -447,8 +460,8 @@ async function fill(lane, free, queue, start, log) {
 
 /** Returns true when no task is queued or running. */
 async function round(slots, base, log) {
-  await openCloudPulls(await loadTasks(), base, log);
-  const tasks = await loadTasks();
+  await openCloudPulls(await loadTasks(base), base, log);
+  const tasks = await loadTasks(base);
   const queue = tasks.filter(({ state }) => state === "queued");
   const running = tasks.filter((task) => task.running);
   const isFinished = queue.length === 0 && running.length === 0;
@@ -465,8 +478,7 @@ async function round(slots, base, log) {
 
 // Both lanes start from this branch: cloud sessions clone it from GitHub.
 async function pushedBranch() {
-  const base = await git("branch", "--show-current");
-  if (!base) throw new Error("Check out the branch the fleet starts from");
+  const base = await currentBranch();
   await git("fetch", "--quiet", "origin", base).catch(() => {
     throw new Error(`Push ${base} first: it isn't on GitHub`);
   });
@@ -563,7 +575,7 @@ async function problemOf({ entry, pull }, base) {
 }
 
 async function nextBatch(size, base, log) {
-  const tasks = await loadTasks();
+  const tasks = await loadTasks(base);
   const batch = [];
   for (const task of tasks) {
     const { issue, entry, pull, running } = task;
@@ -811,7 +823,7 @@ async function startFix(task, base) {
 }
 
 async function startFixes(base, log) {
-  const waiting = (await loadTasks()).filter(
+  const waiting = (await loadTasks(base)).filter(
     ({ entry }) => entry?.todo && !entry.person,
   );
   for (const task of waiting) {
@@ -918,6 +930,7 @@ function printSpeed(tasks) {
 // Goes on while a person decides, since their merge ends the task too.
 async function runFleet(slots, size) {
   const base = await pushedBranch();
+  await requireTasks(base);
   let isPassing = true;
   while (true) {
     await round(slots, base, timed).catch((error) =>
@@ -929,7 +942,7 @@ async function runFleet(slots, size) {
         return isPassing;
       },
     );
-    const tasks = await loadTasks().catch(() => []);
+    const tasks = await loadTasks(base).catch(() => []);
     if (tasks.length > 0) printTasks(tasks);
     if (tasks.length > 0 && tasks.every(isMerged)) return printReport(tasks);
     await sleep(2 * ROUND);
@@ -937,8 +950,7 @@ async function runFleet(slots, size) {
 }
 
 async function mergeOnce(size) {
-  const base = await git("branch", "--show-current");
-  if (!base) throw new Error("Check out the branch the fleet merges into");
+  const base = await currentBranch();
   if (await mergeBatch(size, base, timed)) return;
   throw new Error(`${base} fails its check: a person decides what to do`);
 }
@@ -963,7 +975,10 @@ function parseCounts(args, defaults) {
 
 async function main([name, ...args]) {
   if (name === "file" && args[0])
-    return fileTasks(await readFile(args[0], "utf8"));
+    return fileTasks(
+      await readFile(args[0], "utf8"),
+      labelOf(await currentBranch()),
+    );
   if (name === "dispatch")
     return dispatch(parseCounts(args, { local: 0, cloud: 0 }));
   if (name === "merge")
@@ -973,8 +988,10 @@ async function main([name, ...args]) {
     const { batch, ...slots } = parseCounts(args, defaults);
     return runFleet(slots, batch);
   }
-  if (name === "status") return printTasks(await loadTasks());
-  if (name === "report") return printSpeed(await loadTasks());
+  if (name === "status")
+    return printTasks(await requireTasks(await currentBranch()));
+  if (name === "report")
+    return printSpeed(await requireTasks(await currentBranch()));
   throw new Error(USAGE);
 }
 
