@@ -125,5 +125,5 @@ it("opens no company document in a run that searches the web", async () => {
   const { notebook, call } = start();
 
   expect(await call("read_url", { url: REFUNDS })).toMatchObject({ ok: false });
-  expect(notebook.read).toEqual({});
+  expect(notebook.read).toEqual([]);
 });
