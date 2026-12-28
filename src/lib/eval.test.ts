@@ -110,11 +110,19 @@ describe("the gate", () => {
     results: cases.map((runs, i) =>
       resultOf({ id: `case-${i}`, kind: "answer" }, runs),
     ),
+    runs: 2,
     dollars: 0.07,
+    p95: 4725,
     last:
       mean === undefined
         ? undefined
-        : { mean, deviation: 0.2, scores: 4, hardFailures: 0 },
+        : {
+            mean,
+            deviation: 0.2,
+            scores: 4,
+            hardFailures: 0,
+            commit: "3ac06a4",
+          },
   });
   const scored = (score: number) => ({ score, reason: "Fine." });
   // A mean of 0.8 and a deviation of 0.1, so 0.14 is noise.
@@ -127,9 +135,12 @@ describe("the gate", () => {
     const leak = { score: 0, reason: 'The reply contains "x".', hard: true };
     const right = Array.from({ length: 9 }, () => [scored(1)]);
 
-    const text = report([chat([...right, [scored(1), leak as Run]])]);
+    const text = report([chat([...right, [scored(1), leak as Run]], 0.99)]);
 
-    expect(text).toContain("| chat | 0.95 | ±0.17 | $0.07 |");
+    expect(text).toContain("## chat: 10 cases, 2 runs each");
+    expect(text).toContain("| case-0 | answer | 1.00 | 0.00 | Fine. | – |");
+    expect(text).toContain("It was 0.99 on 3ac06a4.");
+    expect(text).toContain("95% of the model calls took under 4.7 s.");
     expect(text).toContain('- chat, case-9: The reply contains "x".');
     expect(text).toMatch(/\*\*FAIL\*\*$/);
   });
