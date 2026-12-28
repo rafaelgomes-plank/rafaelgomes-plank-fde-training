@@ -96,7 +96,7 @@ Every model call names its task, and the table in `src/lib/routing.ts` gives eac
 | `extract`   | `anthropic/small`, `openai/small` | Documents, chat memory, `pnpm scrape`                         |
 | `triage`    | `anthropic/small`, `openai/small` | Intake and voice                                              |
 | `read`      | `anthropic/small`, `openai/small` | The investigation's specialists, recordings and `pnpm browse` |
-| `judge`     | `anthropic/small`, `openai/small` | `pnpm eval`                                                   |
+| `judge`     | `anthropic/large`, `openai/large` | `pnpm eval`, `pnpm eval:calibrate`, `pnpm routes`             |
 
 The chat, extraction and triage were [measured](routing.md), and the other tasks follow judgment.
 
