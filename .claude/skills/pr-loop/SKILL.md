@@ -42,13 +42,14 @@ Then, starting with one AskUserQuestion round:
 
 Skip the round if nothing is left to confirm or ask. If an answer opens a new question or leaves one unsettled, ask again, and repeat until the gate's conditions are met. Never fill a gap with an assumption.
 
-Implementation, boilerplate and refactoring are yours; tests are the issue's Test section plus the ones approved here. Record the decisions, including any spec change and the approved extra tests, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: a more detailed Mermaid `flowchart` of the same flow, and its summary. Give each step its function or component and its file path relative to `src/`, group the steps into browser and server, show external systems and the database outside the groups, and label the arrows with the data they carry. Leave out validation, error statuses and retries. Then, unless the user already approved a plan in Plan mode, post the plan in five lines or fewer.
+Implementation, boilerplate and refactoring are yours; tests are the issue's Test section plus the ones approved here. Record the decisions, including any spec change and the approved extra tests, in one comment on the issue, leaving its description as is: it opens with **Implementation notes**, then a bold heading per topic with short bullets, names in code style, and ends with **Data flow**: a more detailed Mermaid `flowchart` of the same flow, and its summary. Give each step its function or component and its file path relative to `src/`, group the steps into browser and server, show external systems and the database outside the groups, and label the arrows with the data they carry. Leave out validation, error statuses and retries. Then, unless the user already approved a plan in Plan mode, post the plan in five lines or fewer. Either way, give the new lines of code and of tests that you expect in each file.
 
 ## 3. Build
 
 1. Fetch, branch `feat/<ISSUE-ID>` from `origin/<base>`, and move the issue to In Progress.
 2. Implement, without deviating from the settled issue and from what was settled on the spec/architecture gate, and with the tests the issue's Test section lists and the extra ones approved at the spec gate, and no others. If the build has to depart from what was approved, stop and ask the user before going on. Test each behavior once, at the layer that shows it most directly: never write a test that checks what another test already checks.
-3. Run `pnpm check` until it passes, and smoke-test anything runnable (a server, route or page).
+3. Reread the whole diff as its reviewer, and cut what no criterion or constraint needs, such as helpers, options, messages and the handling of unlikely cases. Then tell the user which files are well over their estimate, and why.
+4. Run `pnpm check` until it passes, and smoke-test anything runnable (a server, route or page).
 
 ## 4. Ship
 
