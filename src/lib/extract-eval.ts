@@ -17,12 +17,19 @@ import {
 
 export const EVAL_DIR = "content/eval/documents";
 
+// What every eval case has: who wrote it, and whether a quick run includes it.
+export const caseFields = {
+  source: z.enum(["golden", "trace", "synthetic"]),
+  smoke: z.literal(true).optional(),
+};
+
 export const Labels = z.record(
   z.string(),
   z.object({
     kind: z.enum(KINDS as [string, ...string[]]),
     // Only the fields the document states plainly.
     expected: z.record(z.string(), z.unknown()),
+    ...caseFields,
   }),
 );
 
@@ -84,7 +91,7 @@ export function score(
 // Extracts one labelled document, and compares its fields with the label's.
 export async function scoreDocument(
   source: Resolved,
-  { kind, expected }: Labels[string],
+  { kind, expected }: Pick<Labels[string], "kind" | "expected">,
   model: LanguageModel,
   options?: ExtractOptions,
 ): Promise<Score & { attempts: number; review: string[] }> {

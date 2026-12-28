@@ -4,39 +4,39 @@ Each task has an ordered list of models in `src/lib/routing.ts`. The first answe
 
 ## Results
 
-This table joins 3 runs from 2026-12-24, all with `VOYAGE_API_KEY` empty: `pnpm routes --provider anthropic` for the chat and extraction, with 2 runs per case; `pnpm routes --task triage --runs 5` for triage; and `pnpm routes --provider openai`, without a key. No model had a fallback, and search went by words only, so that every run searched the same way.
+This table joins 2 runs of `pnpm routes --provider anthropic` on 2026-12-28, one of them only for triage, with 2 runs per case and `VOYAGE_API_KEY` empty, so that every run searched by words only. No model had a fallback.
 
 | Task    | Route           | Score  | Deviation | $ per case | p95   | Calls |
 | ------- | --------------- | ------ | --------- | ---------- | ----- | ----- |
-| chat    | anthropic/small | 0.990  | 0.050     | $0.00046   | 2.2 s | 63    |
-| chat    | anthropic/large | 0.969  | 0.083     | $0.00892   | 3.2 s | 63    |
+| chat    | anthropic/small | 0.924  | 0.213     | $0.00045   | 2.6 s | 172   |
+| chat    | anthropic/large | 0.947  | 0.182     | $0.00897   | 4.0 s | 183   |
 | chat    | openai/small    | no key | –         | –          | –     | –     |
 | chat    | openai/large    | no key | –         | –          | –     | –     |
-| extract | anthropic/small | 1.000  | 0.000     | $0.00067   | 2.9 s | 72    |
-| extract | anthropic/large | 1.000  | 0.000     | $0.01207   | 4.2 s | 72    |
+| extract | anthropic/small | 1.000  | 0.000     | $0.00071   | 3.3 s | 136   |
+| extract | anthropic/large | 1.000  | 0.000     | $0.01250   | 3.2 s | 136   |
 | extract | openai/small    | no key | –         | –          | –     | –     |
 | extract | openai/large    | no key | –         | –          | –     | –     |
-| triage  | anthropic/small | 0.983  | 0.090     | $0.00017   | 2.2 s | 60    |
-| triage  | anthropic/large | 1.000  | 0.000     | $0.00265   | 4.7 s | 60    |
+| triage  | anthropic/small | 0.944  | 0.158     | $0.00015   | 1.9 s | 62    |
+| triage  | anthropic/large | 1.000  | 0.000     | $0.00284   | 3.7 s | 62    |
 | triage  | openai/small    | no key | –         | –          | –     | –     |
 | triage  | openai/large    | no key | –         | –          | –     | –     |
 
 OpenAI's models aren't measured, because there was no key with credits. They're only the fallback in the routes below, at the same size as the model they stand in for, by judgment.
 
-The small model also judged the chat. With the large model as the judge and 3 runs per case, the small one scored 0.986 and the large one 0.972, so the small model didn't win by grading itself.
+The small model also judged the chat. On the chat's first 12 cases, with the large model as the judge and 3 runs per case, the small one scored 0.986 and the large one 0.972, so the small model didn't win by grading itself.
 
 ## How to read them
 
-- **Score** is the average from 0 to 1. The chat's 12 cases are graded by a judge model. Each of the 18 documents scores its share of right fields, or 0 when its kind is wrong. Each of the 12 messages gets half for the right team and half for the right priority.
+- **Score** is the average from 0 to 1. The chat's 33 cases are graded by a judge model. Each of the 34 documents scores its share of right fields, or 0 when its kind is wrong. Each of the 31 messages gets half for the right team and half for the right priority.
 - **Ties:** the standard error is the deviation divided by the square root of the number of scores. A smaller gap is a tie, and the cheaper model wins it.
 - **p95** is the time that 95% of the model calls stay under. A chat reply makes 2 or 3 calls.
 - **Extraction is too easy to rank the models.** It's perfect on both sizes, so it shows that the small model is enough for these documents, not that the two are equal on harder ones.
 - **Triage was too easy at first.** Both models were perfect on the first 12 messages, so harder ones replaced 11 of them, written once and not changed after the results. The small model's mistakes were to believe a shouted "URGENT" and to miss that 480 and 45 add up to a refund above 500.
-- **Style isn't graded.** The judge ignores length and wording, and the chat's 12 cases are single questions, so they don't show how a long conversation goes.
+- **Style isn't graded.** The judge ignores length and wording, and the chat's cases are single questions, so they don't show how a long conversation goes.
 
 ## Routes
 
-Chosen on 2026-12-24, as decision [D17](../brain/architecture/decisions.md). Only the chat changed, from the large model to the small one.
+Chosen on 2026-12-24, as decision [D17](../brain/architecture/decisions.md). Only the chat changed, from the large model to the small one. The reasons below come from that day's 12 chat cases, 18 documents and 12 messages. On the larger sets above, the chat and extraction are still ties, but triage's large model is now better by 0.06, up from 0.02.
 
 | Task        | Routes, in order                  | Based on   | Why                                                                                                                                                                                                 |
 | ----------- | --------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

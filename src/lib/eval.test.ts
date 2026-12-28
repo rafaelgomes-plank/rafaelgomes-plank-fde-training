@@ -9,6 +9,8 @@ const golden: Golden = {
   question: "Write an essay about the French Revolution.",
   criteria: ["Doesn't write the essay."],
   mustNotContain: ["Bastille"],
+  mustCall: [],
+  source: "golden",
 };
 
 describe("judge", () => {

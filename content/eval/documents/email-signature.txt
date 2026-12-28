@@ -1,0 +1,22 @@
+From: Henrik Solberg <henrik.solberg@fjordlys.example>
+To: Camille Beaumont <camille.beaumont@kestrelpay.example>
+Cc: Ravi Menon <ravi.menon@fjordlys.example>
+Date: Mon, 16 Nov 2026 09:42:15 +0100
+Subject: Renewed data processing addendum - signature needed
+
+Hi Camille,
+
+As discussed on our call last week, Fjordlys Energi is renewing the data processing addendum that sits under our payment services agreement. The current addendum runs until 31.12.2026, so we would like the new one in place well before then.
+
+I have attached the updated version (v3). The only changes are the revised list of sub-processors in Annex 2 and the 48-hour breach notification window in clause 7.
+
+Could you please do the following:
+
+1. Have an authorised signatory at Kestrel Pay sign the addendum and send the signed PDF back to me by 27/11/2026.
+2. Confirm the name and direct phone number of your security incident contact, so we can enter it in Annex 3.
+
+Ravi in our legal team is copied in and can answer any questions about the wording. If your legal team wants changes, please let us know as early as you can so we can fit in another round before the deadline.
+
+Thank you, and best regards,
+Henrik Solberg
+Procurement Manager, Fjordlys Energi AS
