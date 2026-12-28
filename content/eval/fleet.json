@@ -7,5 +7,14 @@
     "reverts": 5,
     "medianMinutes": 193,
     "p90Minutes": 210
+  },
+  "day-25": {
+    "tasks": 2,
+    "merged": 2,
+    "mergesPerHour": 1200,
+    "minutes": 0,
+    "reverts": 0,
+    "medianMinutes": 9,
+    "p90Minutes": 9
   }
 }
