@@ -6,6 +6,7 @@ import { query } from "@/lib/db";
 import { withFallback } from "@/lib/models";
 import { clearTraces } from "@/lib/test-db";
 import {
+  fallbacks,
   recordTrace,
   SimulatedOutage,
   traced,
@@ -144,6 +145,41 @@ describe("traced", () => {
       },
       // 1,000 in at $0.75 and 200 out at $4.50.
       { model: "gpt-5.4-mini", ok: true, dollars: 0.00165 },
+    ]);
+  });
+
+  it("counts a fallback only when the next model answers", async () => {
+    const named = (modelId: string, isDown: boolean) =>
+      traced(
+        new MockLanguageModelV4({
+          modelId,
+          doGenerate: async () => {
+            if (isDown) throw new SimulatedOutage(modelId);
+            return {
+              content: [{ type: "text", text: "Hi" }],
+              ...{ finishReason, usage, warnings: [] },
+            };
+          },
+        }),
+      );
+    const ask = (isFirstDown: boolean, isNextDown: boolean) =>
+      withTrace(visitor, () =>
+        generateText({
+          model: withFallback([
+            named("claude-haiku-5-5", isFirstDown),
+            named("gpt-5.4-mini", isNextDown),
+          ]),
+          prompt: "Hello",
+          maxRetries: 0,
+        }),
+      );
+
+    await ask(true, false);
+    await ask(false, false);
+    await expect(ask(true, true)).rejects.toThrow("Simulated outage");
+
+    expect(await fallbacks(24)).toEqual([
+      { stoodInFor: "claude-haiku-5-5", model: "gpt-5.4-mini", calls: 1 },
     ]);
   });
 

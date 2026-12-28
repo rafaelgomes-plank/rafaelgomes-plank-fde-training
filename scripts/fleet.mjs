@@ -19,7 +19,7 @@ const USAGE = `Usage:
   node scripts/fleet.mjs merge [--batch <pull requests>]
   node scripts/fleet.mjs run [--local <slots>] [--cloud <slots>] [--batch <pull requests>]
   node scripts/fleet.mjs status
-  node scripts/fleet.mjs report`;
+  node scripts/fleet.mjs report [--json] [--branch <day branch>]`;
 const SECTIONS = [
   "Goal",
   "Acceptance criteria",
@@ -30,6 +30,7 @@ const SECTIONS = [
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const STATE = join(ROOT, ".fleet.json");
+const NUMBERS = join(ROOT, "content/eval/fleet.json");
 const WORKTREES = join(ROOT, "../workbot-fleet");
 // Where the queue checks the branch, so that it never touches this checkout's files.
 const QUEUE = join(WORKTREES, "queue");
@@ -66,7 +67,6 @@ const NO_MCP = ["--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}'];
 const LONG = 30 * MINUTE;
 const REVIEW_TRIES = 3;
 const BATCH = 6;
-const EVAL_BAR = 0.5;
 const FAILING_LINES = 40;
 const CONNECT_ERROR = /dial tcp|connect to host/;
 
@@ -413,8 +413,11 @@ async function pushedBranches() {
 
 async function openCloudPulls(tasks, base, log) {
   const waiting = tasks.filter(
-    ({ entry, pull }) =>
-      sessionOf(entry)?.lane === "cloud" && !pull && !entry.todo,
+    ({ issue, entry, pull }) =>
+      sessionOf(entry)?.lane === "cloud" &&
+      !pull &&
+      !entry.todo &&
+      issue.state === "OPEN",
   );
   if (waiting.length === 0) return;
   const pushed = await pushedBranches();
@@ -534,7 +537,7 @@ function failingLines(text) {
     .split("\n")
     .filter((line) => line.trim());
   const telling = lines.filter((line) =>
-    /fail|error|×|expected|received|warn|mean/i.test(line),
+    /^- |fail|error|×|expected|received|warn|mean/i.test(line),
   );
   return (telling.length > 0 ? telling : lines)
     .slice(-FAILING_LINES)
@@ -672,18 +675,16 @@ async function checkout(ref) {
   await inQueue("checkout", "--force", "--detach", ref);
 }
 
-// The eval gets the keys in .env.local, and a new database so its index is current.
+// The eval gets the keys in .env.local.
 async function smokeEval() {
   const path = join(ROOT, ".env.local");
   const keys = existsSync(path) ? parseEnv(readFileSync(path, "utf8")) : {};
-  const output = await command("pnpm", ["eval", "--only", "answer"], {
+  const smoke = ["eval", "--task", "all", "--smoke", "--runs", "2", "--gate"];
+  await command("pnpm", smoke, {
     cwd: QUEUE,
     timeout: LONG,
-    env: { ...keys, ...process.env, DATABASE_URL: "memory://" },
+    env: { ...keys, ...process.env },
   });
-  const mean = Number(output.match(/Overall mean: ([\d.]+)/)?.[1]);
-  if (mean >= EVAL_BAR) return;
-  throw new Error(`The smoke eval is under ${EVAL_BAR}:\n${output}`);
 }
 
 /** Checks what the queue's worktree holds. Returns the failing lines, if any. */
@@ -907,7 +908,7 @@ function percentile(values, share) {
 }
 
 // A task merged again after a revert counts once, at its last merge.
-function printSpeed(tasks) {
+function speedOf(tasks) {
   const merged = tasks.filter(isMerged);
   if (merged.length < 2) throw new Error("Fewer than 2 tasks are merged");
   const merges = merged.map(({ pull }) => Date.parse(pull.mergedAt));
@@ -916,15 +917,34 @@ function printSpeed(tasks) {
     ({ issue }, i) => (merges[i] - Date.parse(issue.createdAt)) / MINUTE,
   );
   const reverts = tasks.flatMap(({ entry }) => entry?.reverted ?? []);
-  const perHour = (merged.length / span) * 60 * MINUTE;
-  console.log(`Merged: ${merged.length} of ${tasks.length} tasks`);
+  return {
+    tasks: tasks.length,
+    merged: merged.length,
+    mergesPerHour: Number(((merged.length / span) * 60 * MINUTE).toFixed(1)),
+    minutes: Math.round(span / MINUTE),
+    reverts: reverts.length,
+    medianMinutes: Math.round(percentile(waits, 0.5)),
+    p90Minutes: Math.round(percentile(waits, 0.9)),
+  };
+}
+
+async function reportSpeed(args) {
+  const options = { json: { type: "boolean" }, branch: { type: "string" } };
+  const { values } = parseArgs({ args, options });
+  const branch = values.branch ?? (await currentBranch());
+  const speed = speedOf(await requireTasks(branch));
+  console.log(`Merged: ${speed.merged} of ${speed.tasks} tasks`);
   console.log(
-    `Merges per hour: ${perHour.toFixed(1)}, over ${Math.round(span / MINUTE)} minutes from the first to the last`,
+    `Merges per hour: ${speed.mergesPerHour}, over ${speed.minutes} minutes from the first to the last`,
   );
-  console.log(`Reverts: ${reverts.length}`);
+  console.log(`Reverts: ${speed.reverts}`);
   console.log(
-    `Brief to merge: median ${Math.round(percentile(waits, 0.5))} minutes, p90 ${Math.round(percentile(waits, 0.9))} minutes`,
+    `Brief to merge: median ${speed.medianMinutes} minutes, p90 ${speed.p90Minutes} minutes`,
   );
+  if (!values.json) return;
+  const fleets = JSON.parse(readFileSync(NUMBERS, "utf8"));
+  const text = JSON.stringify({ ...fleets, [branch]: speed }, null, 2);
+  writeFileSync(NUMBERS, `${text}\n`);
 }
 
 // Goes on while a person decides, since their merge ends the task too.
@@ -990,8 +1010,7 @@ async function main([name, ...args]) {
   }
   if (name === "status")
     return printTasks(await requireTasks(await currentBranch()));
-  if (name === "report")
-    return printSpeed(await requireTasks(await currentBranch()));
+  if (name === "report") return reportSpeed(args);
   throw new Error(USAGE);
 }
 

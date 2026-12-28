@@ -3,11 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockObjectModel, scriptedModel } from "@/lib/chat-test-utils";
 import { routeModel } from "@/lib/routing";
 
+import { type Entry, readScoreboard } from "@/lib/scoreboard";
+
 import { main } from "./eval";
 
 vi.mock("@/lib/routing", async (original) => ({
   ...(await original<typeof import("@/lib/routing")>()),
   routeModel: vi.fn(),
+}));
+vi.mock("@/lib/scoreboard", async (original) => ({
+  ...(await original<typeof import("@/lib/scoreboard")>()),
+  readScoreboard: vi.fn(async () => []),
 }));
 vi.mock("@/lib/eval", async (original) => {
   const chat = {
@@ -93,11 +99,47 @@ describe("pnpm eval", () => {
     ["task", ["--task", "voice"]],
     ["case", ["--only", "nothing"]],
     ["filter that leaves no case", ["--smoke", "--only", "refuse"]],
+    ["recorded run, one of the smoke cases", ["--record", "--smoke"]],
   ])("calls no model for an unknown %s", async (_, argv) => {
     await main(argv);
 
     expect(model.doGenerateCalls).toHaveLength(0);
     expect(process.exitCode).toBe(1);
+  });
+
+  it.each([
+    ["fails a mean of 0.69", 0.69, 1],
+    ["passes a mean of 0.7", 0.7, undefined],
+  ])("%s with --gate", async (_, score, exitCode) => {
+    vi.mocked(routeModel).mockReturnValue(
+      mockObjectModel({ reason: "Fine.", score }),
+    );
+
+    await main(["--gate", "--runs", "1"]);
+
+    expect(process.exitCode).toBe(exitCode);
+  });
+
+  it("compares a smoke run with the smoke cases of the last recorded run", async () => {
+    const figures = { deviation: 0, scores: 1, hardFailures: 0 };
+    vi.mocked(readScoreboard).mockResolvedValueOnce([
+      {
+        ...{
+          ...figures,
+          mean: 0.95,
+          task: "chat",
+          smoke: { ...figures, mean: 0.9 },
+        },
+        ...{ date: "", commit: "", route: "", runs: 1 },
+      } satisfies Entry,
+    ]);
+    vi.mocked(routeModel).mockReturnValue(
+      mockObjectModel({ reason: "Fine.", score: 0.8 }),
+    );
+
+    await main(["--gate", "--smoke", "--runs", "1"]);
+
+    expect(printed.at(-1)).toContain("fell from 0.90 to 0.80");
   });
 
   it("ends with the change that is noise for the scores of the run", async () => {
