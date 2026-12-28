@@ -1,20 +1,23 @@
+import { pathToFileURL } from "node:url";
 import { parseArgs, styleText } from "node:util";
 
 import { closeDatabase } from "@/lib/db";
 import {
-  EVAL_KINDS,
-  type Golden,
-  grade,
   HEADER,
   overallLine,
-  readGolden,
   type Result,
   resultOf,
   row,
   type Run,
 } from "@/lib/eval";
+import {
+  EVAL_TASK_NAMES,
+  type EvalCase,
+  EVAL_TASKS,
+  type EvalTask,
+} from "@/lib/eval-suite";
 import { inPool } from "@/lib/extract";
-import { ChatUnavailableError } from "@/lib/models";
+import { ChatUnavailableError, type Model } from "@/lib/models";
 import { printable } from "@/lib/printable";
 import {
   CHAT_PROMPT,
@@ -25,6 +28,7 @@ import {
 import { routeModel, routesFor } from "@/lib/routing";
 import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
 
+const TENANT = "eval";
 const DEFAULT_RUNS = "3";
 const MAX_RUNS = 10;
 // Replies graded at the same time.
@@ -81,25 +85,36 @@ function readArgs(argv: string[]) {
   const { values } = parseArgs({
     args: argv,
     options: {
-      prompt: { type: "string" },
-      runs: { type: "string", default: DEFAULT_RUNS },
+      task: { type: "string", default: "chat" },
+      smoke: { type: "boolean", default: false },
       only: { type: "string" },
+      runs: { type: "string", default: DEFAULT_RUNS },
       model: { type: "string" },
+      prompt: { type: "string" },
       judge: { type: "string" },
     },
   });
+  const { smoke, only, model, prompt, judge } = values;
+  const task = oneOf("task", values.task, [...EVAL_TASK_NAMES, "all"]);
+  const tasks = task === "all" ? EVAL_TASK_NAMES : [task];
+  if (model !== undefined && tasks.length > 1) {
+    throw new Error("--model needs a single --task");
+  }
+  if ((prompt ?? judge) !== undefined && !tasks.includes("chat")) {
+    throw new Error("--prompt and --judge apply only to the chat");
+  }
   return {
-    prompt:
-      values.prompt === undefined ? undefined : parsePrompt(values.prompt),
+    tasks,
+    smoke,
+    only,
     runs: parseRuns(values.runs),
-    only:
-      values.only === undefined
-        ? undefined
-        : oneOf("only", values.only, EVAL_KINDS),
-    model: values.model ?? routesFor("chat")[0],
-    judge: values.judge ?? routesFor("judge")[0],
+    model,
+    prompt: prompt === undefined ? undefined : parsePrompt(prompt),
+    judge: judge ?? routesFor("judge")[0],
   };
 }
+
+type Args = ReturnType<typeof readArgs>;
 
 async function findPrompt(wanted?: PromptName): Promise<ChosenPrompt> {
   if (!wanted) return leadingPrompt(CHAT_PROMPT, CUSTOMER_PROMPT);
@@ -112,9 +127,9 @@ async function findPrompt(wanted?: PromptName): Promise<ChosenPrompt> {
 
 // Runs every case, and prints each row once the rows before it are done.
 async function evaluate(
-  cases: Golden[],
+  cases: EvalCase[],
   runs: number,
-  gradeOnce: (golden: Golden) => Promise<Run>,
+  model: Model,
 ): Promise<Result[]> {
   const graded = cases.map((): Run[] => []);
   const results: Result[] = [];
@@ -128,42 +143,69 @@ async function evaluate(
       console.log(printable(row(results[i])));
     }
   };
-  const jobs = cases.flatMap((golden, i) =>
-    Array.from({ length: runs }, (_, run) => ({ golden, i, run })),
+  const jobs = cases.flatMap((each, i) =>
+    Array.from({ length: runs }, (_, run) => ({ each, i, run })),
   );
-  await inPool(jobs, PARALLEL_RUNS, async ({ golden, i, run }) => {
-    graded[i][run] = await gradeOnce(golden);
+  await inPool(jobs, PARALLEL_RUNS, async ({ each, i, run }) => {
+    graded[i][run] = await each.run(model);
     flush();
   });
   return results;
 }
 
-async function main() {
-  const args = readArgs(process.argv.slice(2));
-  const models = {
-    model: routeModel(args.model),
-    judge: routeModel(args.judge),
-  };
-  if (models.model.provider === "claude-cli") {
+function answers(task: EvalTask, route: string): Model {
+  const model = routeModel(route);
+  if (task !== "triage" && model.provider === "claude-cli") {
     throw new ChatUnavailableError(
-      "claude-cli can't read the documents, so give --model an anthropic or openai route",
+      "claude-cli can't read the documents, so use an anthropic or openai route",
     );
   }
-  const cases = (await readGolden()).filter(
-    ({ kind }) => !args.only || kind === args.only,
-  );
-  const prompt = await findPrompt(args.prompt);
-  note(
-    `Grading ${prompt.label}: ${cases.length} cases, ${args.runs} runs each, answered by ${args.model} and judged by ${args.judge}`,
-  );
-  console.log(HEADER);
-  const results = await evaluate(cases, args.runs, (golden) =>
-    grade(golden, prompt, models),
-  );
-  console.log(`\n${overallLine(results)}`);
-  if (results.some(({ mean }) => mean === undefined)) process.exitCode = 1;
+  return model;
 }
 
-main()
-  .catch((error: Error) => fail(error.message))
-  .finally(closeDatabase);
+// Everything a task needs before its first model call.
+async function prepare(task: EvalTask, args: Args) {
+  const { smoke, only } = args;
+  const route = args.model ?? routesFor(task)[0];
+  const model = answers(task, route);
+  const isChat = task === "chat";
+  const prompt = isChat ? await findPrompt(args.prompt) : undefined;
+  const cases = await EVAL_TASKS[task].load({
+    tenant: TENANT,
+    prompt,
+    judge: isChat ? routeModel(args.judge) : undefined,
+    keep: (info) =>
+      (!smoke || info.smoke === true) &&
+      (only === undefined ||
+        info.id === only ||
+        (isChat && info.kind === only)),
+  });
+  const chat = prompt ? ` with ${prompt.label}, judged by ${args.judge}` : "";
+  return { task, model, cases, by: `${route}${chat}` };
+}
+
+async function run(argv: string[]) {
+  const args = readArgs(argv);
+  const suites = await Promise.all(
+    args.tasks.map((task) => prepare(task, args)),
+  );
+  const chosen = suites.filter(({ cases }) => cases.length > 0);
+  if (chosen.length === 0) throw new Error("No case matches these options");
+  for (const { task, model, cases, by } of chosen) {
+    note(
+      `Grading ${task}: ${cases.length} cases, ${args.runs} runs each, answered by ${by}`,
+    );
+    console.log(`\n## ${task}\n\n${HEADER}`);
+    const results = await evaluate(cases, args.runs, model);
+    console.log(`\n${overallLine(results)}`);
+    if (results.some(({ mean }) => mean === undefined)) process.exitCode = 1;
+  }
+}
+
+export async function main(argv = process.argv.slice(2)): Promise<void> {
+  await run(argv).catch((error: Error) => fail(error.message));
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  void main().finally(closeDatabase);
+}

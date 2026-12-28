@@ -91,21 +91,13 @@ describe("a row", () => {
 });
 
 describe("the labelled documents", () => {
-  it("are 18, each labelled with fields of its kind's schema", async () => {
+  it("are each labelled with fields of its kind's schema", async () => {
     const labels = await readLabels();
     const files = (await readdir(EVAL_DIR)).filter(
       (f) => f !== "expected.json",
     );
 
     expect(Object.keys(labels).sort()).toEqual(files.sort());
-    const kinds = Object.values(labels).map(({ kind }) => kind);
-    const count = (kind: string) => kinds.filter((k) => k === kind).length;
-    expect([
-      count("invoice"),
-      count("email"),
-      count("job"),
-      count("letter"),
-    ]).toEqual([5, 5, 5, 3]);
     for (const { kind, expected } of Object.values(labels)) {
       const fields = Object.keys(schemas[kind as keyof typeof schemas].shape);
       for (const field of Object.keys(expected)) {

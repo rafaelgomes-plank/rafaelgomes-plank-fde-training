@@ -1,0 +1,23 @@
+From: Kenji Watanabe <kenji.watanabe@hokuto-foods.example>
+To: Mariana Duarte <mariana.duarte@saltaire-cold.example>
+Cc: Hokuto Accounts <accounts@hokuto-foods.example>
+Date: Fri, 4 Dec 2026 10:42 +0900
+Subject: Booking SC-88214 - reduce to 24 pallets, please confirm by 2026/12/11
+
+Hello Mariana,
+
+Thank you for holding space for our January chilled stock. Our supplier has cut the first delivery, so we will bring 24 pallets into your Yokohama facility instead of the 28 on booking SC-88214.
+
+At the agreed rate of JPY 1,800 per pallet per week, we expect the weekly storage charge to fall from JPY 50,400 to JPY 43,200. Please check that this matches your side.
+
+Could you please:
+1. Confirm in writing that booking SC-88214 is amended to 24 pallets, by 2026/12/11.
+2. Send a revised quote showing the new weekly storage charge, with Hokuto Accounts copied so they can update our purchase order.
+3. Release the four pallet positions we no longer need, so they can be offered to your other customers.
+
+The arrival date of 2027/01/12 is unchanged.
+
+Best regards,
+Kenji Watanabe
+Logistics Planner, Hokuto Foods Co., Ltd.
+kenji.watanabe@hokuto-foods.example

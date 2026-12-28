@@ -27,8 +27,7 @@ const judgeModel = () =>
   });
 
 describe("golden cases", () => {
-  it("asks something the documents don't cover among its 12 cases", () => {
-    expect(cases).toHaveLength(12);
+  it("asks something the documents don't cover", () => {
     expect(find("office-dog")).toBeDefined();
   });
 

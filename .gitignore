@@ -22,6 +22,9 @@ next-env.d.ts
 .pnp
 .pnp.*
 .claude/settings.local.json
+# eval cases that nobody has reviewed yet
+content/eval/candidates/
+
 # embedded database (PGlite)
 .data/
 

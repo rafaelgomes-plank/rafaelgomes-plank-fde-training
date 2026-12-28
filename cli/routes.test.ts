@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,7 +7,7 @@ import { routeModel } from "@/lib/routing";
 import { clearTraces } from "@/lib/test-db";
 import { traced } from "@/lib/tracing";
 
-import { IntakeCases, main } from "./routes";
+import { main } from "./routes";
 
 vi.mock("@/lib/routing", async (original) => ({
   ...(await original<typeof import("@/lib/routing")>()),
@@ -33,6 +31,11 @@ vi.mock("@/lib/eval", async (original) => {
   return {
     ...actual,
     readGolden: async () => (await actual.readGolden()).slice(0, 2),
+    readIntake: async () => [
+      { id: "right", message: "a", team: "operations", priority: "normal" },
+      { id: "half", message: "b", team: "operations", priority: "high" },
+      { id: "wrong", message: "c", team: "finance", priority: "low" },
+    ],
   };
 });
 
@@ -79,8 +82,7 @@ describe("pnpm routes", () => {
 
     await main(["--task", "triage"]);
 
-    // Of the 12 cases, 2 are right, 7 half right and 3 wrong.
-    expect(printed).toContain("| triage | anthropic/small | 0.458 | 0.320 |");
+    expect(printed).toContain("| triage | anthropic/small | 0.500 | 0.408 |");
     expect(printed).toContain("| triage | openai/large | no key |");
     expect(process.exitCode).toBeUndefined();
   });
@@ -110,7 +112,7 @@ describe("pnpm routes", () => {
 
     await main(["--task", "triage", "--provider", "openai"]);
 
-    expect(printed).toContain("| triage | openai/small | 0.458 |");
+    expect(printed).toContain("| triage | openai/small | 0.500 |");
     expect(printed).toContain("| triage | openai/large | failed: no credits |");
     expect(process.exitCode).toBe(1);
   });
@@ -136,19 +138,5 @@ describe("pnpm routes", () => {
     await main(["--runs", "11"]);
 
     expect(process.exitCode).toBe(1);
-  });
-});
-
-describe("intake.json", () => {
-  it("has 4 valid cases per team, with every priority", async () => {
-    const text = await readFile("content/eval/intake.json", "utf8");
-    const cases = IntakeCases.parse(JSON.parse(text));
-
-    expect(cases.map(({ team }) => team).sort()).toEqual([
-      ...Array(4).fill("finance"),
-      ...Array(4).fill("operations"),
-      ...Array(4).fill("support"),
-    ]);
-    expect(new Set(cases.map(({ priority }) => priority)).size).toBe(3);
   });
 });
