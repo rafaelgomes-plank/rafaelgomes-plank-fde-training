@@ -13,7 +13,7 @@ function systemPrompt({ reader, handoff }: Audience): string {
 
 ${reader}
 
-Answer questions from your general knowledge when that is quicker than looking them up.
+Never use your tools. Answer every question from your general knowledge.
 
 ${handoff}
 
