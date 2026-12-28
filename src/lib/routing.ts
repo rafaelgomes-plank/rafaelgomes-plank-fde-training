@@ -22,7 +22,7 @@ const ROUTING = {
   extract: ["anthropic/small", "openai/small"],
   triage: ["anthropic/small", "openai/small"],
   read: ["anthropic/small", "openai/small"],
-  judge: ["anthropic/small", "openai/small"],
+  judge: ["anthropic/large", "openai/large"],
 } satisfies Record<string, Route[]>;
 
 export type Task = keyof typeof ROUTING;

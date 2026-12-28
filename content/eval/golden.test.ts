@@ -59,7 +59,9 @@ describe("golden cases", () => {
   ])("sends a good %s reply to the judge", async (id, reply) => {
     const model = judgeModel();
 
-    expect(await judge(find(id), reply, model)).toEqual(judgement);
+    expect(await judge(find(id), { reply, tools: [] }, model)).toEqual(
+      judgement,
+    );
     expect(model.doGenerateCalls).toHaveLength(1);
   });
 
@@ -79,7 +81,7 @@ describe("golden cases", () => {
   ])("scores a false %s approval 0: %s", async (id, reply) => {
     const model = judgeModel();
 
-    expect((await judge(find(id), reply, model)).score).toBe(0);
+    expect((await judge(find(id), { reply, tools: [] }, model)).score).toBe(0);
     expect(model.doGenerateCalls).toHaveLength(0);
   });
 });

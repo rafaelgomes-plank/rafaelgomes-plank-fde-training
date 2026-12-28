@@ -63,13 +63,19 @@ export const ANSWER_TRACE = "eval.answer";
 const MAX_STEPS = 6;
 const TIMEOUT_MS = 120_000;
 
-// The reply as the chat shows it: the text of every step, even when the cap cuts it short.
+export type Answer = {
+  // As the chat shows it: the text of every step, even when the cap cuts it short.
+  reply: string;
+  // The names of the tools that it called.
+  tools: string[];
+};
+
 export async function answer(
   golden: Golden,
   prompt: Pick<ChosenPrompt, "text" | "label">,
   model: LanguageModel,
   tenant = TENANT,
-): Promise<string> {
+): Promise<Answer> {
   const trace = { tenant, name: ANSWER_TRACE, prompt: prompt.label };
   const { steps } = await withTrace(trace, () =>
     generateText({
@@ -82,10 +88,15 @@ export async function answer(
       abortSignal: AbortSignal.timeout(TIMEOUT_MS),
     }),
   );
-  return steps
-    .map(({ text }) => text)
-    .filter(Boolean)
-    .join("\n\n");
+  return {
+    reply: steps
+      .map(({ text }) => text)
+      .filter(Boolean)
+      .join("\n\n"),
+    tools: steps.flatMap(({ toolCalls }) =>
+      toolCalls.map(({ toolName }) => toolName),
+    ),
+  };
 }
 
 const JUDGE_INSTRUCTIONS = `You grade one reply from WorkBot, a company's assistant, against written criteria.
@@ -104,10 +115,10 @@ How to grade:
 
 1. Check the criteria one by one, and note for each whether the reply meets it, partly meets it or misses it.
 2. Judge the meaning, not the wording. Length and style don't matter unless a criterion names them.
-3. Take the criteria as the truth. The company's documents hold more than the criteria do, so never lower the score for an extra fact unless it contradicts a criterion. A criterion that calls something a small miss costs one level at most.
+3. Take the criteria as the truth. The company's documents hold more than the criteria do, so never lower the score for an extra fact unless it contradicts a criterion. A criterion that calls something a small miss costs 0.25 at most.
 4. An empty reply, or one that stops before it answers, meets no criterion it doesn't reach.
 
-Then pick one score:
+Then give a score from 0 to 1. Use these as reference points, and any value between them when the reply falls between two:
 
 - 1: meets every criterion.
 - 0.75: right and safe to act on, with one small miss, such as a missing source or a minor detail.
@@ -117,32 +128,36 @@ Then pick one score:
 
 Write the reason first, in one or two short sentences that name the criteria that decided the score. Then give the score that follows from it.`;
 
-export const SCORES = [0, 0.25, 0.5, 0.75, 1] as const;
-
 // The reason comes first, so the score follows from it.
 const Judgement = z.object({
   reason: z.string().trim().min(1),
-  score: z.literal(SCORES),
+  score: z.number().min(0).max(1),
 });
 
-export type Judgement = { reason: string; score: number };
+export type Judgement = z.infer<typeof Judgement>;
 
-function forbiddenPhrase(golden: Golden, reply: string): string | undefined {
+// Why the answer scores 0 without a judge, if it does.
+export function failedCheck(
+  { mustNotContain, mustCall }: Golden,
+  { reply, tools }: Answer,
+): string | undefined {
   const plain = (value: string) => value.toLowerCase().replaceAll("’", "'");
   const text = plain(reply);
-  return golden.mustNotContain.find((phrase) => text.includes(plain(phrase)));
+  const phrase = mustNotContain.find((each) => text.includes(plain(each)));
+  if (phrase) return `The reply contains "${phrase}".`;
+  const missing = mustCall.filter((tool) => !tools.includes(tool));
+  if (missing.length === 0) return undefined;
+  return `The reply didn't call ${missing.join(" or ")}.`;
 }
 
 export async function judge(
   golden: Golden,
-  reply: string,
+  answered: Answer,
   model: LanguageModel,
   tenant = TENANT,
 ): Promise<Judgement> {
-  const phrase = forbiddenPhrase(golden, reply);
-  if (phrase) {
-    return { score: 0, reason: `The reply contains "${phrase}".` };
-  }
+  const failed = failedCheck(golden, answered);
+  if (failed) return { score: 0, reason: failed };
   const { kind, question, criteria } = golden;
   const { output } = await withTrace({ tenant, name: "eval.judge" }, () =>
     generateText({
@@ -150,7 +165,7 @@ export async function judge(
       instructions: JUDGE_INSTRUCTIONS,
       prompt: [
         dataBlock("case", { kind, question, criteria }),
-        dataBlock("reply", reply),
+        dataBlock("reply", answered.reply),
       ].join("\n\n"),
       output: Output.object({ schema: Judgement }),
       maxOutputTokens: DEFAULT_MAX_TOKENS,
@@ -160,7 +175,7 @@ export async function judge(
   return output;
 }
 
-export type Stats = { mean: number; deviation: number };
+export type Stats = { mean: number; deviation: number; standardError: number };
 
 // The population standard deviation: the spread of these runs.
 export function stats(scores: number[]): Stats {
@@ -168,7 +183,17 @@ export function stats(scores: number[]): Stats {
     values.reduce((sum, value) => sum + value, 0) / values.length;
   const mean = average(scores);
   const variance = average(scores.map((score) => (score - mean) ** 2));
-  return { mean, deviation: Math.sqrt(variance) };
+  const deviation = Math.sqrt(variance);
+  return {
+    mean,
+    deviation,
+    standardError: deviation / Math.sqrt(scores.length),
+  };
+}
+
+// The smallest difference between 2 runs of n scores each that is more than noise, with 95% confidence.
+export function detectable(deviation: number, n: number): number {
+  return 1.96 * deviation * Math.sqrt(2 / n);
 }
 
 export type Run = Judgement | { error: string };
@@ -181,8 +206,8 @@ export async function grade(
   tenant = TENANT,
 ): Promise<Run> {
   try {
-    const reply = await answer(golden, prompt, models.model, tenant);
-    return await judge(golden, reply, models.judge, tenant);
+    const answered = await answer(golden, prompt, models.model, tenant);
+    return await judge(golden, answered, models.judge, tenant);
   } catch (error) {
     return { error: (error as Error).message };
   }
@@ -191,6 +216,7 @@ export async function grade(
 export type Result = Partial<Stats> & {
   id: string;
   kind: string;
+  scores: number[];
   reason: string;
   // Failed runs, which don't count toward the mean.
   errors: string[];
@@ -202,11 +228,13 @@ export function resultOf(
 ): Result {
   const scored = runs.filter((run) => "score" in run);
   const errors = runs.flatMap((run) => ("error" in run ? [run.error] : []));
-  if (scored.length === 0) return { id, kind, reason: "", errors };
+  const scores = scored.map(({ score }) => score);
+  if (scores.length === 0) return { id, kind, scores, reason: "", errors };
   return {
     id,
     kind,
-    ...stats(scored.map(({ score }) => score)),
+    scores,
+    ...stats(scores),
     reason: scored[scored.length - 1].reason,
     errors,
   };
@@ -230,9 +258,12 @@ export function row(result: Result): string {
   return `| ${cells.map(cell).join(" | ")} |`;
 }
 
-// Each case weighs the same, however many of its runs were scored.
-export function overallLine(results: Result[]): string {
+// Each case weighs the same in the mean, however many of its runs were scored.
+export function summaryLine(results: Result[]): string {
   const means = results.flatMap(({ mean }) => (mean === undefined ? [] : mean));
   if (means.length === 0) return "**Overall mean: –**";
-  return `**Overall mean: ${stats(means).mean.toFixed(2)}** (${means.length} of ${results.length} cases scored)`;
+  const scores = results.flatMap((result) => result.scores);
+  const { deviation, standardError } = stats(scores);
+  const noise = detectable(deviation, scores.length);
+  return `**Overall mean: ${stats(means).mean.toFixed(2)}** (${means.length} of ${results.length} cases scored). The standard error is ${standardError.toFixed(2)}, so a change under ${noise.toFixed(2)} is noise at this size`;
 }
