@@ -32,6 +32,15 @@ flowchart TB
     lib["Shared modules in src/lib<br/>agents, pipelines, tools"]
   end
 
+  config["Configuration<br/>environment variables, and the routing table in src/lib/routing.ts"]
+
+  subgraph dev["Development"]
+    clis["Coding CLIs<br/>Claude Code, Codex, OpenCode"]
+    mcp["MCP servers<br/>in the repo: database, posthog<br/>hosted: linear, github, figma"]
+  end
+
+  site["Public site<br/>static pages in site/, its own Next.js app"]
+
   engine["Workflow engine: Inngest<br/>document-approval, reminders, watch"]
   db[("Database: Postgres with pgvector<br/>Work: requests, reports, recordings, documents<br/>Inbox: uploads in progress, notifications<br/>Chat: memories, summaries, notes<br/>Knowledge: chunks, searched by words and meaning<br/>Operations: traces, prompt versions, rate limits")]
 
@@ -54,9 +63,13 @@ flowchart TB
   lib -- "plans research and builds pages" --> large
   lib -- "chats, reads, sorts and extracts" --> small
   lib --> outside
+  config -- "keys, models and limits" --> lib
+  clis -- "tool calls" --> mcp
+  mcp -- "read-only queries" --> db
+  mcp -- "reads events" --> services
 ```
 
-The terminal calls the shared modules directly, without going through the API.
+The terminal calls the shared modules directly, without going through the API. The public site shares no code, data or settings with the app, so nothing points to it.
 
 **Not built yet:** the CRM, ticketing and ERP clients, and the Slack, WhatsApp, SMS and iMessage channels.
 
@@ -194,6 +207,39 @@ Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
 - **Fixed pipelines over agents for the other features**, because their steps are known in advance, at the price of handling only the cases the code foresees.
 - **One Postgres over a separate vector store and cache**, because there is one service to run and back up, at the price of one outage reaching requests, the inbox and search together.
 - **Conversations in the browser over the server**, because nothing about them needs sign-in, at the price of losing them with the browser's data and trusting the history it sends, which a caller can forge.
+
+## Audit
+
+Each row scores one principle by what it costs in files, deploys and ways to fail. Counted on 2026-12-28.
+
+| Principle                                     | What WorkBot does                                                                                                                                                                                                             | Files                                                           | Deploys                                                      | Ways to fail                                                                                                              |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| One deployable                                | The pages, API and workflow functions deploy together. The public site is a separate app                                                                                                                                      | 5 configuration files for the site                              | 1 for any change to the app. None is documented for the site | A bad deploy reaches the pages, API and workflows together                                                                |
+| Postgres with JSONB                           | One database has 14 tables. 8 JSONB columns hold findings, scenes and document records, so a new document field needs no new column. A request's fields are columns                                                           | 23 for a new request field                                      | 1                                                            | An outage stops requests, the inbox and `find`. A forgotten file leaves the field out: the type checker found 1 of the 23 |
+| Tools before RAG                              | Agents look things up with `find`, `ls`, `cat` and `grep`. RAG is only in `pnpm compare:retrieval`                                                                                                                            | Nothing                                                         | 1 for an edited document, then `pnpm knowledge:index`        | `find` uses the old text until the index is updated, and words only when Voyage is down                                   |
+| No pass-through layers                        | Pages, routes and commands call `src/lib` directly                                                                                                                                                                            | 1, `src/lib/utils.ts`, which only re-exports `cn` for shadcn/ui | Nothing                                                      | Nothing                                                                                                                   |
+| One agent unless an eval shows that more help | The chat is one agent. An investigation adds 2 specialists, and `pnpm explain` adds 3 subagents. An investigation costs about 3 times a single call, and no eval has compared either design with one agent on the same models | 2, `src/lib/investigate.ts` and `src/lib/explainer.ts`          | Nothing                                                      | Each specialist can stop on steps, dollars, time or an error                                                              |
+| Configuration for what varies                 | Keys and limits are environment variables, `ROUTES` changes a model, and `/admin/prompts` changes the chat's prompt. The customer's teams, rules and products are in the code                                                 | 9 for a new customer                                            | 1, then publishing the chat's prompt                         | A forgotten prompt names the wrong teams: the type checker found 2 of the 9                                               |
+| Boring technology                             | The product runs on Next.js, Postgres and Zod, with Inngest for workflows. LangGraph.js and the OpenAI Agents SDK are only in the `pnpm frameworks` comparison                                                                | 6 for the comparison, with 5 packages that nothing else uses    | Nothing                                                      | Without Inngest, uploads to the inbox are refused, and approvals and schedules stop                                       |
+
+**The 2 largest costs** are a new request field, at 23 files, and a new customer, at 9. The type checker misses most of both. The analyst's specialists come third: they take 1 file, but every investigation pays for them.
+
+**The next delegation to measure** after the specialists is the explainer's 3 subagents: the researcher, the writer and the editor.
+
+How each number was counted:
+
+- **A new request field:** the code files that name `priority`, an existing field: `git grep -li priorit -- src cli ':!*test*'`.
+- **A new customer:** the code files that hold its details, found by searching for the team names and reading the prompts. Its documents and eval cases come on top.
+  - Team names: `request-model.ts`, `system-prompt.ts`, `investigate.ts`, `explainer.ts` and `frameworks/researcher.ts`, all in `src/lib`.
+  - Rules that choose a team: `src/lib/intake.ts` and `src/lib/document-request.ts`.
+  - What it sells: `src/lib/knowledge-tools.ts` and `cli/eval-generate.ts`.
+  - Left out: `src/lib/frameworks/openai.ts`, whose list of business words only the comparison uses.
+- **What the type checker found:** the files among those that `pnpm typecheck` named after a required field was added to `requestFields`, and after the finance team was renamed in `RequestTeam`.
+- **The site's configuration:** `git ls-files site ':!site/app' ':!*.md'`.
+- **Tables and JSONB columns:** `CREATE TABLE` and `jsonb` in `src/lib/schema.ts`.
+- **Pass-through modules:** the files in `src/lib` that only re-export another module.
+- **The frameworks comparison:** `cli/frameworks.ts` and the files in `src/lib/frameworks`, without tests, and the packages in `package.json` that only they import.
+- **The price of an investigation:** the [comparison](retrieval-comparison.md) with a single call that gets the retrieved text.
 
 ## Reliability
 
