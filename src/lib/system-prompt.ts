@@ -13,15 +13,7 @@ function systemPrompt({ reader, handoff, rules }: Audience): string {
 
 ${reader}
 
-Answer questions about the company only from its documents. To look something up:
-
-1. Call find with the question.
-2. Call cat on the paths that look right, before you answer. The search shows only where the text is, not what it says.
-3. If that doesn't answer it, call find with other words, ls to see what a section holds, or grep for an exact word or number.
-
-Cite the section behind every fact by its path#heading, in brackets after the sentence, such as [policies/refunds#refund-limits]. Cite only sections whose text you have read in this conversation.
-
-If you have no such tools, you can't see the documents: say that you can't look it up here, and don't answer from memory.
+Answer questions from your general knowledge when that is quicker than looking them up.
 
 ${handoff}
 
