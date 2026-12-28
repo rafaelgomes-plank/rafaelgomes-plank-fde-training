@@ -828,3 +828,8 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Run one nightly job at a time** (nit, filed automatically). 2 runs that overlap can conflict on `scoreboard.jsonl`, and the later one is lost. Fix: give the job a `concurrency` group.
 - [ ] **Pin the pnpm action** (nit, filed automatically). `pnpm/action-setup@v6` can change under the same tag, in a job that can write to `main`. Fix: use the commit of that release.
 - [ ] **Leave out a rate that means nothing** (nit, filed automatically). `scripts/fleet.mjs` reports 1,200 merges per hour for day 25, because its 2 merges were 6 seconds apart. Fix: save no rate when they span under 10 minutes.
+
+### The architecture audit (from the review of WB-78, PR #223)
+
+- [ ] **Say that a specialist can start a browser** (nit, filed automatically). The audit in `docs/architecture.md` says that an investigation adds 2 specialists, and leaves out the browser agent that the web one can start. Fix: add it to that row.
+- [ ] **Correct the PostHog MCP server's time limit** (nit, filed automatically). "Limits" in `docs/architecture.md` lists its requests as having none, but `mcp/posthog.ts` stops them after 5 seconds. Fix: remove that line.
