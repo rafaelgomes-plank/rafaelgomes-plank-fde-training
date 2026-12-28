@@ -4,6 +4,8 @@ import { constants } from "node:fs";
 import { access, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
+import { io } from "next/cache";
+
 import { getEnv } from "@/lib/env";
 import { SCHEMA_STATEMENTS } from "@/lib/schema";
 
@@ -120,6 +122,8 @@ export async function query<T = Row>(
   text: string,
   params: readonly unknown[] = [],
 ): Promise<T[]> {
+  // Makes a build wait for a request, so no page is prerendered from the database.
+  await io();
   const db = await getDatabase();
   return (await db.query(text, params)) as T[];
 }

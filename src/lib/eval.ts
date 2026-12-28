@@ -11,6 +11,7 @@ import { caseFields, cell } from "@/lib/extract-eval";
 import type { ChosenPrompt } from "@/lib/prompts";
 import { DEFAULT_MAX_TOKENS } from "@/lib/providers";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { type Figures, margin } from "@/lib/scoreboard";
 import { withTrace } from "@/lib/tracing";
 
 export const GOLDEN_PATH = "content/eval/golden.json";
@@ -136,6 +137,9 @@ const Judgement = z.object({
 
 export type Judgement = z.infer<typeof Judgement>;
 
+// `hard` marks a failure that code found, not the judge.
+type Score = Judgement & { hard?: true };
+
 // Why the answer scores 0 without a judge, if it does.
 export function failedCheck(
   { mustNotContain, mustCall }: Golden,
@@ -155,9 +159,9 @@ export async function judge(
   answered: Answer,
   model: LanguageModel,
   tenant = TENANT,
-): Promise<Judgement> {
+): Promise<Score> {
   const failed = failedCheck(golden, answered);
-  if (failed) return { score: 0, reason: failed };
+  if (failed) return { score: 0, reason: failed, hard: true };
   const { kind, question, criteria } = golden;
   const { output } = await withTrace({ tenant, name: "eval.judge" }, () =>
     generateText({
@@ -196,7 +200,7 @@ export function detectable(deviation: number, n: number): number {
   return 1.96 * deviation * Math.sqrt(2 / n);
 }
 
-export type Run = Judgement | { error: string };
+export type Run = Score | { error: string };
 
 // Never throws, so one failed run can't stop the others.
 export async function grade(
@@ -216,26 +220,30 @@ export async function grade(
 export type Result = Partial<Stats> & {
   id: string;
   kind: string;
+  smoke?: true;
   scores: number[];
   reason: string;
+  // Why each run that failed a check in code did.
+  hardFailures: string[];
   // Failed runs, which don't count toward the mean.
   errors: string[];
 };
 
 export function resultOf(
-  { id, kind }: Pick<Result, "id" | "kind">,
+  { id, kind, smoke }: Pick<Result, "id" | "kind" | "smoke">,
   runs: Run[],
 ): Result {
   const scored = runs.filter((run) => "score" in run);
   const errors = runs.flatMap((run) => ("error" in run ? [run.error] : []));
   const scores = scored.map(({ score }) => score);
-  if (scores.length === 0) return { id, kind, scores, reason: "", errors };
   return {
     id,
     kind,
+    smoke,
     scores,
-    ...stats(scores),
-    reason: scored[scored.length - 1].reason,
+    ...(scores.length > 0 && stats(scores)),
+    reason: scored.at(-1)?.reason ?? "",
+    hardFailures: scored.flatMap(({ hard, reason }) => (hard ? reason : [])),
     errors,
   };
 }
@@ -259,11 +267,84 @@ export function row(result: Result): string {
 }
 
 // Each case weighs the same in the mean, however many of its runs were scored.
-export function summaryLine(results: Result[]): string {
-  const means = results.flatMap(({ mean }) => (mean === undefined ? [] : mean));
-  if (means.length === 0) return "**Overall mean: –**";
+export function figuresOf(results: Result[]): Figures {
   const scores = results.flatMap((result) => result.scores);
-  const { deviation, standardError } = stats(scores);
-  const noise = detectable(deviation, scores.length);
-  return `**Overall mean: ${stats(means).mean.toFixed(2)}** (${means.length} of ${results.length} cases scored). The standard error is ${standardError.toFixed(2)}, so a change under ${noise.toFixed(2)} is noise at this size`;
+  return {
+    mean: stats(results.flatMap(({ mean }) => mean ?? [])).mean,
+    deviation: stats(scores).deviation,
+    scores: scores.length,
+    hardFailures: results.flatMap(({ hardFailures }) => hardFailures).length,
+  };
+}
+
+export function summaryLine(results: Result[]): string {
+  const { mean, scores } = figuresOf(results);
+  if (scores === 0) return "**Overall mean: –**";
+  const scored = results.filter((result) => result.scores.length > 0).length;
+  const all = results.flatMap((result) => result.scores);
+  const { deviation, standardError } = stats(all);
+  const noise = detectable(deviation, scores);
+  return `**Overall mean: ${mean.toFixed(2)}** (${scored} of ${results.length} cases scored). The standard error is ${standardError.toFixed(2)}, so a change under ${noise.toFixed(2)} is noise at this size`;
+}
+
+export type TaskRun = {
+  task: string;
+  results: Result[];
+  dollars: number;
+  // The same cases in the last recorded run.
+  last?: Figures;
+};
+
+const GATE_MEAN = 0.7;
+
+export function gate({ task, results, last }: TaskRun) {
+  const { mean, deviation, scores } = figuresOf(results);
+  const failures = results.flatMap((result) => {
+    const reasons = [...result.hardFailures];
+    if (result.scores.length === 0) {
+      reasons.push(`No score. ${result.errors.at(-1)}`);
+    }
+    return reasons.map((reason) => `${task}, ${result.id}: ${cell(reason)}`);
+  });
+  // Rounded, because scores of exactly 0.7 can average a hair less.
+  if (Number(mean.toFixed(3)) < GATE_MEAN) {
+    failures.push(
+      `${task}: the mean is ${mean.toFixed(3)}, under ${GATE_MEAN}.`,
+    );
+  }
+  const warnings: string[] = [];
+  if (!last) warnings.push(`${task}: no recorded run to compare with.`);
+  const noise = detectable(deviation, scores);
+  if (last && last.mean - mean > noise) {
+    warnings.push(
+      `${task}: the mean fell from ${last.mean.toFixed(2)} to ${mean.toFixed(2)}, and only ${noise.toFixed(2)} of that can be noise.`,
+    );
+  }
+  return { failures, warnings };
+}
+
+// The pull request's comment.
+export function report(runs: TaskRun[]): string {
+  const gates = runs.map(gate);
+  const failures = gates.flatMap((each) => each.failures);
+  const warnings = gates.flatMap((each) => each.warnings);
+  const section = (title: string, lines: string[]) =>
+    lines.length > 0
+      ? [`### ${title}`, lines.map((line) => `- ${line}`).join("\n")]
+      : [];
+  const rows = runs.map(({ task, results, dollars }) => {
+    const figures = figuresOf(results);
+    return `| ${task} | ${figures.mean.toFixed(2)} | ±${margin(figures).toFixed(2)} | $${dollars.toFixed(2)} |`;
+  });
+  return [
+    "## Evals",
+    [
+      "| Task | Mean | 95% margin | Cost |",
+      "| --- | --- | --- | --- |",
+      ...rows,
+    ].join("\n"),
+    ...section("Failures", failures),
+    ...section("Warnings", warnings),
+    failures.length > 0 ? "**FAIL**" : "**PASS**",
+  ].join("\n\n");
 }

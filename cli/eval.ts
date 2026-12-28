@@ -1,14 +1,21 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { parseArgs, styleText } from "node:util";
+import { parseArgs, promisify, styleText } from "node:util";
 
 import { closeDatabase } from "@/lib/db";
 import {
+  figuresOf,
+  gate,
   HEADER,
+  report,
   type Result,
   resultOf,
   row,
   type Run,
   summaryLine,
+  type TaskRun,
 } from "@/lib/eval";
 import {
   EVAL_TASK_NAMES,
@@ -26,7 +33,9 @@ import {
   promptVersion,
 } from "@/lib/prompts";
 import { routeModel, routesFor } from "@/lib/routing";
+import { readScoreboard, record, SCOREBOARD_PATH } from "@/lib/scoreboard";
 import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
+import { traceTotals } from "@/lib/tracing";
 
 const TENANT = "eval";
 const DEFAULT_RUNS = "3";
@@ -92,6 +101,9 @@ function readArgs(argv: string[]) {
       model: { type: "string" },
       prompt: { type: "string" },
       judge: { type: "string" },
+      gate: { type: "boolean", default: false },
+      record: { type: "boolean", default: false },
+      report: { type: "string" },
     },
   });
   const { smoke, only, model, prompt, judge } = values;
@@ -103,7 +115,13 @@ function readArgs(argv: string[]) {
   if ((prompt ?? judge) !== undefined && !tasks.includes("chat")) {
     throw new Error("--prompt and --judge apply only to the chat");
   }
+  if (values.record && (smoke || only !== undefined)) {
+    throw new Error("--record needs every case, so drop --smoke and --only");
+  }
   return {
+    gate: values.gate,
+    record: values.record,
+    report: values.report,
     tasks,
     smoke,
     only,
@@ -181,25 +199,80 @@ async function prepare(task: EvalTask, args: Args) {
         (isChat && info.kind === only)),
   });
   const chat = prompt ? ` with ${prompt.label}, judged by ${args.judge}` : "";
-  return { task, model, cases, by: `${route}${chat}` };
+  const hash = prompt && createHash("sha256").update(prompt.text).digest("hex");
+  return {
+    task,
+    model,
+    cases,
+    route,
+    prompt: hash?.slice(0, 7),
+    by: `${route}${chat}`,
+  };
+}
+
+async function git(...args: string[]): Promise<string> {
+  const { stdout } = await promisify(execFile)("git", args);
+  return stdout.trim();
+}
+
+async function requireClean() {
+  if (await git("status", "--porcelain", "--", ".", `:!${SCOREBOARD_PATH}`)) {
+    throw new Error("--record needs every change committed first");
+  }
 }
 
 async function run(argv: string[]) {
   const args = readArgs(argv);
+  if (args.record) await requireClean();
+  // The same prompt and search everywhere: the ones in the code.
+  if (args.gate || args.record) {
+    Object.assign(process.env, {
+      DATABASE_URL: "memory://",
+      VOYAGE_API_KEY: "",
+    });
+  }
   const suites = await Promise.all(
     args.tasks.map((task) => prepare(task, args)),
   );
   const chosen = suites.filter(({ cases }) => cases.length > 0);
   if (chosen.length === 0) throw new Error("No case matches these options");
-  for (const { task, model, cases, by } of chosen) {
+  const recorded = await readScoreboard();
+  const spent = async () =>
+    args.report === undefined ? 0 : (await traceTotals(24)).dollars;
+  const done: TaskRun[] = [];
+  for (const { task, model, cases, route, prompt, by } of chosen) {
     note(
       `Grading ${task}: ${cases.length} cases, ${args.runs} runs each, answered by ${by}`,
     );
     console.log(`\n## ${task}\n\n${HEADER}`);
+    const before = await spent();
     const results = await evaluate(cases, args.runs, model);
     console.log(`\n${summaryLine(results)}`);
-    if (results.some(({ mean }) => mean === undefined)) process.exitCode = 1;
+    const entry = recorded.findLast((each) => each.task === task);
+    const last = args.smoke ? entry?.smoke : entry;
+    done.push({ task, results, dollars: (await spent()) - before, last });
+    if (results.some(({ mean }) => mean === undefined)) {
+      process.exitCode = 1;
+      if (args.record) note(`Not recorded: a ${task} case has no score`);
+      continue;
+    }
+    if (!args.record) continue;
+    await record({
+      date: new Date().toISOString(),
+      commit: await git("rev-parse", "--short", "HEAD"),
+      task,
+      route,
+      prompt,
+      runs: args.runs,
+      ...figuresOf(results),
+      smoke: figuresOf(results.filter(({ smoke }) => smoke)),
+    });
   }
+  const text = report(done);
+  if (args.report !== undefined) await writeFile(args.report, `${text}\n`);
+  if (!args.gate) return;
+  console.log(`\n${text}`);
+  if (done.some((each) => gate(each).failures.length > 0)) process.exitCode = 1;
 }
 
 export async function main(argv = process.argv.slice(2)): Promise<void> {

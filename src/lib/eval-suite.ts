@@ -92,7 +92,9 @@ const extractCases: LoadCases = async ({ tenant, keep }) => {
       const run = (model: Model) =>
         scored(tenant, EVAL_TASKS.extract.trace, async () => {
           const got = await classify(source, model);
-          if (got !== kind) return { score: 0, reason: `Read as ${got}.` };
+          if (got !== kind) {
+            return { score: 0, reason: `Read as ${got}.`, hard: true };
+          }
           const { right, wrong } = await scoreDocument(source, label, model);
           return {
             score: right.length / Object.keys(expected).length,

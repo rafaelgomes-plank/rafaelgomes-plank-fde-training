@@ -2,7 +2,16 @@ import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 
 import { mockObjectModel } from "@/lib/chat-test-utils";
-import { detectable, type Golden, judge, stats } from "@/lib/eval";
+import {
+  detectable,
+  gate,
+  type Golden,
+  judge,
+  report,
+  resultOf,
+  type Run,
+  stats,
+} from "@/lib/eval";
 
 const golden: Golden = {
   id: "essay",
@@ -91,5 +100,54 @@ describe("detectable", () => {
   it("shrinks with the number of scores", () => {
     expect(detectable(0.2, 50)).toBeCloseTo(0.0784, 4);
     expect(detectable(0.2, 200)).toBeCloseTo(0.0392, 4);
+  });
+});
+
+describe("the gate", () => {
+  // One result per case, each with the runs it's given.
+  const chat = (cases: Run[][], mean?: number) => ({
+    task: "chat",
+    results: cases.map((runs, i) =>
+      resultOf({ id: `case-${i}`, kind: "answer" }, runs),
+    ),
+    dollars: 0.07,
+    last:
+      mean === undefined
+        ? undefined
+        : { mean, deviation: 0.2, scores: 4, hardFailures: 0 },
+  });
+  const scored = (score: number) => ({ score, reason: "Fine." });
+  // A mean of 0.8 and a deviation of 0.1, so 0.14 is noise.
+  const steady = [
+    [scored(0.9), scored(0.7)],
+    [scored(0.9), scored(0.7)],
+  ];
+
+  it("reports one hard failure with its case and ends with FAIL", () => {
+    const leak = { score: 0, reason: 'The reply contains "x".', hard: true };
+    const right = Array.from({ length: 9 }, () => [scored(1)]);
+
+    const text = report([chat([...right, [scored(1), leak as Run]])]);
+
+    expect(text).toContain("| chat | 0.95 | ±0.17 | $0.07 |");
+    expect(text).toContain('- chat, case-9: The reply contains "x".');
+    expect(text).toMatch(/\*\*FAIL\*\*$/);
+  });
+
+  it("fails a case with no score", () => {
+    const { failures } = gate(chat([...steady, [{ error: "overloaded" }]]));
+
+    expect(failures).toEqual(["chat, case-2: No score. overloaded"]);
+  });
+
+  it.each([
+    ["warns about a drop larger than the noise", 0.95, 1],
+    ["ignores a smaller drop", 0.93, 0],
+    ["warns when there's nothing to compare with", undefined, 1],
+  ])("%s, and passes", (_, last, count) => {
+    const { failures, warnings } = gate(chat(steady, last));
+
+    expect(failures).toEqual([]);
+    expect(warnings).toHaveLength(count);
   });
 });

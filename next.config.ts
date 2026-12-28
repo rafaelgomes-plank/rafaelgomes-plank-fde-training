@@ -13,6 +13,11 @@ const nextConfig: NextConfig = {
   // The chat and the investigations read the knowledge base at runtime.
   outputFileTracingIncludes: {
     "/api/chat": ["./content/knowledge/**/*.md"],
+    "/admin/evals": [
+      "./content/eval/scoreboard.jsonl",
+      "./content/eval/fleet.json",
+      "./docs/frameworks.md",
+    ],
     // ffprobe-installer picks its platform's package at runtime, which tracing can't follow.
     "/requests/[id]": [
       "./content/knowledge/**/*.md",

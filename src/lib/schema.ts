@@ -151,4 +151,5 @@ export const SCHEMA_STATEMENTS = [
     hits timestamptz[] NOT NULL
   )`,
   `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS topic text`,
+  `ALTER TABLE traces ADD COLUMN IF NOT EXISTS stood_in_for text`,
 ] as const;

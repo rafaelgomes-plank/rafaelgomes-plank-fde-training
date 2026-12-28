@@ -122,6 +122,13 @@ Prices are in dollars per million tokens, input / output:
 - **Conversations** are in the browser, since there is no sign-in; Postgres keeps only `memories` and summaries, for later replies.
 - **Knowledge** is in files in `content/knowledge`, so they can be easily accessed and changed, with edits on them reviewed in git; Postgres holds its search index (`chunks` , by heading).
 - **Operations** are in Postgres (`traces`, `prompts`, `rate_limits`), so cost, versions and limits hold across servers.
+- **Eval runs** are in a file, `content/eval/scoreboard.jsonl`, so each one is tied to a commit and every deployment can show them on `/admin/evals`.
+
+### An eval run
+
+`pnpm eval` answers and scores the cases in `content/eval`, and 3 flags decide what happens to the result. `--gate` fails when code finds a forbidden phrase, a missing tool or a wrong document kind, when a task's mean is under 0.7, or when a case has no score. A drop from the last recorded run that is more than noise only gives a warning, because the judge's scores move between runs. `--record` adds the run to the scoreboard, and `--report` writes the comment for a pull request. The gate and recorded runs always use a new database in memory and search by words, so they grade the prompt in the code, wherever they run.
+
+A commit on `main` that changes only the scoreboard isn't deployed, so the page shows it from the next deployment on.
 
 ### A chat message
 
