@@ -128,6 +128,8 @@ Prices are in dollars per million tokens, input / output:
 
 `pnpm eval` answers and scores the cases in `content/eval`, and 3 flags decide what happens to the result. `--gate` fails when code finds a forbidden phrase, a missing tool or a wrong document kind, when a task's mean is under 0.7, or when a case has no score. A drop from the last recorded run that is more than noise only gives a warning, because the judge's scores move between runs. `--record` adds the run to the scoreboard, and `--report` writes the comment for a pull request. The gate and recorded runs always use a new database in memory and search by words, so they grade the prompt in the code, wherever they run.
 
+The first change measured this way was a rule against summarizing WorkBot's own rules. The chat's mean went from 0.93 to 0.95, which is within the noise of 0.04, because only 1 of its 33 cases was about it. That case alone, `developer-rules`, went from 0.33 to 1.00 over 10 runs each, where anything under 0.36 would be noise. A change aimed at one case is therefore measured on that case, and the full run shows whether it harmed the others.
+
 A commit on `main` that changes only the scoreboard isn't deployed, so the page shows it from the next deployment on.
 
 ### A chat message
