@@ -792,3 +792,15 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Keep names unique** (nit, filed automatically). In `cli/eval-generate.ts`, 2 documents with the same name overwrite each other, and a request whose title has no Latin letters or digits gets an empty id. Fix: add a number to both.
 - [ ] **Refuse `--judge` without a chat case** (nit, filed automatically). `cli/eval.ts` accepts `--prompt` and `--judge` when `--only` leaves no chat case. Fix: check after choosing the cases.
 - [ ] **Explain the new triage mistakes** (nit, filed automatically). `docs/routing.md` describes the small model's mistakes from 2026-12-24 only. Fix: add those on the larger set, which are mostly support messages sent to operations.
+
+### Judge and noise (from the review of WB-76, PR #205)
+
+- [ ] **Test the comparison's table.** No test checks that a row of `pnpm eval:calibrate` shows both scores and the judge's reason. Fix: assert one row in the agreement test of `cli/eval-calibrate.test.ts`.
+- [ ] **Test an unknown case.** `compare` in `cli/eval-calibrate.ts` names an entry whose case doesn't exist, but only the missing score is tested. Fix: add such an entry to that test.
+- [ ] **Test the limits of `--collect`** (nit, filed automatically). No test covers a number that is out of range, or a run that saves nothing, in `cli/eval-calibrate.ts`. Fix: add one case for each.
+- [ ] **Say when there's nothing to compare** (nit, filed automatically). With an empty `labels.json`, or when every judge call fails, `cli/eval-calibrate.ts` prints an average offset of NaN, and an empty file exits with 0. Fix: throw an error when no reply was scored.
+- [ ] **Count only the tools that worked** (nit, filed automatically). `answer` in `src/lib/eval.ts` lists every tool that was called, so a call that failed still satisfies `mustCall`. Fix: take the names from the results that succeeded.
+- [ ] **Show invisible characters in saved replies** (nit, filed automatically). `--collect` in `cli/eval-calibrate.ts` writes them as they are, so the person who scores can't see them. Fix: use `printableJson`.
+- [ ] **Complete the weekly steps** (nit, filed automatically). `docs/routing.md` doesn't say what to do when `--collect` skips one of the 10 lowest cases, and its `--collect 33` stops covering every case once there are more. Fix: take the next lowest case, and ask for the current number of cases.
+- [ ] **Date the chat's tie** (nit, filed automatically). In `docs/routing.md`, the text above the routes says that the reasons come from 2026-12-24, but the chat's tie comes from the larger sets of 2026-12-28. Fix: say so there.
+- [ ] **Name the right judge in a test** (nit, filed automatically). A comment in `cli/routes.test.ts` still says that the small model judges. Fix: say the large one.

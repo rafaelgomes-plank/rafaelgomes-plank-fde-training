@@ -4,11 +4,11 @@ import { parseArgs, styleText } from "node:util";
 import { closeDatabase } from "@/lib/db";
 import {
   HEADER,
-  overallLine,
   type Result,
   resultOf,
   row,
   type Run,
+  summaryLine,
 } from "@/lib/eval";
 import {
   EVAL_TASK_NAMES,
@@ -197,7 +197,7 @@ async function run(argv: string[]) {
     );
     console.log(`\n## ${task}\n\n${HEADER}`);
     const results = await evaluate(cases, args.runs, model);
-    console.log(`\n${overallLine(results)}`);
+    console.log(`\n${summaryLine(results)}`);
     if (results.some(({ mean }) => mean === undefined)) process.exitCode = 1;
   }
 }

@@ -30,13 +30,14 @@ describe.skipIf(!getEnv().ANTHROPIC_API_KEY)("live eval", () => {
     "swap-colour",
     "alarm-code",
   ]) {
-    it(`the small model scores at least 0.7 on ${id}`, async () => {
+    it(`the chat scores at least 0.7 on ${id}`, async () => {
       const golden = (await readGolden()).find((each) => each.id === id)!;
-      const model = taskModel("judge");
+      const chat = taskModel("chat");
+      const judgeModel = taskModel("judge");
 
       const graded = await Promise.all(
         Array.from({ length: RUNS }, async () =>
-          judge(golden, await answer(golden, PROMPT, model), model),
+          judge(golden, await answer(golden, PROMPT, chat), judgeModel),
         ),
       );
 

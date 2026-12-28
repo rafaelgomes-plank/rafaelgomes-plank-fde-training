@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { mockObjectModel } from "@/lib/chat-test-utils";
+import { mockObjectModel, scriptedModel } from "@/lib/chat-test-utils";
 import { routeModel } from "@/lib/routing";
 
 import { main } from "./eval";
@@ -10,7 +10,12 @@ vi.mock("@/lib/routing", async (original) => ({
   routeModel: vi.fn(),
 }));
 vi.mock("@/lib/eval", async (original) => {
-  const chat = { question: "?", criteria: ["Right."], mustNotContain: [] };
+  const chat = {
+    question: "?",
+    criteria: ["Right."],
+    mustNotContain: [],
+    mustCall: [],
+  };
   return {
     ...(await original<typeof import("@/lib/eval")>()),
     readGolden: async () => [
@@ -93,5 +98,28 @@ describe("pnpm eval", () => {
 
     expect(model.doGenerateCalls).toHaveLength(0);
     expect(process.exitCode).toBe(1);
+  });
+
+  it("ends with the change that is noise for the scores of the run", async () => {
+    // 2 runs of one case, each a reply and its judgement.
+    const reply = { text: "Hello" };
+    vi.mocked(routeModel).mockImplementation((route) =>
+      route === "anthropic/large"
+        ? scriptedModel(
+            ...[1, 0.5].map((score) => ({
+              text: JSON.stringify({ reason: "Fine.", score }),
+            })),
+          )
+        : scriptedModel(reply, reply),
+    );
+
+    await main(["--task", "chat", "--only", "refund", "--runs", "2"]);
+
+    // The deviation is 0.25, so 1.96 * 0.25 * sqrt(2 / 2).
+    expect(printed.at(-1)).toContain("**Overall mean: 0.75**");
+    expect(printed.at(-1)).toContain("The standard error is 0.18");
+    expect(printed.at(-1)).toMatch(
+      /a change under 0\.49 is noise at this size$/,
+    );
   });
 });
