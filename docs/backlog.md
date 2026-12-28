@@ -804,3 +804,18 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Complete the weekly steps** (nit, filed automatically). `docs/routing.md` doesn't say what to do when `--collect` skips one of the 10 lowest cases, and its `--collect 33` stops covering every case once there are more. Fix: take the next lowest case, and ask for the current number of cases.
 - [ ] **Date the chat's tie** (nit, filed automatically). In `docs/routing.md`, the text above the routes says that the reasons come from 2026-12-24, but the chat's tie comes from the larger sets of 2026-12-28. Fix: say so there.
 - [ ] **Name the right judge in a test** (nit, filed automatically). A comment in `cli/routes.test.ts` still says that the small model judges. Fix: say the large one.
+
+### The gate and the scoreboard (from the review of WB-77, PR #209)
+
+- [ ] **Deploy every commit of a push.** The `ignoreCommand` in `vercel.json` compares only the last commit, so code that is pushed to `main` together with a later scoreboard-only commit isn't deployed. Fix: compare with `VERCEL_GIT_PREVIOUS_SHA`, and build when that commit isn't in the shallow clone.
+- [ ] **Never save 0 reverts by mistake.** `report --json` in `scripts/fleet.mjs` counts the reverts in the local `.fleet.json`, so on a machine without it, it saves 0. Fix: refuse `--json` when no task of the branch is in that file.
+- [ ] **Name the workflow's trigger.** Task 51 in `docs/eval-tasks.md` doesn't forbid `pull_request_target`, which can give a fork's code the API key. Fix: ask for `pull_request`, and for the check that `head.repo.full_name` is this repository.
+- [ ] **Keep raw errors out of the comment.** When a case has no score, `gate` in `src/lib/eval.ts` puts the provider's error in the public comment, and it can name the account. Fix: point to the job's log, which already prints it.
+- [ ] **Complete task 51's permissions** (nit, filed automatically). `docs/eval-tasks.md` doesn't name `contents: read` for the pull request job, or `persist-credentials: false`, which keeps the token out of git's configuration. Fix: add both.
+- [ ] **Rebase before the nightly push** (nit, filed automatically). Task 51 doesn't say what to do when `main` moves during the run, so the push fails and the run is lost. Fix: ask for a rebase first.
+- [ ] **Round the mean less** (nit, filed automatically). `gate` in `src/lib/eval.ts` rounds to 3 decimals, so 0.6996 passes. Fix: round to 9.
+- [ ] **Show a dash without scores** (nit, filed automatically). When every case fails to run, the report in `src/lib/eval.ts` shows `NaN`. Fix: print a dash.
+- [ ] **Compare runs of the same model** (nit, filed automatically). `cli/eval.ts` compares with a task's last recorded run even if another route answered it. Fix: match the route too.
+- [ ] **Refuse `--prompt` with `--gate` or `--record`** (nit, filed automatically). They start from an empty database, so `cli/eval.ts` says that the prompt doesn't exist. Fix: refuse them together in `readArgs`.
+- [ ] **Open the pull request of a reverted task** (nit, filed automatically). If `gh issue reopen` fails in `scripts/fleet.mjs`, the issue stays closed and `openCloudPulls` skips its fix. Fix: let tasks with a fix session through.
+- [ ] **Show a single run as a dot** (nit, filed automatically). `src/components/eval-scoreboard.tsx` draws the line only from 2 runs, because a lone dot looked like a mistake. Fix: draw it with a baseline, if anyone misses it.
