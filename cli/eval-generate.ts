@@ -164,7 +164,10 @@ const DOCUMENT_INSTRUCTIONS = `You write one realistic business document to test
 - Keep it short: at most 120 words, or 4 lines for an invoice. Write only what the record needs, and one or two more facts.
 - Invent the people and companies, and use .example for every domain. Date it in late 2026.
 - Make it differ from the documents in <existing> in company, layout, currency or country, and wording. Make one or two fields take care to read, such as a date in another format, or an amount that isn't the total.
-- The record holds only what the document states, and null for what it doesn't. Check that every amount adds up.`;
+- The record holds only what the document states, and null for what it doesn't. Write each requirement and the payment terms as the fewest words that identify them, copied exactly from the document, such as "PostgreSQL". Check that every amount adds up.`;
+
+// A right extraction can word these in many ways, so a label can't hold them.
+const FREE_TEXT = ["summary", "actionItems", "requests", "responsibilities"];
 
 async function documentCandidates(model: Model, count: number) {
   const labels = Object.values(await readLabels());
@@ -176,7 +179,7 @@ async function documentCandidates(model: Model, count: number) {
     const Candidate = z.object({
       id: CaseId,
       document: z.string(),
-      record: schemas[kind] as z.ZodType,
+      record: schemas[kind] as z.ZodObject,
     });
     const { id, document, record } = await write(
       model,
@@ -184,10 +187,13 @@ async function documentCandidates(model: Model, count: number) {
       DOCUMENT_INSTRUCTIONS,
       { kind, existing },
     );
-    existing.push(record);
+    const label = Object.fromEntries(
+      Object.entries(record).filter(([field]) => !FREE_TEXT.includes(field)),
+    );
+    existing.push(label);
     const file = `${kind}-${id}.${kind === "email" ? "txt" : "html"}`;
     files[file] = document;
-    expected[file] = { kind, expected: record, source: "synthetic" };
+    expected[file] = { kind, expected: label, source: "synthetic" };
   }
   return { ...files, "expected.json": toJson(expected) };
 }
