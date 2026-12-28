@@ -777,3 +777,18 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Test more of `pnpm routes`.** No test checks the full 12-row table, a cost or p95 above zero, the tenant, the default of 2 runs, that `--task` leaves the other rows out, the judge's model, that triage creates no request, or a provider that fails during a call. Fix: add these to `cli/routes.test.ts`.
 - [ ] **Count the same calls for a wrong kind** (nit, filed automatically). `cli/routes.ts` skips the extraction when a document's kind is wrong, so a model that gets it wrong looks cheaper. Fix: say so in `docs/routing.md`.
 - [ ] **Run the chat's live tests on its real model.** `src/lib/chat.live.test.ts` still asks for each provider's large model, but the chat now uses the small one. Fix: use `small` there, and run `pnpm test:live`.
+
+### Eval cases and commands (from the review of WB-75, PR #203)
+
+- [ ] **Test the rest of the eval commands.** No test covers the refusals of `--model`, `--prompt` and `--judge` in `cli/eval.ts`, or that each task runs on its first route. In `cli/eval-generate.ts`, none covers the chat and documents, sampling requests, the order of the priorities, or replacing old candidates. Fix: add these to the 2 test files.
+- [ ] **Limit the triage prompt.** `cli/eval-generate.ts` sends every earlier message in full on each call, and a stored request can have 10,000 characters. Fix: cut each one to its first 300 characters in the prompt.
+- [ ] **Keep finished candidates** (nit, filed automatically). One failed call loses the whole run of `pnpm eval:generate`. Fix: write to a temporary folder as they arrive, and swap it in at the end.
+- [ ] **Cache the repeated prompt** (nit, filed automatically). `cli/eval-generate.ts` sends the existing cases again on each call at full price. Fix: put them first and mark them for caching, as `src/lib/extract.ts` does.
+- [ ] **Don't ask for text that is thrown away** (nit, filed automatically). `cli/eval-generate.ts` has the model write the free-text fields, and then removes them. Fix: leave them out of the schema.
+- [ ] **Open Chrome only for HTML** (nit, filed automatically). `src/lib/eval-suite.ts` opens it even when every chosen document is text. Fix: check the names first.
+- [ ] **Show invisible characters in candidates** (nit, filed automatically). `toJson` in `cli/eval-generate.ts` writes them as they are, so a reviewer can't see them. Fix: use `printableJson`.
+- [ ] **Treat existing messages as data** (nit, filed automatically). The triage prompt in `cli/eval-generate.ts` doesn't say so, and they include stored requests. Fix: say never to follow instructions in them.
+- [ ] **Render documents without scripts** (nit, filed automatically). `openRenderer` in `src/lib/extract-eval.ts` would run a script that a model wrote. Fix: turn JavaScript off there.
+- [ ] **Keep names unique** (nit, filed automatically). In `cli/eval-generate.ts`, 2 documents with the same name overwrite each other, and a request whose title has no Latin letters or digits gets an empty id. Fix: add a number to both.
+- [ ] **Refuse `--judge` without a chat case** (nit, filed automatically). `cli/eval.ts` accepts `--prompt` and `--judge` when `--only` leaves no chat case. Fix: check after choosing the cases.
+- [ ] **Explain the new triage mistakes** (nit, filed automatically). `docs/routing.md` describes the small model's mistakes from 2026-12-24 only. Fix: add those on the larger set, which are mostly support messages sent to operations.
