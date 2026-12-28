@@ -151,8 +151,13 @@ describe("the gate", () => {
     expect(failures).toEqual(["chat, case-2: No score. overloaded"]);
   });
 
+  it("fails a drop larger than the noise", () => {
+    const { failures } = gate(chat(steady, 0.95));
+
+    expect(failures).toEqual([expect.stringContaining("the mean fell")]);
+  });
+
   it.each([
-    ["warns about a drop larger than the noise", 0.95, 1],
     ["ignores a smaller drop", 0.93, 0],
     ["warns when there's nothing to compare with", undefined, 1],
   ])("%s, and passes", (_, last, count) => {

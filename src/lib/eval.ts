@@ -315,14 +315,13 @@ export function gate({ task, results, last }: TaskRun) {
       `${task}: the mean is ${mean.toFixed(3)}, under ${GATE_MEAN}.`,
     );
   }
-  const warnings: string[] = [];
-  if (!last) warnings.push(`${task}: no recorded run to compare with.`);
   const noise = detectable(deviation, scores);
   if (last && last.mean - mean > noise) {
-    warnings.push(
+    failures.push(
       `${task}: the mean fell from ${last.mean.toFixed(2)} to ${mean.toFixed(2)}, and only ${noise.toFixed(2)} of that can be noise.`,
     );
   }
+  const warnings = last ? [] : [`${task}: no recorded run to compare with.`];
   return { failures, warnings };
 }
 
