@@ -1,0 +1,122 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Tax Invoice CMS-26-0893</title>
+    <style>
+      body {
+        font-family: Georgia, serif;
+        margin: 40px;
+        color: #1d2b36;
+      }
+      h1 {
+        color: #0b5b73;
+        font-size: 26px;
+        margin: 0;
+      }
+      .top {
+        border-bottom: 3px solid #0b5b73;
+        padding-bottom: 10px;
+        margin-bottom: 18px;
+      }
+      .meta td {
+        padding: 2px 14px 2px 0;
+        font-size: 14px;
+      }
+      table.items {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 16px;
+        font-size: 14px;
+      }
+      table.items th {
+        background: #e4f1f5;
+        text-align: left;
+        padding: 6px;
+        border-bottom: 1px solid #0b5b73;
+      }
+      table.items td {
+        padding: 6px;
+        border-bottom: 1px solid #ccd;
+      }
+      td.n,
+      th.n {
+        text-align: right;
+      }
+      .tot {
+        margin-left: auto;
+        margin-top: 14px;
+        font-size: 14px;
+      }
+      .tot td {
+        padding: 3px 8px;
+      }
+      .note {
+        font-size: 12px;
+        color: #555;
+        margin-top: 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <h1>TAX INVOICE</h1>
+      <div>Coastline Marine Services Pty Ltd<br />Fremantle WA, Australia</div>
+    </div>
+    <table class="meta">
+      <tr>
+        <td><b>Invoice no.</b></td>
+        <td>CMS-26-0893</td>
+        <td><b>Invoice date</b></td>
+        <td>17 November 2026</td>
+      </tr>
+      <tr>
+        <td><b>Customer</b></td>
+        <td>Bluegum Charters</td>
+        <td><b>Payment due</b></td>
+        <td>1 December 2026</td>
+      </tr>
+    </table>
+    <table class="items">
+      <tr>
+        <th>Description</th>
+        <th class="n">Qty</th>
+        <th class="n">Unit price (AUD)</th>
+        <th class="n">Amount (AUD)</th>
+      </tr>
+      <tr>
+        <td>Antifoul application (per metre of hull)</td>
+        <td class="n">12</td>
+        <td class="n">95.00</td>
+        <td class="n">1,140.00</td>
+      </tr>
+      <tr>
+        <td>Zinc anodes</td>
+        <td class="n">6</td>
+        <td class="n">42.50</td>
+        <td class="n">255.00</td>
+      </tr>
+      <tr>
+        <td>Returning customer discount</td>
+        <td class="n"></td>
+        <td class="n"></td>
+        <td class="n">-105.00</td>
+      </tr>
+    </table>
+    <table class="tot">
+      <tr>
+        <td>Subtotal (excl. GST)</td>
+        <td class="n">1,290.00</td>
+      </tr>
+      <tr>
+        <td>GST 10%</td>
+        <td class="n">129.00</td>
+      </tr>
+      <tr>
+        <td><b>Total payable (AUD)</b></td>
+        <td class="n"><b>1,419.00</b></td>
+      </tr>
+    </table>
+    <p class="note">Payment within 14 days of the invoice date.</p>
+  </body>
+</html>

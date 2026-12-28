@@ -4,7 +4,9 @@ On 2026-12-23, agents worked on 50 issues, #77 to #126, and `node scripts/fleet.
 
 ## Numbers
 
-`node scripts/fleet.mjs report` printed the first four rows. The others come from the pull requests and CI.
+`node scripts/fleet.mjs report` printed the first four rows. The others come from the pull requests and CI. With `--json`, it also saves its numbers in `content/eval/fleet.json`, which `/admin/evals` shows, and `--branch` picks an earlier day's fleet.
+
+The queue's check used to end with the chat's `answer` cases. It now runs the smoke gate of `pnpm eval` on all 3 tasks.
 
 | Measure                             | Result                                            |
 | ----------------------------------- | ------------------------------------------------- |

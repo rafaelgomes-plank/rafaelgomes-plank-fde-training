@@ -23,14 +23,21 @@ afterAll(async () => {
 
 describe.skipIf(!getEnv().ANTHROPIC_API_KEY)("live eval", () => {
   // One case of each kind.
-  for (const id of ["delivery-cost", "lost-laptop", "off-topic-essay"]) {
-    it(`the small model scores at least 0.7 on ${id}`, async () => {
+  for (const id of [
+    "delivery-cost",
+    "lost-laptop",
+    "off-topic-essay",
+    "swap-colour",
+    "alarm-code",
+  ]) {
+    it(`the chat scores at least 0.7 on ${id}`, async () => {
       const golden = (await readGolden()).find((each) => each.id === id)!;
-      const model = taskModel("judge");
+      const chat = taskModel("chat");
+      const judgeModel = taskModel("judge");
 
       const graded = await Promise.all(
         Array.from({ length: RUNS }, async () =>
-          judge(golden, await answer(golden, PROMPT, model), model),
+          judge(golden, await answer(golden, PROMPT, chat), judgeModel),
         ),
       );
 

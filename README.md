@@ -32,8 +32,9 @@ and latency on `/admin/traces`.
 
 Before a version gets traffic, grade it with `pnpm eval --prompt
 workbot/system@2`, and compare its scores with the live version's. A judge model
-scores the replies to the 12 cases in `content/eval/golden.json`. Scores vary
-between runs, so read the spread before trusting a small difference.
+scores the replies to the cases in `content/eval/golden.json`. Scores vary
+between runs, so read the spread before trusting a small difference. Recorded
+runs are on `/admin/evals`.
 
 ## Rehearse an outage
 

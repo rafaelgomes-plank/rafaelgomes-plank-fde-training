@@ -13,7 +13,12 @@ import { cliModel } from "@/lib/cli-model";
 import { getConfig } from "@/lib/config";
 import { getEnv } from "@/lib/env";
 import { anthropic, claudeCli, openai, type Provider } from "@/lib/providers";
-import { SimulatedOutage, traced } from "@/lib/tracing";
+import {
+  SimulatedOutage,
+  traceContext,
+  traced,
+  withTrace,
+} from "@/lib/tracing";
 
 export type Model = ReturnType<typeof traced>;
 
@@ -123,6 +128,12 @@ export function withFallback([first, ...rest]: Model[]): Model {
     }
     throw failure;
   }
+  // Marks the call's trace with the model that it stands in for.
+  function standIn<T>(call: () => T): T {
+    const context = traceContext();
+    if (!context) return call();
+    return withTrace({ ...context, stoodInFor: first.modelId }, call);
+  }
   return wrapLanguageModel({
     model: first,
     middleware: {
@@ -130,12 +141,12 @@ export function withFallback([first, ...rest]: Model[]): Model {
       wrapGenerate: ({ doGenerate, params }) =>
         firstAnswer([
           doGenerate,
-          ...rest.map((model) => () => model.doGenerate(params)),
+          ...rest.map((model) => () => standIn(() => model.doGenerate(params))),
         ]),
       wrapStream: ({ doStream, params }) =>
         firstAnswer([
           doStream,
-          ...rest.map((model) => () => model.doStream(params)),
+          ...rest.map((model) => () => standIn(() => model.doStream(params))),
         ]),
     },
   });

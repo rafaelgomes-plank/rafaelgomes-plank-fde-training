@@ -15,7 +15,10 @@ import {
 import { discard, listInbox, receive, updateItem } from "@/lib/inbox";
 import { clearInbox } from "@/lib/test-db";
 
-vi.mock("next/cache", () => ({ refresh: vi.fn() }));
+vi.mock("next/cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/cache")>()),
+  refresh: vi.fn(),
+}));
 
 vi.mock("@/inngest/client", () => ({ inngest: { send: vi.fn() } }));
 

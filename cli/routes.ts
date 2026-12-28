@@ -1,30 +1,20 @@
-import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs, styleText } from "node:util";
 
-import { NoObjectGeneratedError, NoOutputGeneratedError } from "ai";
-import { z } from "zod";
-
-import { classify } from "@/lib/classify";
 import { closeDatabase, query } from "@/lib/db";
 import { getEnv } from "@/lib/env";
-import { ANSWER_TRACE, grade, readGolden, stats, type Stats } from "@/lib/eval";
-import { ExtractError, inPool } from "@/lib/extract";
+import { stats, type Stats } from "@/lib/eval";
 import {
-  cell,
-  evalSource,
-  openRenderer,
-  readLabels,
-  scoreDocument,
-} from "@/lib/extract-eval";
-import { InvalidTriageError, triage } from "@/lib/intake";
-import type { Model } from "@/lib/models";
+  EVAL_TASK_NAMES,
+  EVAL_TASKS,
+  type EvalCase,
+  type EvalTask,
+} from "@/lib/eval-suite";
+import { inPool } from "@/lib/extract";
+import { cell } from "@/lib/extract-eval";
 import { printable } from "@/lib/printable";
-import { CHAT_PROMPT, leadingPrompt } from "@/lib/prompts";
-import { RequestPriority, RequestTeam } from "@/lib/request-model";
-import { routeModel, routesFor } from "@/lib/routing";
-import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
-import { type RouteTraces, routeTraces, withTrace } from "@/lib/tracing";
+import { routeModel } from "@/lib/routing";
+import { type RouteTraces, routeTraces } from "@/lib/tracing";
 
 const TENANT = "routes";
 const DEFAULT_RUNS = "2";
@@ -40,98 +30,21 @@ const KEYS = {
 
 type Provider = keyof typeof KEYS;
 
-export const IntakeCases = z.array(
-  z.object({
-    id: z.string().min(1),
-    message: z.string().min(1),
-    team: z.enum(RequestTeam),
-    priority: z.enum(RequestPriority),
-  }),
-);
-
-// Answers one case with the model, and scores it from 0 to 1.
-type Case = (model: Model) => Promise<number>;
-
-async function chatCases(): Promise<Case[]> {
-  const judge = routeModel(routesFor("judge")[0]);
-  const prompt = await leadingPrompt(CHAT_PROMPT, CUSTOMER_PROMPT);
-  return (await readGolden()).map((golden) => async (model) => {
-    const run = await grade(golden, prompt, { model, judge }, TENANT);
-    if ("error" in run) throw new Error(run.error);
-    return run.score;
-  });
-}
-
-async function extractCases(): Promise<Case[]> {
-  const labels = Object.entries(await readLabels());
-  const renderer = await openRenderer();
-  try {
-    return await inPool(
-      labels,
-      PARALLEL_CASES,
-      async ([document, label]): Promise<Case> => {
-        const source = await evalSource(renderer, document, label.kind);
-        return async (model) => {
-          if ((await classify(source, model)) !== label.kind) return 0;
-          const { right } = await scoreDocument(source, label, model);
-          return right.length / Object.keys(label.expected).length;
-        };
-      },
-    );
-  } finally {
-    await renderer.close();
-  }
-}
-
-async function triageCases(): Promise<Case[]> {
-  const text = await readFile("content/eval/intake.json", "utf8");
-  return IntakeCases.parse(JSON.parse(text)).map(
-    ({ message, team, priority }) =>
-      async (model) => {
-        const got = await triage(message, model);
-        return (
-          (got.team === team ? 0.5 : 0) + (got.priority === priority ? 0.5 : 0)
-        );
-      },
-  );
-}
-
-const TASKS = {
-  chat: { trace: ANSWER_TRACE, load: chatCases },
-  extract: { trace: "routes.extract", load: extractCases },
-  triage: { trace: "routes.triage", load: triageCases },
-};
-
-type Task = keyof typeof TASKS;
-
-// The model answered, but with nothing the feature could use.
-function isInvalidAnswer(error: unknown): boolean {
-  return (
-    error instanceof ExtractError ||
-    error instanceof InvalidTriageError ||
-    NoObjectGeneratedError.isInstance(error) ||
-    NoOutputGeneratedError.isInstance(error)
-  );
-}
-
 type Measured = Stats & RouteTraces & { cases: number };
 
 async function measure(
-  task: Task,
+  task: EvalTask,
   route: string,
-  cases: Case[],
+  cases: EvalCase[],
   since: Date,
 ): Promise<Measured> {
   const model = routeModel(route);
-  const { trace } = TASKS[task];
-  const scores = await withTrace({ tenant: TENANT, name: trace }, () =>
-    inPool(cases, PARALLEL_CASES, (score) =>
-      score(model).catch((error) => {
-        if (isInvalidAnswer(error)) return 0;
-        throw error;
-      }),
-    ),
-  );
+  const { trace } = EVAL_TASKS[task];
+  const scores = await inPool(cases, PARALLEL_CASES, async ({ run }) => {
+    const got = await run(model);
+    if ("error" in got) throw new Error(got.error);
+    return got.score;
+  });
   const traces = await routeTraces(
     { tenant: TENANT, name: trace, model: model.modelId },
     since,
@@ -202,7 +115,7 @@ function readArgs(argv: string[]) {
     );
   }
   return {
-    tasks: chosen("task", values.task, Object.keys(TASKS) as Task[]),
+    tasks: chosen("task", values.task, EVAL_TASK_NAMES),
     providers: chosen(
       "provider",
       values.provider,
@@ -217,8 +130,9 @@ async function run(argv: string[]) {
   // The database's clock, which also dates the traces.
   const [{ since }] = await query<{ since: Date }>("SELECT now() AS since");
   const rows = tasks.flatMap((task) => {
-    let loading: Promise<Case[]> | undefined;
-    const load = () => (loading ??= TASKS[task].load());
+    let loading: Promise<EvalCase[]> | undefined;
+    const load = () =>
+      (loading ??= EVAL_TASKS[task].load({ tenant: TENANT, keep: () => true }));
     return providers.flatMap((provider) =>
       ["small", "large"].map((size) => ({
         task,

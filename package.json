@@ -19,6 +19,8 @@
     "inngest": "inngest-cli dev -u http://localhost:3000/api/inngest",
     "extract:eval": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/extract-eval.ts",
     "eval": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/eval.ts",
+    "eval:calibrate": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/eval-calibrate.ts",
+    "eval:generate": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/eval-generate.ts",
     "routes": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/routes.ts",
     "lint": "eslint",
     "format": "prettier --write .",

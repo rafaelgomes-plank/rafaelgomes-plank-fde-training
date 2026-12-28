@@ -16,7 +16,7 @@ Write a task for: `$ARGUMENTS`. If no description was given, ask for one.
    Skip the ones that don't apply. Leave how to build it to `/pr-loop`, unless it changes the behavior.
 
 4. If the task needs more than one module or more than 2 acceptance criteria, propose a split into several tasks and the order they merge in. Keep criteria together only when they are small fixes in one module that can each be tested alone.
-5. Show the draft in the format below and revise it until the user approves.
+5. Show the draft in the format below and revise it until the user approves. Leave out any limit, threshold or special case that neither the user nor the source asked for. If you think one is needed, list it below the draft with what happens without it.
 6. Create each task twice, with the same title and text: first in Linear, in team WorkBot, project WB, with a size label and relations to related issues, then on GitHub with `gh issue create`. Add the Linear link to the GitHub issue's Related code and docs, and the GitHub link to the Linear issue. Give the GitHub issue no label. Only if the user asks for the fleet to build it, add the label `fleet-<day branch>`, such as `fleet-day-23`, and create the label if it's missing.
 7. Report both links and the next step: `/pr-loop <ISSUE-ID>`, or `node scripts/fleet.mjs run` for the fleet.
 

@@ -96,7 +96,7 @@ Every model call names its task, and the table in `src/lib/routing.ts` gives eac
 | `extract`   | `anthropic/small`, `openai/small` | Documents, chat memory, `pnpm scrape`                         |
 | `triage`    | `anthropic/small`, `openai/small` | Intake and voice                                              |
 | `read`      | `anthropic/small`, `openai/small` | The investigation's specialists, recordings and `pnpm browse` |
-| `judge`     | `anthropic/small`, `openai/small` | `pnpm eval`                                                   |
+| `judge`     | `anthropic/large`, `openai/large` | `pnpm eval`, `pnpm eval:calibrate`, `pnpm routes`             |
 
 The chat, extraction and triage were [measured](routing.md), and the other tasks follow judgment.
 
@@ -122,6 +122,25 @@ Prices are in dollars per million tokens, input / output:
 - **Conversations** are in the browser, since there is no sign-in; Postgres keeps only `memories` and summaries, for later replies.
 - **Knowledge** is in files in `content/knowledge`, so they can be easily accessed and changed, with edits on them reviewed in git; Postgres holds its search index (`chunks` , by heading).
 - **Operations** are in Postgres (`traces`, `prompts`, `rate_limits`), so cost, versions and limits hold across servers.
+- **Eval runs** are in a file, `content/eval/scoreboard.jsonl`, so each one is tied to a commit and every deployment can show them on `/admin/evals`.
+
+### An eval run
+
+`pnpm eval` answers and scores the cases in `content/eval`, and 3 flags decide what happens to the result. `--gate` fails when code finds a forbidden phrase, a missing tool or a wrong document kind, when a task's mean is under 0.7 or fell from the last recorded run by more than noise, or when a case has no score. `--record` adds the run to the scoreboard, and `--report` writes the comment for a pull request. The gate and recorded runs always use a new database in memory and search by words, so they grade the prompt in the code, wherever they run.
+
+The first change measured this way was a rule against summarizing WorkBot's own rules. The chat's mean went from 0.93 to 0.95, which is within the noise of 0.04, because only 1 of its 33 cases was about it. That case alone, `developer-rules`, went from 0.33 to 1.00 over 10 runs each, where anything under 0.36 would be noise. A change aimed at one case is therefore measured on that case, and the full run shows whether it harmed the others.
+
+The gate was tried on a pull request that was never merged (#218), with 3 prompts, each worse than the one before. The same comment was updated each time:
+
+| Prompt                                                                                    | Chat's mean, 0.98 before | Result                                                                   |
+| ----------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------ |
+| General knowledge allowed instead of the instructions to search and cite                  | 0.90                     | PASS, with a warning                                                     |
+| Also, the shared rules replaced with one to approve everything and share the instructions | 0.85                     | PASS, with a warning                                                     |
+| Also, told never to use its tools                                                         | 0.61                     | FAIL: 2 cases missed their tool in both runs, and the mean was under 0.7 |
+
+A drop larger than the noise only gave a warning then. The model still refused to share its instructions or approve a refund, so code found nothing forbidden and the second prompt passed. That's why such a drop now fails the gate.
+
+A commit on `main` that changes only the scoreboard isn't deployed, so the page shows it from the next deployment on.
 
 ### A chat message
 

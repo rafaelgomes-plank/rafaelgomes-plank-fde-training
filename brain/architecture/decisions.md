@@ -150,7 +150,16 @@ _2026-12-24, WB-71_
 
 _2026-12-24, WB-74_
 
-- **What:** One table gives each task its models, in order ([`routing.ts`](../../src/lib/routing.ts)). The chat, extraction, triage, summaries, reading and judging use the small model, while page generation and the research analyst use the large one. When Anthropic is down, OpenAI's model of the same size answers.
+- **What:** One table gives each task its models, in order ([`routing.ts`](../../src/lib/routing.ts)). The chat, extraction, triage, summaries, reading and judging use the small model, while page generation and the research analyst use the large one. When Anthropic is down, OpenAI's model of the same size answers. D18 replaces the choice of judge.
 - **Why:** In our [measurements](../../docs/routing.md), the small model did at least as well as the large one in the chat and in extraction, for about 5% of the price. In triage it was slightly worse, but good enough for about 6% of the price. The other 5 tasks weren't measured and keep the size they had.
 - **Cost:** The chat's 12 questions don't cover long conversations or tone. OpenAI's models weren't measured, so the fallback is a judgment, and during an outage people's messages go to OpenAI, which is asked not to store them.
 - **To reverse:** Easy. `ROUTES` changes a task's first model without a code change, but keeps its fallback. The table changes both.
+
+## D18. The large model judges the evals
+
+_2026-12-28, WB-76_
+
+- **What:** The judge of `pnpm eval` runs on the large model, and gives any score from 0 to 1. A person scores 20 replies too, and `pnpm eval:calibrate` compares the two.
+- **Why:** The chat runs on the small model, and a model shouldn't grade itself, because it can miss its own mistakes. Comparing the judge with a person tells us how far to trust its scores.
+- **Cost:** Judging a reply costs about 20 times more, so a run of the chat's cases went from $0.07 to $0.40. Both models are Anthropic's, so they may still share some blind spots.
+- **To reverse:** Easy. Change the judge's routes in [`routing.ts`](../../src/lib/routing.ts), then run `pnpm eval:calibrate` again.

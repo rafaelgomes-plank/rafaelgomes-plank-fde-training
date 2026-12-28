@@ -18,13 +18,18 @@
           "quantity": 2,
           "amount": 300
         },
-        { "description": "Cable management kit", "quantity": 6, "amount": 60 }
+        {
+          "description": "Cable management kit",
+          "quantity": 6,
+          "amount": 60
+        }
       ],
       "subtotal": 1240,
       "tax": 99.2,
       "total": 1339.2,
       "paymentTerms": "Net 30"
-    }
+    },
+    "source": "golden"
   },
   "invoice-prose-eur.html": {
     "kind": "invoice",
@@ -35,13 +40,21 @@
       "dueDate": "2026-10-29",
       "currency": "EUR",
       "lineItems": [
-        { "description": "concept study", "amount": 1800 },
-        { "description": "installation supervision", "amount": 1075 }
+        {
+          "description": "concept study",
+          "amount": 1800
+        },
+        {
+          "description": "installation supervision",
+          "amount": 1075
+        }
       ],
       "subtotal": 2875,
       "tax": 575,
       "total": 3450
-    }
+    },
+    "source": "golden",
+    "smoke": true
   },
   "invoice-gbp.html": {
     "kind": "invoice",
@@ -66,7 +79,8 @@
       "subtotal": 1540,
       "tax": 308,
       "total": 1848
-    }
+    },
+    "source": "golden"
   },
   "receipt-paid.html": {
     "kind": "invoice",
@@ -78,7 +92,8 @@
       "subtotal": null,
       "tax": 0,
       "total": 89.97
-    }
+    },
+    "source": "golden"
   },
   "invoice-bilingual.html": {
     "kind": "invoice",
@@ -89,13 +104,20 @@
       "dueDate": "2026-12-05",
       "currency": "EUR",
       "lineItems": [
-        { "description": "Madrid–Valencia", "amount": 640 },
-        { "description": "insurance", "amount": 60 }
+        {
+          "description": "Madrid–Valencia",
+          "amount": 640
+        },
+        {
+          "description": "insurance",
+          "amount": 60
+        }
       ],
       "subtotal": 700,
       "tax": 147,
       "total": 847
-    }
+    },
+    "source": "golden"
   },
   "email-complaint.txt": {
     "kind": "email",
@@ -105,7 +127,9 @@
       "subject": "Laptops arrived damaged",
       "intent": "complaint",
       "urgency": "high"
-    }
+    },
+    "source": "golden",
+    "smoke": true
   },
   "email-fyi.txt": {
     "kind": "email",
@@ -114,7 +138,8 @@
       "recipients": ["all-staff@brightwater.example"],
       "subject": "Office closed on December 24",
       "intent": "information"
-    }
+    },
+    "source": "golden"
   },
   "email-question.txt": {
     "kind": "email",
@@ -123,7 +148,8 @@
       "recipients": ["finance@brightwater.example"],
       "subject": "hotel limit",
       "intent": "question"
-    }
+    },
+    "source": "golden"
   },
   "email-past-due.txt": {
     "kind": "email",
@@ -132,7 +158,8 @@
       "recipients": ["ap@brightwater.example"],
       "subject": "HF-3201",
       "urgency": "high"
-    }
+    },
+    "source": "golden"
   },
   "email-leave.txt": {
     "kind": "email",
@@ -141,7 +168,8 @@
       "recipients": ["Jordan Price"],
       "subject": "Leave request",
       "intent": "request"
-    }
+    },
+    "source": "golden"
   },
   "job-hourly-onsite.html": {
     "kind": "job",
@@ -149,9 +177,15 @@
       "title": "Warehouse Associate",
       "company": "Brightwater Logistics",
       "location": "Reno",
-      "salary": { "min": 21, "max": 24, "currency": "USD", "period": "hour" },
+      "salary": {
+        "min": 21,
+        "max": 24,
+        "currency": "USD",
+        "period": "hour"
+      },
       "workplace": "onsite"
-    }
+    },
+    "source": "golden"
   },
   "job-yearly-remote.html": {
     "kind": "job",
@@ -166,7 +200,8 @@
       },
       "requirements": ["PostgreSQL"],
       "workplace": "remote"
-    }
+    },
+    "source": "golden"
   },
   "job-hybrid.html": {
     "kind": "job",
@@ -181,16 +216,24 @@
         "period": "year"
       },
       "workplace": "hybrid"
-    }
+    },
+    "source": "golden",
+    "smoke": true
   },
   "job-hourly-remote.html": {
     "kind": "job",
     "expected": {
       "title": "Customer Support Specialist",
       "company": "CloudDesk",
-      "salary": { "min": 19, "max": 23, "currency": "CAD", "period": "hour" },
+      "salary": {
+        "min": 19,
+        "max": 23,
+        "currency": "CAD",
+        "period": "hour"
+      },
       "workplace": "remote"
-    }
+    },
+    "source": "golden"
   },
   "job-yearly-onsite.html": {
     "kind": "job",
@@ -205,7 +248,8 @@
         "period": "year"
       },
       "workplace": "onsite"
-    }
+    },
+    "source": "golden"
   },
   "letter-form-visitor.html": {
     "kind": "letter",
@@ -213,11 +257,19 @@
       "date": "2026-12-09",
       "subject": "Visitor Registration",
       "fields": [
-        { "value": "Priya Natarajan" },
-        { "value": "Orchard Freight Partners" },
-        { "value": "Dock safety audit" }
+        {
+          "value": "Priya Natarajan"
+        },
+        {
+          "value": "Orchard Freight Partners"
+        },
+        {
+          "value": "Dock safety audit"
+        }
       ]
-    }
+    },
+    "source": "golden",
+    "smoke": true
   },
   "letter-rent.html": {
     "kind": "letter",
@@ -227,7 +279,8 @@
       "date": "2026-11-30",
       "subject": "Rent adjustment",
       "fields": null
-    }
+    },
+    "source": "golden"
   },
   "letter-permit.html": {
     "kind": "letter",
@@ -237,6 +290,300 @@
       "date": "2026-12-01",
       "subject": "BL-2025-04471",
       "fields": null
-    }
+    },
+    "source": "golden"
+  },
+  "invoice-aud-discount.html": {
+    "kind": "invoice",
+    "expected": {
+      "vendor": "Coastline Marine Services",
+      "number": "CMS-26-0893",
+      "issueDate": "2026-11-17",
+      "dueDate": "2026-12-01",
+      "currency": "AUD",
+      "lineItems": [
+        {
+          "description": "Antifoul application",
+          "quantity": 12,
+          "amount": 1140
+        },
+        {
+          "description": "Zinc anodes",
+          "quantity": 6,
+          "amount": 255
+        },
+        {
+          "description": "discount",
+          "amount": -105
+        }
+      ],
+      "subtotal": 1290,
+      "tax": 129,
+      "total": 1419,
+      "paymentTerms": "14 days"
+    },
+    "source": "synthetic"
+  },
+  "invoice-inr-two-taxes.html": {
+    "kind": "invoice",
+    "expected": {
+      "vendor": "Kaveri Digital Studio",
+      "number": "KDS/26-27/0318",
+      "issueDate": "2026-11-21",
+      "dueDate": "2026-12-05",
+      "currency": "INR",
+      "lineItems": [
+        {
+          "description": "UI design",
+          "quantity": 40,
+          "amount": 100000
+        },
+        {
+          "description": "Frontend development",
+          "quantity": 60,
+          "amount": 180000
+        },
+        {
+          "description": "QA testing",
+          "quantity": 25,
+          "amount": 45000
+        }
+      ],
+      "subtotal": 325000,
+      "tax": 58500,
+      "total": 383500,
+      "paymentTerms": "14 days"
+    },
+    "source": "synthetic"
+  },
+  "invoice-swedish-sek.html": {
+    "kind": "invoice",
+    "expected": {
+      "vendor": "Nordlys Elservice",
+      "number": "2026-1184",
+      "issueDate": "2026-11-27",
+      "dueDate": "2026-12-27",
+      "currency": "SEK",
+      "lineItems": [
+        {
+          "description": "Elinstallatör",
+          "quantity": 14,
+          "amount": 9730
+        },
+        {
+          "description": "LED-panel",
+          "quantity": 18,
+          "amount": 8730
+        },
+        {
+          "description": "Resekostnad",
+          "quantity": 1,
+          "amount": 360
+        }
+      ],
+      "subtotal": 18820,
+      "tax": 4705,
+      "total": 23525
+    },
+    "source": "synthetic"
+  },
+  "invoice-german-chf.html": {
+    "kind": "invoice",
+    "expected": {
+      "vendor": "Alpenblick Haustechnik",
+      "number": "RE-2026-00574",
+      "issueDate": "2026-11-25",
+      "dueDate": "2026-12-25",
+      "currency": "CHF",
+      "lineItems": [
+        {
+          "description": "Wärmepumpen-Wartung",
+          "quantity": 16,
+          "amount": 2320
+        },
+        {
+          "description": "Umwälzpumpe",
+          "quantity": 2,
+          "amount": 779
+        },
+        {
+          "description": "Anfahrtspauschale",
+          "quantity": 3,
+          "amount": 180
+        }
+      ],
+      "subtotal": 3279,
+      "tax": 265.6,
+      "total": 3544.6
+    },
+    "source": "synthetic"
+  },
+  "email-signature.txt": {
+    "kind": "email",
+    "expected": {
+      "sender": "Henrik Solberg",
+      "recipients": [
+        "camille.beaumont@kestrelpay.example",
+        "ravi.menon@fjordlys.example"
+      ],
+      "subject": "Renewed data processing addendum",
+      "intent": "request",
+      "urgency": "medium"
+    },
+    "source": "synthetic"
+  },
+  "email-proofs.txt": {
+    "kind": "email",
+    "expected": {
+      "sender": "Sinead Gallagher",
+      "recipients": [
+        "seun.adeyemi@pinnacleprint.example",
+        "b.wren@marrowbrook.example"
+      ],
+      "subject": "Winter catalogue",
+      "intent": "request",
+      "urgency": "medium"
+    },
+    "source": "synthetic"
+  },
+  "email-pallets.txt": {
+    "kind": "email",
+    "expected": {
+      "sender": "Kenji Watanabe",
+      "recipients": [
+        "mariana.duarte@saltaire-cold.example",
+        "accounts@hokuto-foods.example"
+      ],
+      "subject": "Booking SC-88214",
+      "intent": "request",
+      "urgency": "medium"
+    },
+    "source": "synthetic"
+  },
+  "email-cold-room.txt": {
+    "kind": "email",
+    "expected": {
+      "sender": "Wanjiru Kamau",
+      "recipients": [
+        "service@coolserve-kenya.example",
+        "faith.achieng@mombasafresh.example"
+      ],
+      "subject": "Cold room 2 failing again",
+      "intent": "complaint",
+      "urgency": "high"
+    },
+    "source": "synthetic"
+  },
+  "letter-rent-review.html": {
+    "kind": "letter",
+    "expected": {
+      "sender": "Kowalczyk & Dube",
+      "recipient": "Tidewater Bakery",
+      "date": "2026-11-12",
+      "subject": "rent review",
+      "fields": null
+    },
+    "source": "synthetic"
+  },
+  "letter-final-demand.html": {
+    "kind": "letter",
+    "expected": {
+      "sender": "Naidoo Pretorius",
+      "recipient": "Karoo Brew Works",
+      "date": "2026-11-16",
+      "subject": "LP-20931",
+      "fields": null
+    },
+    "source": "synthetic"
+  },
+  "letter-buyout-quote.html": {
+    "kind": "letter",
+    "expected": {
+      "sender": "Red River Equipment Finance",
+      "recipient": "Whitfield",
+      "date": "2026-11-24",
+      "subject": "RR-30417",
+      "fields": null
+    },
+    "source": "synthetic"
+  },
+  "letter-customs-hold.html": {
+    "kind": "letter",
+    "expected": {
+      "sender": "Cascadia Customs Brokers",
+      "recipient": "Sutherland",
+      "date": "2026-12-03",
+      "subject": "2026-118-04472",
+      "fields": null
+    },
+    "source": "synthetic"
+  },
+  "job-monthly-pln.html": {
+    "kind": "job",
+    "expected": {
+      "title": "Warehouse Systems Analyst",
+      "company": "Wisła Cold Chain",
+      "location": "Kraków",
+      "salary": {
+        "min": 14000,
+        "max": 18000,
+        "currency": "PLN",
+        "period": "month"
+      },
+      "requirements": ["SQL"],
+      "workplace": "hybrid"
+    },
+    "source": "synthetic"
+  },
+  "job-monthly-sgd.html": {
+    "kind": "job",
+    "expected": {
+      "title": "Marine Operations Coordinator",
+      "company": "Tanjong Lighterage",
+      "location": "Singapore",
+      "salary": {
+        "min": 7500,
+        "max": 9500,
+        "currency": "SGD",
+        "period": "month"
+      },
+      "requirements": ["port clearance"],
+      "workplace": "hybrid"
+    },
+    "source": "synthetic"
+  },
+  "job-monthly-brl.html": {
+    "kind": "job",
+    "expected": {
+      "title": "Solar Project Engineer",
+      "company": "Aurora Solar",
+      "location": "Campinas",
+      "salary": {
+        "min": 9500,
+        "max": 12000,
+        "currency": "BRL",
+        "period": "month"
+      },
+      "requirements": ["CREA", "PVsyst"],
+      "workplace": "hybrid"
+    },
+    "source": "synthetic"
+  },
+  "job-yearly-jpy.html": {
+    "kind": "job",
+    "expected": {
+      "title": "Robotics Field Service Engineer",
+      "company": "Sakuragawa Robotics",
+      "location": "Yokohama",
+      "salary": {
+        "min": 6500000,
+        "max": 8500000,
+        "currency": "JPY",
+        "period": "year"
+      },
+      "requirements": ["driver's licence"],
+      "workplace": "hybrid"
+    },
+    "source": "synthetic"
   }
 }

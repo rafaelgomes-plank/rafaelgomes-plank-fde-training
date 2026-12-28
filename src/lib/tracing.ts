@@ -14,7 +14,13 @@ import { query } from "@/lib/db";
 import { addUsage, costOf, type Usage } from "@/lib/providers";
 
 // Who a call's cost is charged to, why it ran, and the prompt version it used.
-export type TraceContext = { tenant: string; name: string; prompt?: string };
+export type TraceContext = {
+  tenant: string;
+  name: string;
+  prompt?: string;
+  // The model that failed, when this call is its fallback.
+  stoodInFor?: string;
+};
 
 type Model = Extract<LanguageModel, { specificationVersion: "v4" }>;
 type GenerateResult = Awaited<ReturnType<Model["doGenerate"]>>;
@@ -48,8 +54,8 @@ export async function recordTrace(trace: Trace): Promise<void> {
   try {
     await query(
       `INSERT INTO traces
-         (tenant, name, prompt, model, input, output, cached, dollars, ms, ok, error)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+         (tenant, name, prompt, model, input, output, cached, dollars, ms, ok, error, stood_in_for)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         trace.tenant,
         trace.name,
@@ -62,6 +68,7 @@ export async function recordTrace(trace: Trace): Promise<void> {
         Math.round(trace.ms),
         trace.error === undefined,
         trace.error ?? null,
+        trace.stoodInFor ?? null,
       ],
     );
   } catch (error) {
@@ -225,6 +232,20 @@ export async function routeTraces(
     [call.tenant, call.name, call.model, since],
   );
   return traces;
+}
+
+export type Fallback = { stoodInFor: string; model: string; calls: number };
+
+// The calls that another model answered in place of the first one.
+export async function fallbacks(hours: number): Promise<Fallback[]> {
+  return query<Fallback>(
+    `SELECT stood_in_for AS "stoodInFor", model, count(*)::int AS calls
+     FROM traces
+     WHERE ok AND stood_in_for IS NOT NULL
+       AND created_at > now() - make_interval(hours => $1::int)
+     GROUP BY stood_in_for, model ORDER BY calls DESC, stood_in_for, model`,
+    [hours],
+  );
 }
 
 export type TenantSpend = { tenant: string; calls: number; dollars: number };

@@ -777,3 +777,54 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Test more of `pnpm routes`.** No test checks the full 12-row table, a cost or p95 above zero, the tenant, the default of 2 runs, that `--task` leaves the other rows out, the judge's model, that triage creates no request, or a provider that fails during a call. Fix: add these to `cli/routes.test.ts`.
 - [ ] **Count the same calls for a wrong kind** (nit, filed automatically). `cli/routes.ts` skips the extraction when a document's kind is wrong, so a model that gets it wrong looks cheaper. Fix: say so in `docs/routing.md`.
 - [ ] **Run the chat's live tests on its real model.** `src/lib/chat.live.test.ts` still asks for each provider's large model, but the chat now uses the small one. Fix: use `small` there, and run `pnpm test:live`.
+
+### Eval cases and commands (from the review of WB-75, PR #203)
+
+- [ ] **Test the rest of the eval commands.** No test covers the refusals of `--model`, `--prompt` and `--judge` in `cli/eval.ts`, or that each task runs on its first route. In `cli/eval-generate.ts`, none covers the chat and documents, sampling requests, the order of the priorities, or replacing old candidates. Fix: add these to the 2 test files.
+- [ ] **Limit the triage prompt.** `cli/eval-generate.ts` sends every earlier message in full on each call, and a stored request can have 10,000 characters. Fix: cut each one to its first 300 characters in the prompt.
+- [ ] **Keep finished candidates** (nit, filed automatically). One failed call loses the whole run of `pnpm eval:generate`. Fix: write to a temporary folder as they arrive, and swap it in at the end.
+- [ ] **Cache the repeated prompt** (nit, filed automatically). `cli/eval-generate.ts` sends the existing cases again on each call at full price. Fix: put them first and mark them for caching, as `src/lib/extract.ts` does.
+- [ ] **Don't ask for text that is thrown away** (nit, filed automatically). `cli/eval-generate.ts` has the model write the free-text fields, and then removes them. Fix: leave them out of the schema.
+- [ ] **Open Chrome only for HTML** (nit, filed automatically). `src/lib/eval-suite.ts` opens it even when every chosen document is text. Fix: check the names first.
+- [ ] **Show invisible characters in candidates** (nit, filed automatically). `toJson` in `cli/eval-generate.ts` writes them as they are, so a reviewer can't see them. Fix: use `printableJson`.
+- [ ] **Treat existing messages as data** (nit, filed automatically). The triage prompt in `cli/eval-generate.ts` doesn't say so, and they include stored requests. Fix: say never to follow instructions in them.
+- [ ] **Render documents without scripts** (nit, filed automatically). `openRenderer` in `src/lib/extract-eval.ts` would run a script that a model wrote. Fix: turn JavaScript off there.
+- [ ] **Keep names unique** (nit, filed automatically). In `cli/eval-generate.ts`, 2 documents with the same name overwrite each other, and a request whose title has no Latin letters or digits gets an empty id. Fix: add a number to both.
+- [ ] **Refuse `--judge` without a chat case** (nit, filed automatically). `cli/eval.ts` accepts `--prompt` and `--judge` when `--only` leaves no chat case. Fix: check after choosing the cases.
+- [ ] **Explain the new triage mistakes** (nit, filed automatically). `docs/routing.md` describes the small model's mistakes from 2026-12-24 only. Fix: add those on the larger set, which are mostly support messages sent to operations.
+
+### Judge and noise (from the review of WB-76, PR #205)
+
+- [ ] **Test the comparison's table.** No test checks that a row of `pnpm eval:calibrate` shows both scores and the judge's reason. Fix: assert one row in the agreement test of `cli/eval-calibrate.test.ts`.
+- [ ] **Test an unknown case.** `compare` in `cli/eval-calibrate.ts` names an entry whose case doesn't exist, but only the missing score is tested. Fix: add such an entry to that test.
+- [ ] **Test the limits of `--collect`** (nit, filed automatically). No test covers a number that is out of range, or a run that saves nothing, in `cli/eval-calibrate.ts`. Fix: add one case for each.
+- [ ] **Say when there's nothing to compare** (nit, filed automatically). With an empty `labels.json`, or when every judge call fails, `cli/eval-calibrate.ts` prints an average offset of NaN, and an empty file exits with 0. Fix: throw an error when no reply was scored.
+- [ ] **Count only the tools that worked** (nit, filed automatically). `answer` in `src/lib/eval.ts` lists every tool that was called, so a call that failed still satisfies `mustCall`. Fix: take the names from the results that succeeded.
+- [ ] **Show invisible characters in saved replies** (nit, filed automatically). `--collect` in `cli/eval-calibrate.ts` writes them as they are, so the person who scores can't see them. Fix: use `printableJson`.
+- [ ] **Complete the weekly steps** (nit, filed automatically). `docs/routing.md` doesn't say what to do when `--collect` skips one of the 10 lowest cases, and its `--collect 33` stops covering every case once there are more. Fix: take the next lowest case, and ask for the current number of cases.
+- [ ] **Date the chat's tie** (nit, filed automatically). In `docs/routing.md`, the text above the routes says that the reasons come from 2026-12-24, but the chat's tie comes from the larger sets of 2026-12-28. Fix: say so there.
+- [ ] **Name the right judge in a test** (nit, filed automatically). A comment in `cli/routes.test.ts` still says that the small model judges. Fix: say the large one.
+
+### The gate and the scoreboard (from the review of WB-77, PR #209)
+
+- [ ] **Deploy every commit of a push.** The `ignoreCommand` in `vercel.json` compares only the last commit, so code that is pushed to `main` together with a later scoreboard-only commit isn't deployed. Fix: compare with `VERCEL_GIT_PREVIOUS_SHA`, and build when that commit isn't in the shallow clone.
+- [ ] **Never save 0 reverts by mistake.** `report --json` in `scripts/fleet.mjs` counts the reverts in the local `.fleet.json`, so on a machine without it, it saves 0. Fix: refuse `--json` when no task of the branch is in that file.
+- [ ] **Keep raw errors out of the comment.** When a case has no score, `gate` in `src/lib/eval.ts` puts the provider's error in the public comment, and it can name the account. Fix: point to the job's log, which already prints it.
+- [ ] **Round the mean less** (nit, filed automatically). `gate` in `src/lib/eval.ts` rounds to 3 decimals, so 0.6996 passes. Fix: round to 9.
+- [ ] **Show a dash without scores** (nit, filed automatically). When every case fails to run, the report in `src/lib/eval.ts` shows `NaN`. Fix: print a dash.
+- [ ] **Compare runs of the same model** (nit, filed automatically). `cli/eval.ts` compares with a task's last recorded run even if another route answered it. Fix: match the route too.
+- [ ] **Refuse `--prompt` with `--gate` or `--record`** (nit, filed automatically). They start from an empty database, so `cli/eval.ts` says that the prompt doesn't exist. Fix: refuse them together in `readArgs`.
+- [ ] **Open the pull request of a reverted task** (nit, filed automatically). If `gh issue reopen` fails in `scripts/fleet.mjs`, the issue stays closed and `openCloudPulls` skips its fix. Fix: let tasks with a fix session through.
+- [ ] **Show a single run as a dot** (nit, filed automatically). `src/components/eval-scoreboard.tsx` draws the line only from 2 runs, because a lone dot looked like a mistake. Fix: draw it with a baseline, if anyone misses it.
+
+### The eval workflow and the new rule (from the fleet's reviews of PR #213 and #214)
+
+- [ ] **Keep the nightly token to the commit step.** The checkout in `.github/workflows/eval.yml` leaves a token that can write to `main` where the installed packages and the eval can read it. Fix: set `persist-credentials: false`, and run `gh auth setup-git` in the commit step only.
+- [ ] **Test that the policies can still be summarized.** The rule in `src/lib/system-prompt.ts` says "your rules", which could make WorkBot refuse to summarize the return rules. Fix: add a case that asks for them.
+- [ ] **Do the same for the pull request's token** (nit, filed automatically). Its checkout in `.github/workflows/eval.yml` keeps a token that only the comment needs. Fix: set `persist-credentials: false`.
+- [ ] **Skip changes to tests** (nit, filed automatically). `src/lib/**` in `.github/workflows/eval.yml` also matches test files, so changing one runs a paid eval. Fix: leave out `src/lib/**/*.test.ts`.
+- [ ] **Limit how long the jobs run** (nit, filed automatically). A job in `.github/workflows/eval.yml` that hangs holds its runner for 6 hours. Fix: set `timeout-minutes` on both.
+- [ ] **Say when the eval didn't finish** (nit, filed automatically). If it stops before the report, the pull request keeps the comment of an earlier push, which may say PASS. Fix: post a short comment then.
+- [ ] **Run one nightly job at a time** (nit, filed automatically). 2 runs that overlap can conflict on `scoreboard.jsonl`, and the later one is lost. Fix: give the job a `concurrency` group.
+- [ ] **Pin the pnpm action** (nit, filed automatically). `pnpm/action-setup@v6` can change under the same tag, in a job that can write to `main`. Fix: use the commit of that release.
+- [ ] **Leave out a rate that means nothing** (nit, filed automatically). `scripts/fleet.mjs` reports 1,200 merges per hour for day 25, because its 2 merges were 6 seconds apart. Fix: save no rate when they span under 10 minutes.
