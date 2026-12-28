@@ -16,6 +16,7 @@ import {
   type Run,
   summaryLine,
   type TaskRun,
+  verdict,
 } from "@/lib/eval";
 import {
   EVAL_TASK_NAMES,
@@ -35,7 +36,7 @@ import {
 import { routeModel, routesFor } from "@/lib/routing";
 import { readScoreboard, record, SCOREBOARD_PATH } from "@/lib/scoreboard";
 import { CUSTOMER_PROMPT } from "@/lib/system-prompt";
-import { traceTotals } from "@/lib/tracing";
+import { routeTraces, traceTotals } from "@/lib/tracing";
 
 const TENANT = "eval";
 const DEFAULT_RUNS = "3";
@@ -245,12 +246,24 @@ async function run(argv: string[]) {
       `Grading ${task}: ${cases.length} cases, ${args.runs} runs each, answered by ${by}`,
     );
     console.log(`\n## ${task}\n\n${HEADER}`);
+    const since = new Date();
     const before = await spent();
     const results = await evaluate(cases, args.runs, model);
     console.log(`\n${summaryLine(results)}`);
     const entry = recorded.findLast((each) => each.task === task);
-    const last = args.smoke ? entry?.smoke : entry;
-    done.push({ task, results, dollars: (await spent()) - before, last });
+    const { trace } = EVAL_TASKS[task];
+    const call = { tenant: TENANT, name: trace, model: model.modelId };
+    done.push({
+      task,
+      results,
+      runs: args.runs,
+      dollars: (await spent()) - before,
+      p95: args.report === undefined ? 0 : (await routeTraces(call, since)).p95,
+      last: entry && {
+        ...(args.smoke ? entry.smoke : entry),
+        commit: entry.commit,
+      },
+    });
     if (results.some(({ mean }) => mean === undefined)) {
       process.exitCode = 1;
       if (args.record) note(`Not recorded: a ${task} case has no score`);
@@ -268,10 +281,11 @@ async function run(argv: string[]) {
       smoke: figuresOf(results.filter(({ smoke }) => smoke)),
     });
   }
-  const text = report(done);
-  if (args.report !== undefined) await writeFile(args.report, `${text}\n`);
+  if (args.report !== undefined) {
+    await writeFile(args.report, `${report(done)}\n`);
+  }
   if (!args.gate) return;
-  console.log(`\n${text}`);
+  console.log(`\n${verdict(done)}`);
   if (done.some((each) => gate(each).failures.length > 0)) process.exitCode = 1;
 }
 

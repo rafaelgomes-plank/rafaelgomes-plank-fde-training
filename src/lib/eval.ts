@@ -11,7 +11,7 @@ import { caseFields, cell } from "@/lib/extract-eval";
 import type { ChosenPrompt } from "@/lib/prompts";
 import { DEFAULT_MAX_TOKENS } from "@/lib/providers";
 import { RequestPriority, RequestTeam } from "@/lib/request-model";
-import { type Figures, margin } from "@/lib/scoreboard";
+import type { Figures } from "@/lib/scoreboard";
 import { withTrace } from "@/lib/tracing";
 
 export const GOLDEN_PATH = "content/eval/golden.json";
@@ -290,9 +290,12 @@ export function summaryLine(results: Result[]): string {
 export type TaskRun = {
   task: string;
   results: Result[];
+  runs: number;
   dollars: number;
+  // In ms, per call of the model under test.
+  p95: number;
   // The same cases in the last recorded run.
-  last?: Figures;
+  last?: Figures & { commit: string };
 };
 
 const GATE_MEAN = 0.7;
@@ -323,28 +326,35 @@ export function gate({ task, results, last }: TaskRun) {
   return { failures, warnings };
 }
 
-// The pull request's comment.
-export function report(runs: TaskRun[]): string {
+// The failures, the warnings and whether the run passes.
+export function verdict(runs: TaskRun[]): string {
   const gates = runs.map(gate);
   const failures = gates.flatMap((each) => each.failures);
   const warnings = gates.flatMap((each) => each.warnings);
   const section = (title: string, lines: string[]) =>
     lines.length > 0
-      ? [`### ${title}`, lines.map((line) => `- ${line}`).join("\n")]
+      ? [`## ${title}`, lines.map((line) => `- ${line}`).join("\n")]
       : [];
-  const rows = runs.map(({ task, results, dollars }) => {
-    const figures = figuresOf(results);
-    return `| ${task} | ${figures.mean.toFixed(2)} | ±${margin(figures).toFixed(2)} | $${dollars.toFixed(2)} |`;
-  });
   return [
-    "## Evals",
-    [
-      "| Task | Mean | 95% margin | Cost |",
-      "| --- | --- | --- | --- |",
-      ...rows,
-    ].join("\n"),
     ...section("Failures", failures),
     ...section("Warnings", warnings),
     failures.length > 0 ? "**FAIL**" : "**PASS**",
   ].join("\n\n");
+}
+
+// The pull request's comment.
+export function report(done: TaskRun[]): string {
+  const sections = done.flatMap(
+    ({ task, results, runs, dollars, p95, last }) => {
+      const before = last
+        ? ` It was ${last.mean.toFixed(2)} on ${last.commit}.`
+        : "";
+      return [
+        `## ${task}: ${results.length} cases, ${runs} runs each`,
+        [HEADER, ...results.map(row)].join("\n"),
+        `${summaryLine(results)}.${before} It cost $${dollars.toFixed(4)}, and 95% of the model calls took under ${(p95 / 1000).toFixed(1)} s.`,
+      ];
+    },
+  );
+  return [...sections, verdict(done)].join("\n\n");
 }
