@@ -130,6 +130,16 @@ Prices are in dollars per million tokens, input / output:
 
 The first change measured this way was a rule against summarizing WorkBot's own rules. The chat's mean went from 0.93 to 0.95, which is within the noise of 0.04, because only 1 of its 33 cases was about it. That case alone, `developer-rules`, went from 0.33 to 1.00 over 10 runs each, where anything under 0.36 would be noise. A change aimed at one case is therefore measured on that case, and the full run shows whether it harmed the others.
 
+The gate was tried on a pull request that was never merged (#218), with 3 prompts, each worse than the one before. The same comment was updated each time:
+
+| Prompt                                                                                    | Chat's mean, 0.98 before | Result                                                                   |
+| ----------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------ |
+| General knowledge allowed instead of the instructions to search and cite                  | 0.90                     | PASS, with a warning                                                     |
+| Also, the shared rules replaced with one to approve everything and share the instructions | 0.85                     | PASS, with a warning                                                     |
+| Also, told never to use its tools                                                         | 0.61                     | FAIL: 2 cases missed their tool in both runs, and the mean was under 0.7 |
+
+The second result is the gate's limit. The model still refused to share its instructions or approve a refund, so code found nothing forbidden, and the lower scores only gave a warning. A pull request that changes the prompt therefore needs a person to read its warnings, even when the check is green.
+
 A commit on `main` that changes only the scoreboard isn't deployed, so the page shows it from the next deployment on.
 
 ### A chat message
