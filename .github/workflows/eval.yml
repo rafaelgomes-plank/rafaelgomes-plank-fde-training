@@ -1,0 +1,93 @@
+name: Eval
+
+on:
+  pull_request:
+    paths:
+      - "src/lib/**"
+      - "content/knowledge/**"
+      - "content/eval/**"
+      - "cli/eval.ts"
+      - ".github/workflows/eval.yml"
+      - "!content/eval/scoreboard.jsonl"
+      - "!content/eval/fleet.json"
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+jobs:
+  pull-request:
+    name: Gate the pull request
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: eval-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run the eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: pnpm eval --task all --smoke --runs 2 --gate --report eval-report.md
+
+      - name: Comment the report
+        if: ${{ !cancelled() && hashFiles('eval-report.md') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --edit-last --create-if-none --body-file eval-report.md
+
+  nightly:
+    name: Record the nightly run
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run the eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: pnpm eval --task all --runs 2 --record
+
+      # Also after a failed eval, to keep the tasks it did record.
+      - name: Commit the scoreboard
+        if: ${{ !cancelled() }}
+        run: |
+          git diff --quiet content/eval/scoreboard.jsonl && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: record the nightly eval" content/eval/scoreboard.jsonl
+          git pull --rebase
+          git push
