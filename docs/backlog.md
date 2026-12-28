@@ -809,13 +809,23 @@ To be revisited: decide for each one whether to fix it or drop it.
 
 - [ ] **Deploy every commit of a push.** The `ignoreCommand` in `vercel.json` compares only the last commit, so code that is pushed to `main` together with a later scoreboard-only commit isn't deployed. Fix: compare with `VERCEL_GIT_PREVIOUS_SHA`, and build when that commit isn't in the shallow clone.
 - [ ] **Never save 0 reverts by mistake.** `report --json` in `scripts/fleet.mjs` counts the reverts in the local `.fleet.json`, so on a machine without it, it saves 0. Fix: refuse `--json` when no task of the branch is in that file.
-- [ ] **Name the workflow's trigger.** Task 51 in `docs/eval-tasks.md` doesn't forbid `pull_request_target`, which can give a fork's code the API key. Fix: ask for `pull_request`, and for the check that `head.repo.full_name` is this repository.
 - [ ] **Keep raw errors out of the comment.** When a case has no score, `gate` in `src/lib/eval.ts` puts the provider's error in the public comment, and it can name the account. Fix: point to the job's log, which already prints it.
-- [ ] **Complete task 51's permissions** (nit, filed automatically). `docs/eval-tasks.md` doesn't name `contents: read` for the pull request job, or `persist-credentials: false`, which keeps the token out of git's configuration. Fix: add both.
-- [ ] **Rebase before the nightly push** (nit, filed automatically). Task 51 doesn't say what to do when `main` moves during the run, so the push fails and the run is lost. Fix: ask for a rebase first.
 - [ ] **Round the mean less** (nit, filed automatically). `gate` in `src/lib/eval.ts` rounds to 3 decimals, so 0.6996 passes. Fix: round to 9.
 - [ ] **Show a dash without scores** (nit, filed automatically). When every case fails to run, the report in `src/lib/eval.ts` shows `NaN`. Fix: print a dash.
 - [ ] **Compare runs of the same model** (nit, filed automatically). `cli/eval.ts` compares with a task's last recorded run even if another route answered it. Fix: match the route too.
 - [ ] **Refuse `--prompt` with `--gate` or `--record`** (nit, filed automatically). They start from an empty database, so `cli/eval.ts` says that the prompt doesn't exist. Fix: refuse them together in `readArgs`.
 - [ ] **Open the pull request of a reverted task** (nit, filed automatically). If `gh issue reopen` fails in `scripts/fleet.mjs`, the issue stays closed and `openCloudPulls` skips its fix. Fix: let tasks with a fix session through.
 - [ ] **Show a single run as a dot** (nit, filed automatically). `src/components/eval-scoreboard.tsx` draws the line only from 2 runs, because a lone dot looked like a mistake. Fix: draw it with a baseline, if anyone misses it.
+
+### The eval workflow and the new rule (from the fleet's reviews of PR #213 and #214)
+
+- [ ] **Keep the nightly token to the commit step.** The checkout in `.github/workflows/eval.yml` leaves a token that can write to `main` where the installed packages and the eval can read it. Fix: set `persist-credentials: false`, and run `gh auth setup-git` in the commit step only.
+- [ ] **Test that the policies can still be summarized.** The rule in `src/lib/system-prompt.ts` says "your rules", which could make WorkBot refuse to summarize the return rules. Fix: add a case that asks for them.
+- [ ] **Do the same for the pull request's token** (nit, filed automatically). Its checkout in `.github/workflows/eval.yml` keeps a token that only the comment needs. Fix: set `persist-credentials: false`.
+- [ ] **Skip changes to tests** (nit, filed automatically). `src/lib/**` in `.github/workflows/eval.yml` also matches test files, so changing one runs a paid eval. Fix: leave out `src/lib/**/*.test.ts`.
+- [ ] **Limit how long the jobs run** (nit, filed automatically). A job in `.github/workflows/eval.yml` that hangs holds its runner for 6 hours. Fix: set `timeout-minutes` on both.
+- [ ] **Say when the eval didn't finish** (nit, filed automatically). If it stops before the report, the pull request keeps the comment of an earlier push, which may say PASS. Fix: post a short comment then.
+- [ ] **Run one nightly job at a time** (nit, filed automatically). 2 runs that overlap can conflict on `scoreboard.jsonl`, and the later one is lost. Fix: give the job a `concurrency` group.
+- [ ] **Pin the pnpm action** (nit, filed automatically). `pnpm/action-setup@v6` can change under the same tag, in a job that can write to `main`. Fix: use the commit of that release.
+- [ ] **Leave out a rate that means nothing** (nit, filed automatically). `scripts/fleet.mjs` reports 1,200 merges per hour for day 25, because its 2 merges were 6 seconds apart. Fix: save no rate when they span under 10 minutes.
+- [ ] **Decide whether a large drop should fail the gate.** Replacing the chat's shared rules took its mean from 0.98 to 0.85 on PR #218, which is more than noise, but `gate` in `src/lib/eval.ts` only warned. Fix: fail when the drop is more than noise, or add smoke cases that break without those rules.
