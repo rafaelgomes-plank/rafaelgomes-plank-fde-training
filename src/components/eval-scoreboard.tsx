@@ -21,7 +21,7 @@ const PAD = 4;
 // The full scale from 0 to 1, so that noise doesn't look like a trend.
 function Sparkline({ means }: { means: number[] }) {
   const points = means.map((mean, i) => [
-    PAD + (SPARKLINE_RUNS - means.length + i) * STEP,
+    PAD + i * STEP,
     PAD + (1 - mean) * HEIGHT,
   ]);
   const [x, y] = points[points.length - 1];
@@ -29,7 +29,7 @@ function Sparkline({ means }: { means: number[] }) {
     <svg
       role="img"
       aria-label={`Means of the last ${means.length} runs, from 0 to 1`}
-      width={(SPARKLINE_RUNS - 1) * STEP + 2 * PAD}
+      width={x + PAD}
       height={HEIGHT + 2 * PAD}
       className="text-foreground"
     >
@@ -111,7 +111,7 @@ export function EvalScoreboard({
             title={title}
             empty="No recorded runs."
             head={[
-              ...["Date", "Mean", "95% margin", "Scores", "Hard failures"],
+              ...["Date", "Mean", "95% margin", "Hard failures"],
               ...["Commit", "Route", "Prompt"],
             ]}
             rows={runs
@@ -120,14 +120,13 @@ export function EvalScoreboard({
                 formatRequestDate(run.date),
                 run.mean.toFixed(2),
                 `±${margin(run).toFixed(2)}`,
-                run.scores,
                 run.hardFailures,
                 run.commit,
                 run.route,
                 run.prompt ?? "–",
               ])}
           >
-            {runs.length > 0 && (
+            {runs.length > 1 && (
               <Sparkline
                 means={runs.slice(-SPARKLINE_RUNS).map(({ mean }) => mean)}
               />
