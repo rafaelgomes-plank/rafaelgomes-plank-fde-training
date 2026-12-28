@@ -48,6 +48,9 @@ async function collect(count: number, labels: Label[], path: string) {
     throw new Error(`--collect must be from 1 to ${cases.length}`);
   }
   const model = routeModel(routesFor("chat")[0]);
+  if (model.provider === "claude-cli") {
+    throw new Error("claude-cli can't read the documents: use another route");
+  }
   const prompt = await leadingPrompt(CHAT_PROMPT, CUSTOMER_PROMPT);
   // Answers every case, since some replies are left out.
   const replies = await inPool(cases, PARALLEL_CALLS, async (golden) => {
