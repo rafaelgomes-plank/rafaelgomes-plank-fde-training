@@ -865,7 +865,7 @@ To be revisited: decide for each one whether to fix it or drop it.
 
 - [ ] **Paginate the tickets page.** `listTickets` and `listContacts` in `src/lib/tickets.ts` return every row, so the page grows with the repository's whole history. Fix: page it as `/requests` does.
 - [ ] **Show only the connected repository's tickets.** After `GITHUB_REPO` changes, `/admin/tickets` lists the old repository's tickets beside the new ones. Fix: filter `listTickets` by the start of the id, as the sync does.
-- [x] **Test the tickets page and its button.** `src/app/admin/tickets/page.test.tsx` covers the page, and the test of `tickets-table.tsx` its buttons.
+- [ ] **Test the tickets page's actions.** Nothing tests that `syncNow` and `reconcileNow` read GitHub and refresh the page. Fix: add a test for `src/app/admin/tickets/actions.ts`.
 
 ### Ticket tools (from the review of WB-85, PR #241)
 
