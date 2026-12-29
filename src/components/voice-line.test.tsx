@@ -28,7 +28,6 @@ import {
 import {
   RequestPriority,
   RequestStatus,
-  RequestTeam,
   type WorkRequest,
 } from "@/lib/request-model";
 
@@ -50,7 +49,7 @@ const request: WorkRequest = {
   id: "7f1c2a4e-1b9d-4e3a-9c55-0d2f6b8a9e10",
   title: "Label printer on floor 2 prints blank labels",
   details: `${report}\n\n${answer}`,
-  team: RequestTeam.Operations,
+  team: "operations",
   priority: RequestPriority.High,
   status: RequestStatus.Open,
   createdAt: "2026-12-18T10:00:00.000Z",

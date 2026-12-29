@@ -2,13 +2,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { RequestPagination } from "@/components/request-pagination";
-import { RequestStatus, RequestTeam } from "@/lib/request-model";
+import { RequestStatus } from "@/lib/request-model";
 import { renderedLinks } from "@/lib/test-utils";
 
 function links(page: number, pageCount: number) {
   const markup = renderToStaticMarkup(
     <RequestPagination
-      filters={{ team: RequestTeam.Finance, status: RequestStatus.Open }}
+      filters={{ team: "finance", status: RequestStatus.Open }}
       page={page}
       pageCount={pageCount}
     />,

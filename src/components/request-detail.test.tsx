@@ -5,7 +5,6 @@ import { RequestDetail } from "@/components/request-detail";
 import {
   RequestPriority,
   RequestStatus,
-  RequestTeam,
   type WorkRequest,
 } from "@/lib/request-model";
 
@@ -13,7 +12,7 @@ const request: WorkRequest = {
   id: crypto.randomUUID(),
   title: "Access to the reporting dashboard",
   details: "I need read access.\n\nIt's for the Q4 review.",
-  team: RequestTeam.Finance,
+  team: "finance",
   priority: RequestPriority.High,
   status: RequestStatus.InProgress,
   createdAt: "2026-12-08T10:05:00.000Z",

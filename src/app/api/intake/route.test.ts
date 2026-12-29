@@ -9,7 +9,7 @@ import { track } from "@/lib/analytics";
 import { ChatUnavailableError } from "@/lib/models";
 import { mockObjectModel, scriptedModel } from "@/lib/chat-test-utils";
 import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
-import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { RequestPriority } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
 import { taskModel } from "@/lib/routing";
 import {
@@ -28,7 +28,7 @@ const message = "The label printer on floor 2 prints blank labels.";
 const printer = {
   title: "Label printer on floor 2 prints blank labels",
   details: message,
-  team: RequestTeam.Operations,
+  team: "operations",
   priority: RequestPriority.High,
 };
 
@@ -75,7 +75,7 @@ describe("POST /api/intake", () => {
     expect(taskModel).toHaveBeenCalledExactlyOnceWith("triage");
     expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {
       requestId: data.id,
-      team: RequestTeam.Operations,
+      team: "operations",
       priority: RequestPriority.High,
       channel: "api",
     });

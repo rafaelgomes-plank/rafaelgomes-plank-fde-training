@@ -8,11 +8,7 @@ import {
 } from "@/app/api/requests/types";
 import { track } from "@/lib/analytics";
 import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
-import {
-  RequestPriority,
-  RequestStatus,
-  RequestTeam,
-} from "@/lib/request-model";
+import { RequestPriority, RequestStatus } from "@/lib/request-model";
 import {
   createRequest,
   listRequests,
@@ -73,7 +69,7 @@ describe("POST /api/requests", () => {
     const data = CreateRequestResponseSchema.parse(await response.json());
     expect(data).toMatchObject({
       ...validInput,
-      team: RequestTeam.Finance,
+      team: "finance",
       priority: RequestPriority.High,
       status: RequestStatus.Open,
     });
@@ -85,7 +81,7 @@ describe("POST /api/requests", () => {
 
     expect(response.status).toBe(201);
     const data = CreateRequestResponseSchema.parse(await response.json());
-    expect(data.team).toBe(RequestTeam.Support);
+    expect(data.team).toBe("support");
     expect(data.priority).toBe(RequestPriority.Normal);
   });
 
@@ -152,7 +148,7 @@ describe("POST /api/requests", () => {
     const data = CreateRequestResponseSchema.parse(await response.json());
     expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {
       requestId: data.id,
-      team: RequestTeam.Support,
+      team: "support",
       priority: RequestPriority.Normal,
       channel: "dashboards",
     });

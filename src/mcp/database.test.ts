@@ -3,7 +3,6 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { query } from "@/lib/db";
-import { RequestTeam } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
 import { addFillerRequests, clearRequests } from "@/lib/test-db";
 import { databaseServer } from "@/mcp/database";
@@ -44,7 +43,7 @@ describe("query", () => {
     await createRequest({
       title: "Invoice",
       details: "Pay it.",
-      team: RequestTeam.Finance,
+      team: "finance",
     });
 
     const result = await callJson("query", {

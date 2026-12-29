@@ -2,11 +2,10 @@
 
 import { z } from "zod";
 
-export enum RequestTeam {
-  Operations = "operations",
-  Finance = "finance",
-  Support = "support",
-}
+import { customer } from "@/lib/customer";
+
+// One of the teams in content/customer.json.
+export type RequestTeam = string;
 
 export enum RequestPriority {
   Low = "low",
@@ -20,7 +19,7 @@ export enum RequestStatus {
   Done = "done",
 }
 
-export const REQUEST_TEAMS = Object.values(RequestTeam);
+export const REQUEST_TEAMS = customer.teams.map(({ id }) => id);
 export const REQUEST_PRIORITIES = Object.values(RequestPriority);
 
 // The database can't store a NUL, so it's removed before the length checks.
@@ -39,7 +38,7 @@ const requestFields = {
     .trim()
     .min(1, { error: "Enter the details." })
     .max(10_000, { error: "Details must be 10,000 characters or fewer." }),
-  team: z.enum(RequestTeam, { error: "Choose a team from the list." }),
+  team: z.enum(REQUEST_TEAMS, { error: "Choose a team from the list." }),
   priority: z.enum(RequestPriority, {
     error: "Choose a priority from the list.",
   }),
@@ -47,7 +46,7 @@ const requestFields = {
 
 export const newWorkRequestSchema = z.object({
   ...requestFields,
-  team: requestFields.team.default(RequestTeam.Support),
+  team: requestFields.team.default(customer.defaultTeam),
   priority: requestFields.priority.default(RequestPriority.Normal),
 });
 
@@ -72,11 +71,10 @@ export type NewWorkRequest = z.infer<typeof newWorkRequestSchema>;
 export type WorkRequest = z.infer<typeof workRequestSchema>;
 export type WorkRequestChanges = z.input<typeof workRequestChangesSchema>;
 
-export const REQUEST_TEAM_LABELS = {
-  [RequestTeam.Operations]: "Operations",
-  [RequestTeam.Finance]: "Finance",
-  [RequestTeam.Support]: "Support",
-} as const satisfies Record<RequestTeam, string>;
+export const REQUEST_TEAM_LABELS: Record<RequestTeam, string> =
+  Object.fromEntries(
+    REQUEST_TEAMS.map((id) => [id, id.charAt(0).toUpperCase() + id.slice(1)]),
+  );
 
 export const REQUEST_PRIORITY_LABELS = {
   [RequestPriority.Low]: "Low",

@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { getEnv } from "@/lib/env";
 import { triage } from "@/lib/intake";
-import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { RequestPriority } from "@/lib/request-model";
 import { taskModel } from "@/lib/routing";
 
 const hasClaude = !spawnSync("claude", ["--version"]).error;
@@ -28,7 +28,7 @@ describe("live triage", () => {
         taskModel("triage"),
       );
 
-      expect(team).toBe(RequestTeam.Operations);
+      expect(team).toBe("operations");
       expect([RequestPriority.High, RequestPriority.Normal]).toContain(
         priority,
       );

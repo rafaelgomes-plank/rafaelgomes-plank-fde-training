@@ -5,7 +5,6 @@ import { RequestTable } from "@/components/request-table";
 import {
   RequestPriority,
   RequestStatus,
-  RequestTeam,
   type WorkRequest,
 } from "@/lib/request-model";
 
@@ -14,7 +13,7 @@ function request(overrides: Partial<WorkRequest>): WorkRequest {
     id: crypto.randomUUID(),
     title: "Laptop",
     details: "Mine broke.",
-    team: RequestTeam.Support,
+    team: "support",
     priority: RequestPriority.Normal,
     status: RequestStatus.Open,
     createdAt: "2026-12-08T10:00:00.000Z",
@@ -36,8 +35,8 @@ describe("RequestTable", () => {
     const markup = renderToStaticMarkup(
       <RequestTable
         requests={[
-          request({ title: "Newer", team: RequestTeam.Operations }),
-          request({ title: "Older", team: RequestTeam.Finance }),
+          request({ title: "Newer", team: "operations" }),
+          request({ title: "Older", team: "finance" }),
         ]}
       />,
     );
