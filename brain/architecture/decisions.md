@@ -173,3 +173,12 @@ _2026-12-29, WB-81_
 - **Kept:** One agent for the chat, the research tools and the investigation's limits. `pnpm explain` keeps its 3 subagents, which no eval has compared with one agent yet.
 - **Cost:** The 15 cases are simple questions, so they say little about research that needs many sources. The agent reads web pages and company documents in one context. The old code never gave the web specialist the findings taken from documents, but now only the prompt forbids sending company facts to the web. The type checker no longer catches a misspelled team.
 - **To reverse:** Moderate for research. Revert PR #227, then compare the designs again on harder questions. Moderate for the customer too, because the prompts, the request model and the filing rules all read the file.
+
+## D20. GitHub's server for tickets, Composio for the next system
+
+_2026-12-29, WB-86_
+
+- **What:** WorkBot reads and writes tickets through GitHub's own MCP server ([`tickets.ts`](../../src/lib/tickets.ts)). The next system, such as a CRM, will use Composio. Ticket writes don't wait for approval, which is an exception to the rule in `AGENTS.md`.
+- **Why:** GitHub's server needs no other company and only a token we control. Composio brings ready-made tools and each person's sign-in, and was the fastest in our [comparison](../../docs/integrations.md#comparison). Nango's GitHub app held far more access than the task needs. Tickets skip approval because the employee has just asked for one, and a ticket can be closed.
+- **Cost:** Composio will hold customers' tokens, and it reports a failed call with a 200. This repository is public, so anyone can read a ticket that WorkBot writes. Its tools tell the model to leave out personal and confidential details, but no code checks that. Text in a stranger's ticket could also steer the model into writing one.
+- **To reverse:** Easy. Nothing uses Composio yet, and the GitHub calls are in 2 modules. To add the approval, make `file_ticket` and `comment_on_ticket` always do a dry run, and write only after a person confirms.

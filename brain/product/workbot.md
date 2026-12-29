@@ -31,6 +31,6 @@ There is no sign-in yet, so the second column is the intended audience and not a
 `AGENTS.md` describes the whole product, but these parts don't exist yet:
 
 - The Slack, WhatsApp, SMS and iMessage channels.
-- The CRM, ticketing and ERP clients. The approval of changes in those systems will come with them.
+- The CRM and ERP clients. The approval of changes in those systems will come with them. Ticketing exists, and writes without approval ([D20](../architecture/decisions.md#d20-githubs-server-for-tickets-composio-for-the-next-system)).
 - Handing a conversation to a person. Today the chat only names the team to ask.
 - Configuration by each customer, sign-in and email notifications.
