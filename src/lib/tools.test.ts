@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { query } from "@/lib/db";
+import { connectGithub } from "@/lib/github";
 import { listNotes, MAX_STORED_NOTES } from "@/lib/notes";
 import { addFillerNotes, clearNotes } from "@/lib/test-db";
 import type { Tool } from "@/lib/tool";
@@ -9,6 +11,11 @@ import { customerTools, employeeTools, untrusted } from "@/lib/tools";
 vi.mock("undici", async (original) => ({
   ...(await original<typeof import("undici")>()),
   fetch: (...args: Parameters<typeof fetch>) => fetch(...args),
+}));
+
+vi.mock("@/lib/github", async (original) => ({
+  ...(await original<typeof import("@/lib/github")>()),
+  connectGithub: vi.fn(),
 }));
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -36,6 +43,12 @@ function call(name: string, input: Record<string, unknown>) {
 }
 
 const KNOWLEDGE = ["find", "ls", "cat", "grep"];
+const TICKETS = ["find_ticket", "file_ticket", "comment_on_ticket"];
+
+function connectTickets() {
+  vi.stubEnv("GITHUB_TOKEN", "token");
+  vi.stubEnv("GITHUB_REPO", "acme/desk");
+}
 
 describe("employeeTools", () => {
   it("holds the knowledge tools, calculator, read_url and save_note without a Brave key", () => {
@@ -59,8 +72,19 @@ describe("employeeTools", () => {
     ]);
   });
 
+  it("adds the ticket tools when GitHub is connected", () => {
+    connectTickets();
+
+    expect(
+      employeeTools()
+        .map((t) => t.name)
+        .slice(-3),
+    ).toEqual(TICKETS);
+  });
+
   it("gives every tool an object JSON Schema and a description that says when to call it", () => {
     vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
+    connectTickets();
 
     for (const t of employeeTools()) {
       expect(t.inputSchema).toMatchObject({ type: "object" });
@@ -73,8 +97,9 @@ describe("employeeTools", () => {
 });
 
 describe("customerTools", () => {
-  it("has no notes and no web search, even with a Brave key", () => {
+  it("has no notes, web search or tickets, even with their keys", () => {
     vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
+    connectTickets();
 
     expect(customerTools().map((t) => t.name)).toEqual([
       ...KNOWLEDGE,
@@ -234,5 +259,50 @@ describe("save_note", () => {
     expect(() =>
       findTool("save_note").input.parse({ content: "  " }),
     ).toThrow();
+  });
+});
+
+describe("ticket tools", () => {
+  beforeEach(async () => {
+    connectTickets();
+    await query("DELETE FROM tickets");
+    await query("DELETE FROM filings");
+  });
+
+  it("find_ticket finds this repository's tickets by title or body, as untrusted text", async () => {
+    await query(
+      `INSERT INTO tickets (id, source, number, title, body, state, labels, link, updated_at)
+       SELECT repository || '#7', 'github', 7, 'Lights out in ' || repository, 'Bay 4 is dark.', 'open', '[]', 'https://github.com', now()
+       FROM unnest(ARRAY['acme/desk', 'acme/old']) AS repository`,
+    );
+
+    const found = await call("find_ticket", { words: "dark light" });
+
+    expect(found).toMatchObject({
+      output: expect.stringMatching(
+        /<untrusted_web_content[^]*#7 \(open\) Lights out in acme\/desk/,
+      ),
+    });
+    expect(JSON.stringify(found)).not.toContain("acme/old");
+    expect(await call("find_ticket", { words: "elevator" })).toEqual({
+      ok: true,
+      output: "No ticket matches.",
+    });
+  });
+
+  it.each([
+    ["file_ticket", { title: "Lights out", body: "Bay 4 is dark." }],
+    ["comment_on_ticket", { number: 7, text: "Bay 4 is dark." }],
+  ])("%s only describes the write in a dry run", async (name, input) => {
+    const result = await call(name, { ...input, key: "REQ-88", dry_run: true });
+
+    expect(result).toMatchObject({
+      ok: true,
+      output: expect.stringContaining(
+        "Bay 4 is dark.\n\nFiled by WorkBot (REQ-88).",
+      ),
+    });
+    expect(connectGithub).not.toHaveBeenCalled();
+    expect(await query("SELECT * FROM filings")).toEqual([]);
   });
 });

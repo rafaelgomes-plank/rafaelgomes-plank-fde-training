@@ -5,14 +5,29 @@ import { z } from "zod";
 
 import { query } from "@/lib/db";
 import { connectMcp } from "@/lib/mcp";
-import { lastPull, listTickets, syncTickets } from "@/lib/tickets";
+import {
+  commentOnTicket,
+  fileTicket,
+  lastPull,
+  listTickets,
+  signed,
+  syncTickets,
+} from "@/lib/tickets";
 
 const PAGE_SIZE = 2;
 
 const github = vi.hoisted(() => ({
-  issues: [] as { number: number; state: string; updated_at: string }[],
+  issues: [] as {
+    number: number;
+    state: string;
+    updated_at: string;
+    body?: string;
+  }[],
+  comments: [] as { body: string; html_url: string }[],
   sinces: [] as (string | undefined)[],
   down: false,
+  // What happens to the next write.
+  next: "works" as "works" | "is refused" | "loses its reply",
 }));
 
 vi.mock("@/lib/github", () => ({
@@ -36,6 +51,20 @@ function listIssues({ since = "", after = "0" }) {
   };
 }
 
+const CONFIG = { token: "token", owner: "acme", repo: "desk" };
+const LINK = "https://github.com/acme/desk/issues";
+
+function write(save: () => string) {
+  const { next } = github;
+  github.next = "works";
+  if (next === "is refused") throw new Error("Forbidden");
+  const url = save();
+  if (next === "loses its reply") throw new Error("Timed out");
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify({ url }) }],
+  };
+}
+
 async function connectFake() {
   const server = new McpServer({ name: "github", version: "1.0.0" });
   const inputSchema = {
@@ -49,6 +78,30 @@ async function connectFake() {
     const text = JSON.stringify(listIssues(args));
     return { content: [{ type: "text", text }] };
   });
+  server.registerTool(
+    "issue_write",
+    { inputSchema: { body: z.string() } },
+    ({ body }) =>
+      write(() => {
+        const number = github.issues.length + 1;
+        const updated_at = new Date().toISOString();
+        github.issues.push({ number, state: "OPEN", updated_at, body });
+        return `${LINK}/${number}`;
+      }),
+  );
+  server.registerTool(
+    "add_issue_comment",
+    { inputSchema: { issue_number: z.number(), body: z.string() } },
+    ({ issue_number, body }) =>
+      write(() => {
+        const html_url = `${LINK}/${issue_number}#issuecomment-${github.comments.length + 1}`;
+        github.comments.push({ body, html_url });
+        return html_url;
+      }),
+  );
+  server.registerTool("issue_read", {}, () => ({
+    content: [{ type: "text", text: JSON.stringify(github.comments) }],
+  }));
   const [client, other] = InMemoryTransport.createLinkedPair();
   await server.connect(other);
   return connectMcp(client);
@@ -63,10 +116,13 @@ beforeEach(async () => {
     state: "OPEN",
     updated_at: `2026-12-0${number}T10:00:00Z`,
   }));
+  github.comments = [];
   github.sinces = [];
   github.down = false;
+  github.next = "works";
   await query("DELETE FROM tickets");
   await query("DELETE FROM ticket_pulls");
+  await query("DELETE FROM filings");
 });
 
 describe("syncTickets", () => {
@@ -124,5 +180,100 @@ describe("syncTickets", () => {
       "open",
     ]);
     expect(await lastPull()).toBe(pulledAt);
+  });
+});
+
+const LIGHTS = { title: "Lights out", body: "Bay 4 is dark.", key: "REQ-88" };
+const FILED = { number: 4, link: `${LINK}/4` };
+
+const file = () => fileTicket(CONFIG, LIGHTS);
+
+// As if WorkBot had stopped before it saved the result, 6 minutes ago.
+const crash = () =>
+  query(
+    `UPDATE filings SET number = NULL, link = NULL,
+       claimed_at = now() - interval '6 minutes', attempted_at = now() - interval '6 minutes'`,
+  );
+
+describe("fileTicket", () => {
+  it("files one signed issue per key and returns it again", async () => {
+    expect(await file()).toEqual({ ...FILED, repeated: false });
+    expect(await file()).toEqual({ ...FILED, repeated: true });
+
+    expect(github.issues.slice(3).map(({ body }) => body)).toEqual([
+      "Bay 4 is dark.\n\nFiled by WorkBot (REQ-88).",
+    ]);
+  });
+
+  it("files once when 2 calls arrive together", async () => {
+    await Promise.allSettled([file(), file()]);
+
+    expect(github.issues).toHaveLength(4);
+  });
+
+  it("reports a write in progress", async () => {
+    await query("INSERT INTO filings (kind, key) VALUES ('ticket', 'REQ-88')");
+
+    await expect(file()).rejects.toThrow("in progress");
+
+    expect(github.issues).toHaveLength(3);
+  });
+
+  it("files after a write that GitHub refused", async () => {
+    github.next = "is refused";
+
+    await expect(file()).rejects.toThrow("Forbidden");
+
+    expect(await file()).toEqual({ ...FILED, repeated: false });
+  });
+
+  it("finds the issue when its reply was lost", async () => {
+    github.next = "loses its reply";
+
+    await expect(file()).rejects.toThrow("Timed out");
+
+    expect(await file()).toEqual({ ...FILED, repeated: true });
+    expect(github.issues).toHaveLength(4);
+  });
+
+  it("finds the issue that a crashed call filed", async () => {
+    await file();
+    await crash();
+
+    expect(await file()).toEqual({ ...FILED, repeated: true });
+    expect(github.issues).toHaveLength(4);
+  });
+
+  it("takes over a crashed call that never reached GitHub", async () => {
+    await file();
+    github.issues.pop();
+    await crash();
+
+    expect(await file()).toEqual({ ...FILED, repeated: false });
+  });
+});
+
+describe("commentOnTicket", () => {
+  const comment = () =>
+    commentOnTicket(CONFIG, { number: 2, text: "Fixed.", key: "REQ-88" });
+
+  it("comments once per key, even under a filing's key", async () => {
+    await file();
+    const link = `${LINK}/2#issuecomment-1`;
+
+    expect(await comment()).toEqual({ number: 2, link, repeated: false });
+    expect(await comment()).toEqual({ number: 2, link, repeated: true });
+    expect(github.comments.map(({ body }) => body)).toEqual([
+      signed("Fixed.", "REQ-88"),
+    ]);
+  });
+
+  it("finds the comment when its reply was lost", async () => {
+    github.next = "loses its reply";
+
+    await expect(comment()).rejects.toThrow("Timed out");
+
+    expect(await comment()).toMatchObject({ repeated: true });
+    expect(github.comments).toHaveLength(1);
   });
 });
