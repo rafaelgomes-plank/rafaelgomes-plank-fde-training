@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { cached, cacheStats } from "@/lib/cache";
@@ -42,15 +44,17 @@ describe("cached", () => {
   it("counts the day's reads and hits, and the median age served", async () => {
     expect(await cacheStats()).toEqual({ reads: 0, hits: 0, age: null });
     await read();
-    await age(600);
-    await read();
+    for (const seconds of [10, 600, 7200]) {
+      await age(seconds);
+      await read();
+    }
     await query(
       "INSERT INTO cache_reads (outcome, age, at) VALUES ('hit', 9000, now() - interval '25 hours')",
     );
 
     const stats = await cacheStats();
 
-    expect(stats).toMatchObject({ reads: 2, hits: 1 });
+    expect(stats).toMatchObject({ reads: 4, hits: 2 });
     expect(stats.age).toBeCloseTo(600, -1);
   });
 
@@ -64,6 +68,20 @@ describe("cached", () => {
     await vi.waitFor(() => expect(logged).toHaveBeenCalled());
 
     expect(await read()).toBe("old");
+  });
+
+  it("keeps a value whose key is too long for an index", async () => {
+    // Random, because Postgres compresses a repeated text.
+    const key = randomBytes(5000).toString("hex");
+    const long = () =>
+      withTrace({ tenant: "ana", name: "test" }, () =>
+        cached(key, HOUR, fetch),
+      );
+
+    await long();
+    await long();
+
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("saves nothing when the first fetch fails", async () => {

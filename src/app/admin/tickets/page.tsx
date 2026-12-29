@@ -34,7 +34,7 @@ const seconds = (lag: number | null) =>
 
 function pageReads({ reads, hits, age }: CacheStats) {
   if (reads === 0) return null;
-  const rate = `${reads} reads, ${Math.round((100 * hits) / reads)}% hits`;
+  const rate = `${reads} reads, ${Math.round((100 * hits) / reads)}% fresh hits`;
   return age === null ? rate : `${rate}, ${Math.round(age / 60)} min old`;
 }
 

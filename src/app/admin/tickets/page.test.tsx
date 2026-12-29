@@ -61,7 +61,7 @@ describe("AdminTicketsPage", () => {
 
     const text = await render();
 
-    expect(text).toContain("2 reads, 50% hits, 3 min old");
+    expect(text).toContain("2 reads, 50% fresh hits, 3 min old");
     expect(text).toContain("No ticketing system is connected");
     expect(text).toMatch(/Tickets in the copy 4 /);
     expect(text).toMatch(/Median lag by webhook [23] s/);

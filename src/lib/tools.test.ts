@@ -144,7 +144,7 @@ describe("read_url", () => {
       );
     await read();
     await query(
-      "UPDATE cache_entries SET fetched_at = now() - interval '5 minutes'",
+      "UPDATE cache_entries SET fetched_at = now() - interval '59 minutes'",
     );
     const [{ time }] = await query<{ time: string }>(
       "SELECT to_char(fetched_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS time FROM cache_entries",
@@ -156,6 +156,13 @@ describe("read_url", () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(sawPage).toHaveBeenCalledTimes(2);
+
+    await query(
+      "UPDATE cache_entries SET fetched_at = now() - interval '61 minutes'",
+    );
+    fetchMock.mockResolvedValueOnce(new Response("Bye"));
+    await read();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   });
 
   it("marks the page text as untrusted so a page can't close the envelope", async () => {

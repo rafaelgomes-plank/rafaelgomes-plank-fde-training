@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { after } from "next/server";
 
 import { query } from "@/lib/db";
@@ -27,6 +29,8 @@ export async function cached<T>(
   const tenant = traceContext()?.tenant;
   if (!tenant) return { value: await fetch(signal), fetchedAt: new Date() };
 
+  // Postgres can't index a key as long as some signed URLs.
+  const hash = createHash("sha256").update(key).digest("hex");
   const replace = async (signal?: AbortSignal) => {
     const entry = { value: await fetch(signal), fetchedAt: new Date() };
     await query(
@@ -34,7 +38,7 @@ export async function cached<T>(
        VALUES ($1, $2, $3::text::jsonb, $4::timestamptz)
        ON CONFLICT (tenant, key) DO UPDATE SET
          value = excluded.value, fetched_at = excluded.fetched_at`,
-      [tenant, key, json(entry.value), entry.fetchedAt.toISOString()],
+      [tenant, hash, json(entry.value), entry.fetchedAt.toISOString()],
     );
     return entry;
   };
@@ -51,7 +55,7 @@ export async function cached<T>(
      )
      SELECT outcome, value, (extract(epoch FROM fetched_at) * 1000)::float8 AS at
      FROM logged LEFT JOIN entry ON true`,
-    [tenant, key, maxAgeMs / 1000],
+    [tenant, hash, maxAgeMs / 1000],
   );
   if (read.outcome === "miss") return replace(signal);
   if (read.outcome === "stale") {
