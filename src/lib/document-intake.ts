@@ -30,6 +30,7 @@ import {
   REQUEST_STORE_FULL_MESSAGE,
   RequestStoreFullError,
 } from "@/lib/request-errors";
+import { checkDocument } from "@/lib/rules";
 import { checkPublic, WebError } from "@/lib/web";
 
 export type DocumentInput =
@@ -179,7 +180,7 @@ export async function ingest(
   model: LanguageModel,
 ): Promise<FiledDocument> {
   const name = documentName(input);
-  const { kind, data, confidence, review, cut } = await withDeadline(
+  const { kind, data, confidence, cut, ...extracted } = await withDeadline(
     async (signal) => {
       const source = await resolve(input, name);
       if (source.type === "text" && !source.text.trim()) {
@@ -188,7 +189,8 @@ export async function ingest(
       return read(source, model, signal);
     },
   );
-  const document = { name, kind, record: data, confidence, review };
+  const { review, changes } = checkDocument(kind, data, extracted.review);
+  const document = { name, kind, record: data, confidence, review, changes };
   // Checked before saving, so nothing can fail once both rows are stored.
   const stored = newDocumentSchema.safeParse(document);
   if (!stored.success) throw new DocumentReadError(stored.error);

@@ -46,17 +46,20 @@ describe("AdminTicketsPage", () => {
     await query(
       "INSERT INTO ticket_pulls VALUES ('github reconciliation', now())",
     );
-    await saveContacts([fromLogin("ana")]);
+    await saveTickets([{ ...ticket("d", 5), title: "Late invoice" }]);
+    await saveContacts([{ ...fromLogin("ana"), phone: "415 555 0132" }]);
 
     const text = await render();
 
     expect(text).toContain("No ticketing system is connected");
-    expect(text).toMatch(/Tickets in the copy 3 /);
+    expect(text).toMatch(/Tickets in the copy 4 /);
     expect(text).toMatch(/Median lag by webhook [23] s/);
     expect(text).toMatch(/Median lag by pull 8[01] s/);
     expect(text).toContain("Fixed by reconciliation 1 missed, 0 gone");
     expect(text).toContain("Ticket b");
+    expect(text).toContain("team-finance: empty → finance");
     expect(text).toContain("ana");
+    expect(text).toContain("phone-e164: 415 555 0132 → +14155550132");
   });
 
   it("says so when there is no data", async () => {

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { reconcileNow, syncNow } from "@/app/admin/tickets/actions";
 import { Notice } from "@/components/notice";
-import { TicketsTable } from "@/components/tickets-table";
+import { RuleChanges, TicketsTable } from "@/components/tickets-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -67,23 +67,30 @@ function Contacts({ contacts }: { contacts: ListedContact[] }) {
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            {["Name", "Company", "Email", "Phone", "Source"].map((heading) => (
-              <TableHead key={heading} className="px-4">
-                {heading}
-              </TableHead>
-            ))}
+            {["Name", "Company", "Email", "Phone", "Source", "Rules"].map(
+              (heading) => (
+                <TableHead key={heading} className="px-4">
+                  {heading}
+                </TableHead>
+              ),
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {contacts.map(({ id, name, company, email, phone, source }) => (
-            <TableRow key={id}>
-              <TableCell className="px-4 py-3 font-medium">{name}</TableCell>
-              <TableCell className="px-4 py-3">{company}</TableCell>
-              <TableCell className="px-4 py-3">{email}</TableCell>
-              <TableCell className="px-4 py-3">{phone}</TableCell>
-              <TableCell className="px-4 py-3">{source}</TableCell>
-            </TableRow>
-          ))}
+          {contacts.map(
+            ({ id, name, company, email, phone, source, changes }) => (
+              <TableRow key={id}>
+                <TableCell className="px-4 py-3 font-medium">{name}</TableCell>
+                <TableCell className="px-4 py-3">{company}</TableCell>
+                <TableCell className="px-4 py-3">{email}</TableCell>
+                <TableCell className="px-4 py-3">{phone}</TableCell>
+                <TableCell className="px-4 py-3">{source}</TableCell>
+                <TableCell className="px-4 py-3">
+                  <RuleChanges changes={changes} />
+                </TableCell>
+              </TableRow>
+            ),
+          )}
         </TableBody>
       </Table>
     </div>

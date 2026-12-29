@@ -209,4 +209,7 @@ export const SCHEMA_STATEMENTS = [
     at timestamptz NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS ticket_syncs_at_idx ON ticket_syncs (at)`,
+  `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS changes jsonb NOT NULL DEFAULT '[]'`,
+  `ALTER TABLE contacts ADD COLUMN IF NOT EXISTS changes jsonb NOT NULL DEFAULT '[]'`,
+  `ALTER TABLE documents ADD COLUMN IF NOT EXISTS changes jsonb NOT NULL DEFAULT '[]'`,
 ] as const;
