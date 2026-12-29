@@ -14,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { type CacheStats, cacheStats } from "@/lib/cache";
 import { githubConfig } from "@/lib/github";
 import {
   lastPull,
@@ -31,7 +32,13 @@ export const metadata: Metadata = {
 const seconds = (lag: number | null) =>
   lag === null ? null : `${Math.round(lag)} s`;
 
-function Cards({ stats }: { stats: TicketStats }) {
+function pageReads({ reads, hits, age }: CacheStats) {
+  if (reads === 0) return null;
+  const rate = `${reads} reads, ${Math.round((100 * hits) / reads)}% hits`;
+  return age === null ? rate : `${rate}, ${Math.round(age / 60)} min old`;
+}
+
+function Cards({ stats, cache }: { stats: TicketStats; cache: CacheStats }) {
   const cards = {
     "Tickets in the copy": stats.size || null,
     "Median lag by webhook": seconds(stats.webhookLag),
@@ -39,9 +46,10 @@ function Cards({ stats }: { stats: TicketStats }) {
     "Fixed by reconciliation": stats.reconciled
       ? `${stats.missed} missed, ${stats.gone} gone`
       : null,
+    "Web pages from the cache": pageReads(cache),
   };
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {Object.entries(cards).map(([title, value]) => (
         <li key={title}>
           <Card className="h-full">
@@ -99,10 +107,11 @@ function Contacts({ contacts }: { contacts: ListedContact[] }) {
 
 async function Tickets() {
   // Before the configuration, so the build doesn't fix its value.
-  const [tickets, contacts, stats, pulledAt] = await Promise.all([
+  const [tickets, contacts, stats, cache, pulledAt] = await Promise.all([
     listTickets(),
     listContacts(),
     ticketStats(),
+    cacheStats(),
     lastPull(),
   ]);
   return (
@@ -112,7 +121,7 @@ async function Tickets() {
           No ticketing system is connected, so no issues are pulled.
         </Notice>
       )}
-      <Cards stats={stats} />
+      <Cards stats={stats} cache={cache} />
       <TicketsTable
         tickets={tickets}
         pulledAt={pulledAt}
@@ -132,8 +141,8 @@ export default function AdminTicketsPage() {
         Tickets
       </h1>
       <p className="text-center text-muted-foreground md:text-left">
-        How far behind each path left the copy, and what the reconciliation
-        fixed, over the last 24 hours.
+        How far behind each path left the copy, what the reconciliation fixed,
+        and how old the web pages were, over the last 24 hours.
       </p>
       <Suspense fallback={<Skeleton className="h-64 w-full" />}>
         <Tickets />

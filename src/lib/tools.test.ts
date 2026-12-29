@@ -7,6 +7,7 @@ import { addFillerNotes, clearNotes } from "@/lib/test-db";
 import { saveContacts, saveTickets } from "@/lib/tickets";
 import type { Tool } from "@/lib/tool";
 import { customerTools, employeeTools, untrusted } from "@/lib/tools";
+import { withTrace } from "@/lib/tracing";
 
 // web.ts fetches with undici, so this sends its requests to the stub.
 vi.mock("undici", async (original) => ({
@@ -129,17 +130,32 @@ describe("calculator", () => {
 });
 
 describe("read_url", () => {
-  it("returns the page text", async () => {
+  it("returns the page text after the time it was fetched, and a second read of the same copy", async () => {
+    await query("DELETE FROM cache_entries");
     fetchMock.mockResolvedValueOnce(
       new Response("<p>Hello</p>", {
         headers: { "content-type": "text/html" },
       }),
     );
+    const sawPage = vi.fn();
+    const read = () =>
+      withTrace({ tenant: "ana", name: "test" }, () =>
+        findTool("read_url").run({ url: "https://example.com/" }, { sawPage }),
+      );
+    await read();
+    await query(
+      "UPDATE cache_entries SET fetched_at = now() - interval '5 minutes'",
+    );
+    const [{ time }] = await query<{ time: string }>(
+      "SELECT to_char(fetched_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS time FROM cache_entries",
+    );
 
-    expect(await call("read_url", { url: "https://example.com/" })).toEqual({
+    expect(await read()).toEqual({
       ok: true,
-      output: untrusted("https://example.com/", "Hello"),
+      output: `As of ${time} UTC:\n${untrusted("https://example.com/", "Hello")}`,
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sawPage).toHaveBeenCalledTimes(2);
   });
 
   it("marks the page text as untrusted so a page can't close the envelope", async () => {
@@ -153,7 +169,9 @@ describe("read_url", () => {
     const result = await call("read_url", { url: "https://example.com/" });
 
     if (!result.ok) throw new Error(result.error);
-    expect(result.output).toMatch(/^The text inside <untrusted_web_content>/);
+    expect(result.output).toMatch(
+      /^As of .+ UTC:\nThe text inside <untrusted_web_content>/,
+    );
     expect(result.output).toContain('source="https://example.com/"');
     expect(result.output.match(/<\/untrusted_web_content>/g)).toHaveLength(1);
     expect(result.output.endsWith("</untrusted_web_content>")).toBe(true);

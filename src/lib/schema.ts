@@ -212,4 +212,18 @@ export const SCHEMA_STATEMENTS = [
   `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS changes jsonb NOT NULL DEFAULT '[]'`,
   `ALTER TABLE contacts ADD COLUMN IF NOT EXISTS changes jsonb NOT NULL DEFAULT '[]'`,
   `ALTER TABLE documents ADD COLUMN IF NOT EXISTS changes jsonb NOT NULL DEFAULT '[]'`,
+  `CREATE TABLE IF NOT EXISTS cache_entries (
+    tenant text NOT NULL,
+    key text NOT NULL,
+    value jsonb NOT NULL,
+    fetched_at timestamptz NOT NULL,
+    PRIMARY KEY (tenant, key)
+  )`,
+  // `age` is in seconds, and null for a miss.
+  `CREATE TABLE IF NOT EXISTS cache_reads (
+    outcome text NOT NULL,
+    age double precision,
+    at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS cache_reads_at_idx ON cache_reads (at)`,
 ] as const;
