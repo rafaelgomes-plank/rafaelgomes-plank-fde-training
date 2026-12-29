@@ -28,6 +28,11 @@ export function getEnv() {
     // Server-only: a GitHub token and the `owner/repo` whose issues are the tickets. Either unset turns ticketing off.
     GITHUB_TOKEN: process.env.GITHUB_TOKEN,
     GITHUB_REPO: process.env.GITHUB_REPO,
+    // For cli/probe.ts only, and deleted with it.
+    COMPOSIO_API_KEY: process.env.COMPOSIO_API_KEY,
+    COMPOSIO_CONNECTION: process.env.COMPOSIO_CONNECTION,
+    NANGO_API_KEY: process.env.NANGO_API_KEY,
+    NANGO_CONNECTION: process.env.NANGO_CONNECTION,
     // Server-only: the 24-hour spend, in dollars, that alerts ops. Unset uses 5.
     ALERT_DAILY_DOLLARS: process.env.ALERT_DAILY_DOLLARS,
     // PostHog MCP server only.
