@@ -18,7 +18,7 @@ These describe how WorkBot itself must behave as an AI product. Features should 
 
 - Every answer cites its sources from the knowledge base or policies.
 - The company's fixed rules are always applied to the information it processes and are never broken.
-- Every change it makes in an external system waits for explicit approval. The one exception is tickets, which it writes at once (D20 in `brain/architecture/decisions.md`).
+- Every change it makes in an external system waits for explicit approval. The one exception is filing a GitHub ticket or commenting on one, which it does at once (D20 in `brain/architecture/decisions.md`).
 - When it can't resolve something, it requests a person to step in and hands the work off to them with full context.
 
 ## Tech stack
