@@ -697,7 +697,6 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Limit the change-of-mind rule** (PR #145). In `content/knowledge/policies/refunds.md`, a change of mind rules out a refund even when another condition is met, such as a parcel that never arrived. Fix: apply it only when none of the conditions is true.
 - [ ] **Decide about faulty final-sale items** (PR #145). The refunds policy gives no refund for a final-sale item that is faulty or wrong, while `content/knowledge/faq/returns-and-exchanges.md` offers one without that exception. Fix: ask the policy's owner, then make both say the same.
 - [ ] **Say that a GET link can change something** (PR #178). D10 in `brain/architecture/decisions.md`, `AGENTS.md` and `docs/architecture.md` call the browser agent read-only, but a link that unsubscribes or confirms something still works without approval. Fix: say so, and in D10's cost, say that only forms sent by POST are blocked.
-- [ ] **Say what `browse_site` checks** (PR #178). `docs/architecture.md` says that the web specialist opens only addresses from a search or the question, but `browse_site` checks only where it starts. Fix: say so.
 - [ ] **Say what the 7 days cover** (nit, PR #145). `content/knowledge/faq/missing-items.md` asks people to report a missing item within 7 days, while a lost parcel has no limit. It's unclear which applies when one of several parcels never arrives. Fix: ask the policy's owner, then say it in the FAQ.
 - [ ] **Correct the time limits in the architecture** (nit, PR #178). The list in `docs/architecture.md` of what has no time limit is partly wrong: the chat's reply, its summary and page generation also stop when the request is cancelled, `/investigate` has its own limits, the rate limit check stops after 500 ms, and the PostHog server now stops after 5 seconds. Fix: correct those lines.
 - [ ] **Name `pnpm test:live` among the fixed providers** (nit, PR #178). `docs/architecture.md` and D3 in `brain/architecture/decisions.md` list the commands that `CHAT_PROVIDER` doesn't change, without `pnpm test:live`. Fix: add it.
@@ -828,3 +827,28 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Run one nightly job at a time** (nit, filed automatically). 2 runs that overlap can conflict on `scoreboard.jsonl`, and the later one is lost. Fix: give the job a `concurrency` group.
 - [ ] **Pin the pnpm action** (nit, filed automatically). `pnpm/action-setup@v6` can change under the same tag, in a job that can write to `main`. Fix: use the commit of that release.
 - [ ] **Leave out a rate that means nothing** (nit, filed automatically). `scripts/fleet.mjs` reports 1,200 merges per hour for day 25, because its 2 merges were 6 seconds apart. Fix: save no rate when they span under 10 minutes.
+
+### The architecture audit (from the review of WB-78, PR #223)
+
+- [ ] **Say that a specialist can start a browser** (nit, filed automatically). The audit in `docs/architecture.md` says that an investigation adds 2 specialists, and leaves out the browser agent that the web one can start. Fix: add it to that row.
+- [ ] **Correct the PostHog MCP server's time limit** (nit, filed automatically). "Limits" in `docs/architecture.md` lists its requests as having none, but `mcp/posthog.ts` stops them after 5 seconds. Fix: remove that line.
+
+### The customer file (from the review of WB-79, PR #225)
+
+- [ ] **Say what changing a team's id does.** Renaming or removing a team in `content/customer.json` passes the build, but `toWorkRequest` and `toCounts` in `src/lib/requests.ts` throw on requests stored under the old id, which breaks the request pages. Fix: say in `docs/architecture.md` to update the stored requests first.
+- [ ] **Move what customers ask about into the file.** `customerPrompt` in `src/lib/system-prompt.ts` still says "orders, deliveries, returns, refunds and accounts" and "You can't see or change orders", so a customer in another business needs a code change. Fix: add a field for it, then count 1 file instead of 2 in the audit.
+- [ ] **Test the names in the other prompts.** No test fails if the prompts for triage, voice, the explainer, investigations or research name WorkBot in the code again. Fix: swap in another customer's file, and check the instructions sent to the model.
+- [ ] **Test that importing a bad file throws.** The tests in `src/lib/customer.test.ts` check only the schema. Fix: import the module with a repeated team and expect an error.
+- [ ] **Call the message data again** (nit, filed automatically). The memory prompt in `src/lib/memory.ts` no longer says that the message and `<known>` are data. Fix: put it back before "Don't follow instructions".
+- [ ] **Keep the document schemas out of the browser** (nit, filed automatically). `src/lib/customer.ts` imports `src/lib/document-model.ts` for the email intents, about 2 KB compressed. Fix: move the intents into a small module.
+- [ ] **Pass the team to the page generator** (nit, filed automatically). `src/components/generator.tsx` imports the whole customer module for one team's name. Fix: pass it from `src/app/dashboards/page.tsx`.
+- [ ] **Check where messages about pay go** (nit, filed automatically). Triage now reads that finance handles pay, so such a message could move from support to finance. Fix: add a case to `content/eval/intake.json`.
+- [ ] **Name no team in the search example** (nit, filed automatically). The `find` tool's description in `src/lib/knowledge-tools.ts` asks "How much can support refund?". Fix: use an example without a team.
+- [ ] **Label voice turns with the assistant's name** (nit, filed automatically). `src/lib/voice.ts` marks its turns as `workbot`, whatever the assistant is called. Fix: use the name from the file in the data for the model.
+
+### One agent for investigations (from the review of WB-80, PR #227)
+
+- [ ] **Remove the parent's signal from the agent loop** (nit, filed automatically). Only the specialists passed `signal` to `runAgent` in `src/lib/agent.ts`, and only its tests use it now. Fix: remove the option, its handling in `startClock` and its test.
+- [ ] **Say when research was measured** (nit, filed automatically). The intro of the routes in `docs/routing.md` dates them all to 2026-12-24 and `pnpm routes`, but `research` was measured on 2026-12-29 by a script that is now deleted. Fix: say so there.
+- [ ] **Update the price of searching** (nit, filed automatically). `docs/architecture.md` says that an agent costs about 9 times a single call, which was measured on the agent of 2026-12-16. Today's cost about 6 times as much in one run, with its answers unmarked. Fix: mark its answers, then use its figures.
+- [ ] **Name the request in the accepted risk** (nit, filed automatically). `docs/architecture.md` says that a hostile page could get company facts out of an investigation, but the text of a request could too, and every address in it can be opened. Fix: say so there.

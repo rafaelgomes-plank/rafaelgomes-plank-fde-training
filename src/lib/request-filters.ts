@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { RequestStatus, RequestTeam } from "@/lib/request-model";
+import {
+  REQUEST_TEAMS,
+  RequestStatus,
+  type RequestTeam,
+} from "@/lib/request-model";
 
 // A missing filter means All.
 export type RequestFilters = {
@@ -10,7 +14,7 @@ export type RequestFilters = {
 
 // Unknown or repeated values fall back to All, so a bad link still shows a list.
 export const requestFiltersSchema = z.object({
-  team: z.enum(RequestTeam).optional().catch(undefined),
+  team: z.enum(REQUEST_TEAMS).optional().catch(undefined),
   status: z.enum(RequestStatus).optional().catch(undefined),
 });
 

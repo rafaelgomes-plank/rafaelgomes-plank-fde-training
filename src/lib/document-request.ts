@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { customer } from "@/lib/customer";
 import {
   clip,
   fieldLabel,
@@ -19,7 +20,7 @@ import { storable } from "@/lib/reports";
 import {
   type NewWorkRequest,
   RequestPriority,
-  RequestTeam,
+  type RequestTeam,
 } from "@/lib/request-model";
 
 export const MAX_TITLE = 120;
@@ -150,13 +151,9 @@ function shape(document: ReadDocument): Shape {
 }
 
 export function team(document: ReadDocument): RequestTeam {
-  if (document.kind === "invoice") return RequestTeam.Finance;
-  if (document.kind !== "email") return RequestTeam.Operations;
-  const { intent } = document.record;
-  if (intent === "complaint" || intent === "question") {
-    return RequestTeam.Support;
-  }
-  return RequestTeam.Operations;
+  const { filing } = customer;
+  if (document.kind !== "email") return filing[document.kind];
+  return filing.email[document.record.intent];
 }
 
 const URGENCY = {

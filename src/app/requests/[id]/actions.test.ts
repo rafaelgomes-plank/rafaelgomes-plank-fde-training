@@ -7,7 +7,7 @@ import {
 } from "@/app/requests/[id]/actions";
 import { track } from "@/lib/analytics";
 import { investigateAndSave } from "@/lib/request-investigation";
-import { RequestStatus, RequestTeam } from "@/lib/request-model";
+import { RequestStatus } from "@/lib/request-model";
 import { createRequest, getRequest } from "@/lib/requests";
 import { clearRequests } from "@/lib/test-db";
 
@@ -61,7 +61,7 @@ describe("changeRequestStatus", () => {
 
     expect(track).toHaveBeenCalledExactlyOnceWith("request_status_changed", {
       requestId: id,
-      team: RequestTeam.Support,
+      team: "support",
       toStatus: RequestStatus.Done,
     });
   });
@@ -73,7 +73,7 @@ describe("changeRequestStatus", () => {
 
     expect(track).toHaveBeenCalledExactlyOnceWith("request_status_changed", {
       requestId: id,
-      team: RequestTeam.Support,
+      team: "support",
       toStatus: RequestStatus.Open,
     });
   });

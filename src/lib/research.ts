@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { customer } from "@/lib/customer";
 import { getEnv } from "@/lib/env";
 import { getPolicy, listPolicies } from "@/lib/policies";
 import type { Policy } from "@/lib/policies";
@@ -85,7 +86,7 @@ async function complete(call: Call): Promise<string> {
   return text;
 }
 
-const PLAN_SYSTEM = `You plan research for WorkBot, the company's operations assistant. Pick the company policies and web searches that would answer the question.
+const PLAN_SYSTEM = `You plan research for ${customer.assistant}, the assistant of ${customer.company.name}. Pick the company policies and web searches that would answer the question.
 
 Reply with JSON only, no other text, in this shape:
 {"policies": ["<slug>"], "searches": ["<query>"]}
@@ -264,7 +265,7 @@ function promptLabel(source: Source): string {
   return label(source);
 }
 
-const EXTRACT_SYSTEM = `You extract facts for WorkBot, the company's operations assistant. From the source given, list every fact that helps answer the question, as short bullet points. Copy limits, amounts and deadlines exactly. Use only the source. If nothing in it helps, reply with "- Nothing relevant."`;
+const EXTRACT_SYSTEM = `You extract facts for ${customer.assistant}, the assistant of ${customer.company.name}. From the source given, list every fact that helps answer the question, as short bullet points. Copy limits, amounts and deadlines exactly. Use only the source. If nothing in it helps, reply with "- Nothing relevant."`;
 
 function sourceBody(source: Source): string {
   if (!source.web) return source.text;
@@ -356,7 +357,7 @@ async function readWeb(
   );
 }
 
-const WRITE_SYSTEM = `You are WorkBot, the company's operations assistant. Answer the question using only the numbered notes. Lead with the answer, in short, plain sentences.
+const WRITE_SYSTEM = `You are ${customer.assistant}, the assistant of ${customer.company.name}. Answer the question using only the numbered notes. Lead with the answer, in short, plain sentences.
 
 Put the source's number in brackets, such as [2], after every fact, one number per bracket. Never state a fact the notes don't support; when they don't answer the question, say so plainly.
 

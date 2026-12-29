@@ -96,7 +96,7 @@ function partLine(part: ChatPart): string | undefined {
 }
 
 function messageLine(message: ChatMessage): string {
-  const speaker = message.role === "user" ? "Person" : "WorkBot";
+  const speaker = message.role === "user" ? "Person" : "Assistant";
   const parts = message.parts.flatMap((part) => partLine(part) ?? []);
   return `${speaker}: ${parts.join(" ")}`;
 }
@@ -119,7 +119,7 @@ function transcript(messages: ChatMessage[], provider?: string): string[] {
   return [OMITTED, ...kept];
 }
 
-const SUMMARY_INSTRUCTIONS = `You summarize the earlier part of a conversation between a person and WorkBot, a company's assistant, so WorkBot can keep answering without it.
+const SUMMARY_INSTRUCTIONS = `You summarize the earlier part of a conversation between a person and a company's assistant, so the assistant can keep answering without it.
 - Write at most 150 words of plain prose.
 - Keep what the person asked for, decided and stated, the facts tools returned, and what is still open.
 - When there is a <previous_summary>, it covers the messages before the <transcript>: write one summary of both.

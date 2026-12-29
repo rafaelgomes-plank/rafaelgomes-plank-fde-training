@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { submitNewRequest } from "@/app/requests/new/actions";
 import { initialNewRequestFormState } from "@/app/requests/new/form-state";
 import { track } from "@/lib/analytics";
-import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { RequestPriority } from "@/lib/request-model";
 import {
   createRequest,
   listRequests,
@@ -51,20 +51,20 @@ beforeEach(async () => {
 
 describe("submitNewRequest", () => {
   it("creates the request and redirects to /requests", async () => {
-    await expectRedirect({ ...validFields, team: RequestTeam.Finance });
+    await expectRedirect({ ...validFields, team: "finance" });
 
     expect(await listRequests()).toMatchObject([
-      { title: validFields.title, team: RequestTeam.Finance },
+      { title: validFields.title, team: "finance" },
     ]);
   });
 
   it("tracks the submission by id, team, priority and channel only", async () => {
-    await expectRedirect({ ...validFields, team: RequestTeam.Finance });
+    await expectRedirect({ ...validFields, team: "finance" });
 
     const [request] = await listRequests();
     expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {
       requestId: request.id,
-      team: RequestTeam.Finance,
+      team: "finance",
       priority: RequestPriority.Normal,
       channel: "new_request_form",
     });
@@ -73,7 +73,7 @@ describe("submitNewRequest", () => {
   it("saves no team selected as the support team", async () => {
     await expectRedirect(validFields);
 
-    expect((await listRequests())[0].team).toBe(RequestTeam.Support);
+    expect((await listRequests())[0].team).toBe("support");
   });
 
   it("lets the schema default an empty priority", async () => {
@@ -146,7 +146,7 @@ describe("submitNewRequest", () => {
       new Error("Connection lost"),
     );
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const fields = { ...validFields, team: RequestTeam.Finance };
+    const fields = { ...validFields, team: "finance" };
 
     const state = await submit(fields);
 

@@ -16,7 +16,7 @@ import {
   REQUEST_STATUS_LABELS,
   REQUEST_TEAM_LABELS,
   RequestStatus,
-  RequestTeam,
+  type RequestTeam,
 } from "@/lib/request-model";
 import { cn } from "@/lib/utils";
 

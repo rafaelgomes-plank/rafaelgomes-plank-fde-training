@@ -11,7 +11,6 @@ import { scriptedModel } from "@/lib/chat-test-utils";
 import { listDocuments } from "@/lib/documents";
 import { fileOf, getItem, receive, updateItem } from "@/lib/inbox";
 import { listNotifications, notify } from "@/lib/notify";
-import { RequestTeam } from "@/lib/request-model";
 import { listRequests } from "@/lib/requests";
 import { taskModel } from "@/lib/routing";
 import { clearInbox, clearRequests } from "@/lib/test-db";
@@ -136,9 +135,9 @@ describe("document-approval", () => {
     expect(result).toEqual({
       id: request.id,
       title: "Invoice 1043 from Acme",
-      team: RequestTeam.Finance,
+      team: "finance",
     });
-    expect(request.team).toBe(RequestTeam.Finance);
+    expect(request.team).toBe("finance");
     expect(request.details).not.toContain("Fields to check");
     expect(await listDocuments(request.id)).toEqual([
       expect.objectContaining({
@@ -234,7 +233,7 @@ describe("document-approval", () => {
     ).toHaveLength(1);
     expect(
       (await listNotifications()).filter(
-        ({ recipient }) => recipient === RequestTeam.Finance,
+        ({ recipient }) => recipient === "finance",
       ),
     ).toEqual([
       expect.objectContaining({

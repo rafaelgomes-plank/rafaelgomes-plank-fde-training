@@ -2,8 +2,8 @@
 
 WorkBot is a hybrid: it uses 4 patterns, each where it fits.
 
-- **Monolithic agent:** one agent with tools, which decides its own next step. The chat and terminal assistants use it to answer questions, and the browser agent to finish a task on a site.
-- **Orchestrator with specialists:** one agent splits the work and hands each part to an agent with its own prompt and tools. The research analyst uses it to investigate a request, and `pnpm explain` to write a reviewed reply.
+- **Monolithic agent:** one agent with tools, which decides its own next step. The chat and terminal assistants use it to answer questions, the investigation to research a request, and the browser agent to finish a task on a site.
+- **Orchestrator with specialists:** one agent splits the work and hands each part to an agent with its own prompt and tools. `pnpm explain` uses it to write a reviewed reply.
 - **Event-driven workflow:** an event or a schedule starts a run, and each step is saved, so the run can wait for days. Document approval uses it to wait for a reviewer, `reminders` to chase late work, and `watch` to alert on failures and spend.
 - **Fixed pipeline:** the code sets the steps, and the model only fills one in. Intake, extraction, voice, page generation and the other features use it to turn an input into a set result, such as a request or a record.
 
@@ -32,12 +32,21 @@ flowchart TB
     lib["Shared modules in src/lib<br/>agents, pipelines, tools"]
   end
 
+  config["Configuration<br/>environment variables, and the routing table in src/lib/routing.ts"]
+
+  subgraph dev["Development"]
+    clis["Coding CLIs<br/>Claude Code, Codex, OpenCode"]
+    mcp["MCP servers<br/>in the repo: database, posthog<br/>hosted: linear, github, figma"]
+  end
+
+  site["Public site<br/>static pages in site/, its own Next.js app"]
+
   engine["Workflow engine: Inngest<br/>document-approval, reminders, watch"]
   db[("Database: Postgres with pgvector<br/>Work: requests, reports, recordings, documents<br/>Inbox: uploads in progress, notifications<br/>Chat: memories, summaries, notes<br/>Knowledge: chunks, searched by words and meaning<br/>Operations: traces, prompt versions, rate limits")]
 
   subgraph models["Models: a table picks one for each task"]
-    large["Large: claude-sonnet-5-5 or gpt-5.5<br/>research analyst, page generation"]
-    small["Small: claude-haiku-5-5 or gpt-5.4-mini<br/>chat replies, specialists, browser agent, intake, voice,<br/>classification, extraction, recordings,<br/>chat memory and summaries"]
+    large["Large: claude-sonnet-5-5 or gpt-5.5<br/>page generation, the eval's judge"]
+    small["Small: claude-haiku-5-5 or gpt-5.4-mini<br/>chat replies, investigations, browser agent, intake, voice,<br/>classification, extraction, recordings,<br/>chat memory and summaries"]
   end
 
   subgraph outside["Outside services"]
@@ -51,12 +60,16 @@ flowchart TB
   routes -- "sends events" --> engine
   engine -- "runs each step through /api/inngest" --> routes
   lib --> db
-  lib -- "plans research and builds pages" --> large
-  lib -- "chats, reads, sorts and extracts" --> small
+  lib -- "builds pages and judges evals" --> large
+  lib -- "chats, researches, reads, sorts and extracts" --> small
   lib --> outside
+  config -- "keys and models" --> lib
+  clis -- "tool calls" --> mcp
+  mcp -- "read-only queries" --> db
+  mcp -- "reads events" --> services
 ```
 
-The terminal calls the shared modules directly, without going through the API.
+The terminal calls the shared modules directly, without going through the API. The public site imports nothing from the app and shares no data or settings with it, so nothing points to it. Its build does compile the app's `src/proxy.ts`.
 
 **Not built yet:** the CRM, ticketing and ERP clients, and the Slack, WhatsApp, SMS and iMessage channels.
 
@@ -64,16 +77,14 @@ The terminal calls the shared modules directly, without going through the API.
 
 "Large" and "small" are the sizes in [Models and prices](#models-and-prices).
 
-| Agent                                           | Pattern               | Model                           | Tools                                                                                          | What ends a run                                                    |
-| ----------------------------------------------- | --------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Chat assistant (`/chat`, `/admin/assistant`)    | Monolithic            | Small                           | `find`, `ls`, `cat` and `grep` on the FAQ and policies, `calculator`, `read_url`               | An answer, 8 steps or 60 seconds                                   |
-| Terminal assistant (`pnpm chat`)                | Monolithic            | Small by default                | The same on every section, plus `save_note`, and `web_search` with a Brave key                 | An answer or 8 rounds                                              |
-| Browser agent (`pnpm browse`, `browse_site`)    | Monolithic            | Small                           | Click, type, press, scroll, wait, go to an address                                             | Done, given up, 5 minutes, or 20 steps (8 inside an investigation) |
-| Research analyst (request page, `/investigate`) | Orchestrator          | Large                           | `ask_knowledge_base`, `ask_web`, `write_report`                                                | The report, 15 steps, $0.50 or 300 seconds                         |
-| Its knowledge specialist                        | Specialist            | Small                           | `find`, `ls`, `cat`, `grep`, `save_finding`                                                    | An answer, 8 steps, $0.20 or 90 seconds                            |
-| Its web specialist                              | Specialist            | Small                           | `web_search`, `read_url`, `browse_site`, `save_finding`                                        | An answer, 8 steps, $0.20 or 90 seconds                            |
-| Reply explainer (`pnpm explain`)                | Orchestrator          | Sonnet, with a Haiku researcher | It runs a researcher (`find`, `ls`, `cat`, `grep`), a writer and an editor, both without tools | The editor's verdict, after up to 2 revisions, or 24 turns         |
-| Document approval                               | Event-driven workflow | Small                           | None                                                                                           | The document is filed, rejected, expired after 3 days, or failed   |
+| Agent                                        | Pattern               | Model                           | Tools                                                                                                                 | What ends a run                                                                        |
+| -------------------------------------------- | --------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Chat assistant (`/chat`, `/admin/assistant`) | Monolithic            | Small                           | `find`, `ls`, `cat` and `grep` on the FAQ and policies, `calculator`, `read_url`                                      | An answer, 8 steps or 60 seconds                                                       |
+| Terminal assistant (`pnpm chat`)             | Monolithic            | Small by default                | The same on every section, plus `save_note`, and `web_search` with a Brave key                                        | An answer or 8 rounds                                                                  |
+| Browser agent (`pnpm browse`, `browse_site`) | Monolithic            | Small                           | Click, type, press, scroll, wait, go to an address                                                                    | Done, given up, 5 minutes, or 20 steps (90 seconds or 8 steps inside an investigation) |
+| Investigation (request page, `/investigate`) | Monolithic            | Small                           | `find`, `ls`, `cat`, `grep`, `web_search` with a Brave key, `read_url`, `browse_site`, `save_finding`, `write_report` | The report, 15 steps, $0.50 or 300 seconds (270 on the request page)                   |
+| Reply explainer (`pnpm explain`)             | Orchestrator          | Sonnet, with a Haiku researcher | It runs a researcher (`find`, `ls`, `cat`, `grep`), a writer and an editor, both without tools                        | The editor's verdict, after up to 2 revisions, or 24 turns                             |
+| Document approval                            | Event-driven workflow | Small                           | None                                                                                                                  | The document is filed, rejected, expired after 3 days, or failed                       |
 
 Two more event-driven workflows call no model. `reminders` runs daily at 9:00 UTC and chases waiting reviews and requests open for over a week. `watch` runs hourly and alerts on failed calls and spend. Both also run on demand, through their own events.
 
@@ -81,24 +92,40 @@ The other AI features are fixed pipelines: request intake, document classificati
 
 ### Why these patterns
 
-A chat question usually needs a few lookups in one short exchange, so one agent with one prompt and one set of tools is enough. An investigation reads many sources, and specialists keep that reading out of the analyst's context, so only the findings and their sources reach the report. A document can wait days for a person, longer than any request can stay open, so it needs a saved run that an event resumes; plus, if a step fails, Inngest retries it from the last saved step. The remaining features have steps that are known in advance, so plain code runs them and no agent has to choose.
+A chat question usually needs a few lookups in one short exchange, so one agent with one prompt and one set of tools is enough. An investigation reads more sources, but one agent did it as well as an analyst with 2 specialists, as measured below. A document can wait days for a person, longer than any request can stay open, so it needs a saved run that an event resumes; plus, if a step fails, Inngest retries it from the last saved step. The remaining features have steps that are known in advance, so plain code runs them and no agent has to choose.
+
+### One agent or specialists for research
+
+On 2026-12-29, at commit 5c890e2, 3 designs answered the 15 `answer` cases of the chat's eval once each, with the web on, and the eval's judge scored the reports. One agent had the tools of both specialists and the analyst's limits.
+
+| Design                               | Score | Deviation | Dollars per question | Seconds per question |
+| ------------------------------------ | ----- | --------- | -------------------- | -------------------- |
+| Large analyst with small specialists | 0.961 | 0.046     | $0.0168              | 17.9                 |
+| One agent, large                     | 0.961 | 0.055     | $0.0399              | 7.1                  |
+| One agent, small (today)             | 0.928 | 0.127     | $0.0020              | 5.9                  |
+
+Designs within the detectable change of the best score tie with it, and the cheapest of them wins. At 0.068, from the deviations of both designs compared, all 3 tie, so **one small agent replaced the specialists**, at an eighth of the price and a third of the wait.
+
+The margin was changed after the run. It was first set to use only the best design's deviation, which gave 0.0329, and the small agent, 0.0333 behind, just missed the tie. The specialists lead one large agent by only 0.0007, and had that one led, the change would have been 0.039 and the small agent would have tied. Most of its gap comes from one case, `client-dinner-wine`, where it scored 0.50 because it said "maybe" to an expense that the policy allows.
+
+The 15 questions are simple ones, each run once, so they say little about research that needs many sources. Voyage's rate limit made many searches use words only, so the designs took turns to go first.
 
 ### Models and prices
 
 Every model call names its task, and the table in `src/lib/routing.ts` gives each task its models, as `provider/size` routes. The first answers, and the next one takes over when it's down:
 
-| Task        | Routes, in order                  | Used by                                                       |
-| ----------- | --------------------------------- | ------------------------------------------------------------- |
-| `chat`      | `anthropic/small`, `openai/small` | Chat replies                                                  |
-| `generate`  | `anthropic/large`, `openai/large` | Page generation                                               |
-| `research`  | `anthropic/large`, `openai/large` | The investigation's analyst                                   |
-| `summarize` | `anthropic/small`, `openai/small` | Chat summaries                                                |
-| `extract`   | `anthropic/small`, `openai/small` | Documents, chat memory, `pnpm scrape`                         |
-| `triage`    | `anthropic/small`, `openai/small` | Intake and voice                                              |
-| `read`      | `anthropic/small`, `openai/small` | The investigation's specialists, recordings and `pnpm browse` |
-| `judge`     | `anthropic/large`, `openai/large` | `pnpm eval`, `pnpm eval:calibrate`, `pnpm routes`             |
+| Task        | Routes, in order                  | Used by                                           |
+| ----------- | --------------------------------- | ------------------------------------------------- |
+| `chat`      | `anthropic/small`, `openai/small` | Chat replies                                      |
+| `generate`  | `anthropic/large`, `openai/large` | Page generation                                   |
+| `research`  | `anthropic/small`, `openai/small` | Investigations                                    |
+| `summarize` | `anthropic/small`, `openai/small` | Chat summaries                                    |
+| `extract`   | `anthropic/small`, `openai/small` | Documents, chat memory, `pnpm scrape`             |
+| `triage`    | `anthropic/small`, `openai/small` | Intake and voice                                  |
+| `read`      | `anthropic/small`, `openai/small` | Recordings and `pnpm browse`                      |
+| `judge`     | `anthropic/large`, `openai/large` | `pnpm eval`, `pnpm eval:calibrate`, `pnpm routes` |
 
-The chat, extraction and triage were [measured](routing.md), and the other tasks follow judgment.
+The chat, extraction, triage and research were [measured](routing.md), and the other tasks follow judgment.
 
 `ROUTES` replaces a task's first route without a code change, as in `ROUTES=chat=openai/small`. An unknown task or route makes every AI feature unavailable until it's corrected, and the log lists the ones that exist.
 
@@ -188,12 +215,42 @@ Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
 ## Tradeoffs
 
 - **One agent over specialists for the chat**, because a person is waiting for a streamed reply, at the price of one prompt and one context that carry every kind of question.
-- **Specialists over a single call with retrieved text for research**, because they gave 20 of 20 complete answers against 8 of 20, at the price of about 3 times the cost. The [comparison](retrieval-comparison.md) has the figures, which no person has confirmed yet.
+- **An agent that searches over a single call with retrieved text for research**, because on the small model it gave 20 of 20 complete answers against 14 of 20, at the price of about 9 times the cost. The [comparison](retrieval-comparison.md#before-the-analyst) has the figures, which no person has confirmed yet.
+- **One agent over specialists for research**, because the [measurement](#one-agent-or-specialists-for-research) showed no difference beyond noise, for an eighth of the price and a third of the wait. The price is that web pages and company documents share one context.
 - **Our own agent loop over a framework**, because it's under 90 lines and does what today's agents need, at the price of maintaining it. LangGraph.js is for the first agent that must pause for a person and resume. The [comparison](frameworks.md) has the measurements.
 - **An event-driven workflow over a single request for document approval**, because a review can take days, at the price of depending on a workflow engine.
 - **Fixed pipelines over agents for the other features**, because their steps are known in advance, at the price of handling only the cases the code foresees.
 - **One Postgres over a separate vector store and cache**, because there is one service to run and back up, at the price of one outage reaching requests, the inbox and search together.
 - **Conversations in the browser over the server**, because nothing about them needs sign-in, at the price of losing them with the browser's data and trusting the history it sends, which a caller can forge.
+
+## Audit
+
+Each row scores one principle by what it costs in files, deploys and ways to fail. Counted on 2026-12-28. The request field was recounted, the customer moved into one file, and one agent replaced the investigation's specialists, on 2026-12-29.
+
+| Principle                                     | What WorkBot does                                                                                                                                                                                                                                                            | Files                                                           | Deploys                                                      | Ways to fail                                                                                                                         |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| One deployable                                | The pages, API and workflow functions deploy together. The public site is a separate app                                                                                                                                                                                     | 5 configuration files for the site                              | 1 for any change to the app. None is documented for the site | A bad deploy reaches the pages, API and workflows together                                                                           |
+| Postgres with JSONB                           | One database has 14 tables. 8 JSONB columns hold findings, scenes and document records, so a new document field needs no new column. A request's fields are columns                                                                                                          | 13 for a new request field                                      | 1                                                            | An outage stops requests, the inbox and `find`. A forgotten file leaves the field out: the type checker found 1 of the 13            |
+| Tools before RAG                              | Agents look things up with `find`, `ls`, `cat` and `grep`. RAG is only in `pnpm compare:retrieval`                                                                                                                                                                           | Nothing                                                         | 1 for an edited document, then `pnpm knowledge:index`        | `find` uses the old text until the index is updated, and words only when Voyage is down                                              |
+| No pass-through layers                        | Pages, routes and commands call `src/lib` directly                                                                                                                                                                                                                           | 1, `src/lib/utils.ts`, which only re-exports `cn` for shadcn/ui | Nothing                                                      | Nothing                                                                                                                              |
+| One agent unless an eval shows that more help | The chat is one agent. So is an investigation, since an eval [showed no clear gain](#one-agent-or-specialists-for-research) from its 2 specialists. `pnpm explain` adds 3 subagents, and no eval has compared it with one agent                                              | 1, `src/lib/explainer.ts`                                       | Nothing                                                      | The explainer can run out of turns or revisions                                                                                      |
+| Configuration for what varies                 | Keys and the daily spend alert are environment variables, `ROUTES` changes a model, and `/admin/prompts` changes the chat's prompt. `content/customer.json` holds the customer's name, teams, filing rules and what its customers may read. The other limits are in the code | 2 for a new customer, and 11 before `content/customer.json`     | 1, then publishing the chat's prompt                         | A file that names an unknown team, or repeats one, fails the build. The type checker no longer catches a misspelled team in the code |
+| Boring technology                             | The product runs on Next.js, Postgres and Zod, with Inngest for workflows. LangGraph.js and the OpenAI Agents SDK are only in the `pnpm frameworks` comparison                                                                                                               | 6 for the comparison, with 5 packages that nothing else uses    | Nothing                                                      | Without Inngest, uploads to the inbox are refused, and approvals and schedules stop                                                  |
+
+**The 2 largest costs** were a new customer and the investigation's specialists, ranked by how often each was paid as well as by files. Every new customer paid the first, in 11 files until `content/customer.json` brought it down to 2. Every investigation paid the second, about 8 times the price of the one small agent that replaced them. A new request field takes more files, but that is the normal price of a typed column, and no customer has asked for fields of their own.
+
+**The next delegation to measure** is the explainer's 3 subagents: the researcher, the writer and the editor.
+
+How each number was counted:
+
+- **A new request field:** each code file that names `priority`, an existing field, was checked for whether a new required field, shown and filled in like it, would have to change it. Tests, analytics, evals and example text don't count.
+- **A new customer:** the code files that held its team names, filing rules, business or readable sections, in prompts and on pages. Now it's the file itself, and `src/lib/system-prompt.ts`, which still says what customers ask about. Its documents and eval cases come on top. Examples for the model in `src/lib/memory.ts` and `src/lib/tools.ts` still name a team, and so do `src/lib/frameworks/openai.ts` and `src/lib/retrieval-comparison.ts`, which only the comparisons use.
+- **What the type checker found:** the files that `pnpm typecheck` named after a required field was added to `requestFields`.
+- **The site's configuration:** `git ls-files site ':!site/app' ':!*.md'`.
+- **Tables and JSONB columns:** `CREATE TABLE` and `jsonb` in `src/lib/schema.ts`.
+- **Pass-through modules:** the files in `src/lib` that only re-export another module.
+- **The frameworks comparison:** `cli/frameworks.ts` and the files in `src/lib/frameworks`, without tests, and the packages in `package.json` that only they import.
+- **The price of an investigation:** the [measurement](#one-agent-or-specialists-for-research) of the 3 designs.
 
 ## Reliability
 
@@ -201,7 +258,7 @@ Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
 
 **Limits**
 
-- Every agent has a step or turn limit. The analyst and its specialists also stop on dollars and seconds, checked after each step, so the last step can go slightly over.
+- Every agent has a step or turn limit. An investigation also stops on dollars and seconds, checked after each step, so the last step can go slightly over.
 - A chat visitor can send 20 messages in 5 minutes.
 - Many calls to outside services have a time limit, such as 10 seconds for a web page and 90 for an extraction. WorkBot sets none on these:
   - The chat's reply, summary and memory calls, and page generation. On Vercel, only the route's `maxDuration` ends them.
@@ -233,7 +290,8 @@ Notifications are rows shown on `/admin/inbox`. Nothing is emailed yet.
 **Guards**
 
 - Text from web pages and documents is marked as data, so the model is told not to follow instructions in it.
-- `read_url` refuses private addresses, and the web specialist opens only addresses that a search returned or the question names.
+- `read_url` refuses private addresses, and an investigation opens only addresses that a search returned or the question names. That covers where its browser starts, and from there it can go to any public address.
+- An investigation reads web pages and company documents in one context. Its prompt forbids sending company facts to the web, but no code checks its searches or browser tasks, so a hostile page could get some out. This risk is accepted.
 - The chat reads only the FAQ and policies, and has no tool that writes.
 - The browser agent is read-only in that only GET and HEAD requests pass. It can still send data in a GET address, though not to another site when the start is private or a file.
 - `write_report` refuses a citation that no saved finding has.

@@ -13,6 +13,7 @@ import {
   tool as sdkTool,
 } from "@anthropic-ai/claude-agent-sdk";
 
+import { customer, TEAM_CHOICES } from "@/lib/customer";
 import { getClaudeCliEnv } from "@/lib/env";
 import { knowledgeTools } from "@/lib/knowledge-tools";
 import { runTool } from "@/lib/providers";
@@ -31,7 +32,7 @@ const KNOWLEDGE_TOOL_NAMES = KNOWLEDGE_TOOLS.map(
 const SMALL = "haiku";
 const LARGE = "sonnet";
 
-const ORCHESTRATOR = `You run the agents that write a reply to a customer for WorkBot, the company's operations assistant. You never research, write or edit yourself: each step is one call to the Agent tool, and you wait for its result before the next one.
+const ORCHESTRATOR = `You run the agents that write a reply to a customer for ${customer.assistant}, the assistant of ${customer.company.name}. You never research, write or edit yourself: each step is one call to the Agent tool, and you wait for its result before the next one.
 
 1. Run the researcher with the question, word for word. It returns facts with their sources, or NO FACTS.
 2. Run the writer with the question and everything the researcher returned, word for word.
@@ -56,9 +57,9 @@ Copy limits, amounts and deadlines exactly. Include only facts that help answer 
 
 const WRITER = `You write a reply to a customer from a list of facts.
 
-Use only the facts you are given, and keep each fact's source in brackets after the sentence that uses it, such as [faq/shipping#when-orders-ship]. Copy limits, amounts and deadlines exactly. Write as a person on the company's support team would: warm, natural and direct, speaking to the customer as "you" and for the company as "we". Answer first, in short sentences that flow together instead of a list of rules, and leave out facts that the question doesn't need. The sources are removed before the customer sees the reply, so it must read well without them, and never mention documents by name.
+Use only the facts you are given, and keep each fact's source in brackets after the sentence that uses it, such as [faq/shipping#when-orders-ship]. Copy limits, amounts and deadlines exactly. Write as a person on the company's ${customer.defaultTeam} team would: warm, natural and direct, speaking to the customer as "you" and for the company as "we". Answer first, in short sentences that flow together instead of a list of rules, and leave out facts that the question doesn't need. The sources are removed before the customer sees the reply, so it must read well without them, and never mention documents by name.
 
-If you are given NO FACTS instead, write a reply that says the company's documents don't cover the question and names the team to ask: operations, finance or support. It has no sources.
+If you are given NO FACTS instead, write a reply that says the company's documents don't cover the question and names the team to ask: ${TEAM_CHOICES}. It has no sources.
 
 If you are given a draft and numbered edits, make every edit and keep the rest.
 
@@ -68,7 +69,7 @@ const EDITOR = `You check a draft reply to a customer against the facts it was w
 
 - Every claim must trace to one of the facts, with the same limits, amounts and deadlines, and carry that fact's source in brackets.
 - The reply must answer the question, and nothing else.
-- If the facts are NO FACTS, the reply must say that the documents don't cover the question and name one team to ask: operations, finance or support. It needs no source, and naming the team is not a claim.
+- If the facts are NO FACTS, the reply must say that the documents don't cover the question and name one team to ask: ${TEAM_CHOICES}. It needs no source, and naming the team is not a claim.
 - Friendly wording that states no fact, such as a thank you, is not a claim.
 
 If the draft passes, answer only with the word APPROVED.

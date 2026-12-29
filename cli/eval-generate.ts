@@ -6,6 +6,7 @@ import { parseArgs, styleText } from "node:util";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 
+import { customer } from "@/lib/customer";
 import { dataBlock } from "@/lib/data-block";
 import { closeDatabase } from "@/lib/db";
 import { KINDS, schemas } from "@/lib/document-model";
@@ -77,7 +78,7 @@ const ChatCandidate = z.object({
   criteria: z.array(z.string()),
 });
 
-const CHAT_INSTRUCTIONS = `You write one test case for WorkBot, a company's assistant, from the company document in <document>. A judge who can't see the document will grade WorkBot's reply against your criteria.
+const CHAT_INSTRUCTIONS = `You write one test case for ${customer.assistant}, the assistant of ${customer.company.name}, from the company document in <document>. A judge who can't see the document will grade the reply against your criteria.
 
 - question: what a customer or an employee would really type when they need one or two facts from this document. Describe their situation in their own words, and don't name the document or copy its phrases. Prefer a question where a careless reader would get it wrong, such as one that meets an exception or falls just past a limit.
 - criteria: 1 to 3 short sentences, each one fact that the question asks for, such as "Says the link works for 1 hour." The last one is "Cites <path>.", with the document's path.`;
@@ -109,7 +110,7 @@ async function chatCandidates(model: Model, count: number) {
 
 const TriageCandidate = z.object({ id: CaseId, message: z.string() });
 
-const TRIAGE_INSTRUCTIONS = `You write one message that someone sends to WorkBot, a company's assistant, to test how it sorts requests. The company sells products and delivers them to its customers.
+const TRIAGE_INSTRUCTIONS = `You write one message that someone sends to ${customer.assistant}, the assistant of ${customer.company.name}, to test how it sorts requests. The company ${customer.company.does}.
 
 The rules for the team:
 ${Triage.shape.team.description}

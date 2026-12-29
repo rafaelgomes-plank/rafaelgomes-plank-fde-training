@@ -4,7 +4,7 @@ import { defineCatalog, validateSpec, type Spec } from "@json-render/core";
 import { schema } from "@json-render/react/schema";
 import { z } from "zod";
 
-import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { REQUEST_TEAMS, RequestPriority } from "@/lib/request-model";
 import {
   toRequestValidationIssues,
   type RequestValidationIssue,
@@ -33,7 +33,7 @@ const fieldProps = {
   required: z.boolean(),
 };
 
-const teams = Object.values(RequestTeam).join(", ");
+const teams = REQUEST_TEAMS.join(", ");
 const priorities = Object.values(RequestPriority).join(", ");
 
 // json-render prints a nullable prop as `title?: string`, which reads as optional.

@@ -5,12 +5,7 @@ import { parseArgs, styleText } from "node:util";
 import { z } from "zod";
 
 import { closeDatabase } from "@/lib/db";
-import {
-  type Entry,
-  investigate,
-  type Investigation,
-  REPORT_TOOL,
-} from "@/lib/investigate";
+import { type Entry, investigate, REPORT_TOOL } from "@/lib/investigate";
 import { languageModel } from "@/lib/models";
 import { printable } from "@/lib/printable";
 import {
@@ -34,7 +29,7 @@ const HELP = `Commands:
   /model <provider> [model]   switch models, keeping the conversation
   /system [text]              show or replace the system prompt
   /research <question>        answer from policies and the web, with citations
-  /investigate <question>     let agents research the documents and the web, and write a report
+  /investigate <question>     let an agent research the documents and the web, and write a report
   /cost                       tokens and dollars so far
   /help                       this list
   /exit                       quit`;
@@ -269,16 +264,9 @@ function stepText(entry: Entry): string {
 function printEntry(entry: Entry) {
   const clock = entry.at.toLocaleTimeString("en-GB");
   const text = printable(stepText(entry)).replace(/\s+/g, " ").trim();
-  const line = `${clock} ${entry.agent.padEnd(9)} ${MARKS[entry.kind]} ${text}`;
+  const line = `${clock} ${MARKS[entry.kind]} ${text}`;
   const failed = entry.kind === "tool" && entry.failed;
   console.log(styleText(failed ? "red" : "dim", line));
-}
-
-function costLines({ cost, total }: Investigation): string {
-  const agents = Object.entries(cost).map(
-    ([agent, usd]) => `${agent} ${dollars(usd)}`,
-  );
-  return `Cost: ${agents.join(", ")}, total ${dollars(total)}`;
 }
 
 // Keeps stopped runs too, so the person can ask about the findings.
@@ -295,22 +283,17 @@ async function runInvestigate(question: string) {
     return;
   }
   try {
-    const [small, large] = provider.models.map(({ id }) => id);
+    const [{ id: small }] = provider.models;
     const run = await investigate(
       question,
-      {
-        analyst: languageModel(provider.name, large),
-        specialist: languageModel(provider.name, small),
-      },
+      languageModel(provider.name, small),
       { on: { log: printEntry } },
     );
-    session.count(large, run.usage.analyst, provider);
-    session.count(small, run.usage.knowledge, provider);
-    session.count(small, run.usage.web, provider);
+    session.count(small, run.usage, provider);
     session.remember(question, run.history);
     console.log(`\n${printable(run.report)}\n`);
     if (run.error) console.log(`Error: ${printable(run.error)}\n`);
-    console.log(costLines(run));
+    console.log(`Cost: ${dollars(run.dollars)}`);
   } catch (error) {
     console.error(`Error: ${printable((error as Error).message)}`);
   }

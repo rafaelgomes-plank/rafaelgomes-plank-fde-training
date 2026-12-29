@@ -5,13 +5,13 @@ import {
   parseRequestPage,
   requestFiltersHref,
 } from "@/lib/request-filters";
-import { RequestStatus, RequestTeam } from "@/lib/request-model";
+import { RequestStatus } from "@/lib/request-model";
 
 describe("parseRequestFilters", () => {
   it("reads a known team and status", () => {
     expect(
       parseRequestFilters({ team: "finance", status: "in-progress" }),
-    ).toEqual({ team: RequestTeam.Finance, status: RequestStatus.InProgress });
+    ).toEqual({ team: "finance", status: RequestStatus.InProgress });
   });
 
   it("treats missing filters as All", () => {
@@ -38,13 +38,13 @@ describe("parseRequestFilters", () => {
     ],
   ])("ignores %s and keeps the team", (_, searchParams) => {
     expect(parseRequestFilters(searchParams)).toEqual({
-      team: RequestTeam.Support,
+      team: "support",
     });
   });
 
   it("ignores other parameters", () => {
     expect(parseRequestFilters({ team: "support", page: "2" })).toEqual({
-      team: RequestTeam.Support,
+      team: "support",
     });
   });
 });
@@ -74,7 +74,7 @@ describe("requestFiltersHref", () => {
   });
 
   it("puts each chosen filter in the address, team first", () => {
-    expect(requestFiltersHref({ team: RequestTeam.Operations })).toBe(
+    expect(requestFiltersHref({ team: "operations" })).toBe(
       "/requests?team=operations",
     );
     expect(requestFiltersHref({ status: RequestStatus.InProgress })).toBe(
@@ -83,20 +83,20 @@ describe("requestFiltersHref", () => {
     expect(
       requestFiltersHref({
         status: RequestStatus.Done,
-        team: RequestTeam.Finance,
+        team: "finance",
       }),
     ).toBe("/requests?team=finance&status=done");
   });
 
   it("adds a page after the first, keeping the filters", () => {
-    expect(requestFiltersHref({ team: RequestTeam.Finance }, 2)).toBe(
+    expect(requestFiltersHref({ team: "finance" }, 2)).toBe(
       "/requests?team=finance&page=2",
     );
     expect(requestFiltersHref({}, 1)).toBe("/requests");
   });
 
   it("round-trips through parseRequestFilters", () => {
-    const filters = { team: RequestTeam.Support, status: RequestStatus.Open };
+    const filters = { team: "support", status: RequestStatus.Open };
     const query = new URL(requestFiltersHref(filters), "http://x").searchParams;
 
     expect(parseRequestFilters(Object.fromEntries(query))).toEqual(filters);

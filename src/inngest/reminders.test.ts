@@ -7,7 +7,7 @@ import { reminders } from "@/inngest/reminders";
 import { query } from "@/lib/db";
 import { receive, updateItem } from "@/lib/inbox";
 import { listNotifications } from "@/lib/notify";
-import { RequestStatus, RequestTeam } from "@/lib/request-model";
+import { RequestStatus } from "@/lib/request-model";
 import { createRequest, updateRequest } from "@/lib/requests";
 import { clearInbox, clearRequests } from "@/lib/test-db";
 
@@ -52,7 +52,7 @@ async function request(
   const { id } = await createRequest({
     title,
     details: "Created for the reminders test.",
-    team: RequestTeam.Operations,
+    team: "operations",
   });
   await updateRequest(id, { status });
   await query(
@@ -110,12 +110,12 @@ describe("reminders", () => {
     expect(await listNotifications()).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          recipient: RequestTeam.Finance,
+          recipient: "finance",
           message: "An invoice has waited over a day for a review.",
           link: INBOX_LINK,
         }),
         expect.objectContaining({
-          recipient: RequestTeam.Operations,
+          recipient: "operations",
           message: '"Fix the loading dock door" has been open for over a week.',
           link: `/requests/${stale}`,
         }),

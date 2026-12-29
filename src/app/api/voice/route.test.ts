@@ -9,7 +9,7 @@ import { track } from "@/lib/analytics";
 import { ChatUnavailableError } from "@/lib/models";
 import { scriptedModel } from "@/lib/chat-test-utils";
 import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
-import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { RequestPriority } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
 import { taskModel } from "@/lib/routing";
 import {
@@ -36,7 +36,7 @@ const report = "The label printer on floor 2 prints blank labels.";
 const printer = {
   title: "Label printer on floor 2 prints blank labels",
   details: report,
-  team: RequestTeam.Operations,
+  team: "operations",
   priority: RequestPriority.High,
 };
 const turns = [{ speaker: "caller", text: report }];
@@ -133,7 +133,7 @@ describe("POST /api/voice", () => {
     expect(await listRequests()).toHaveLength(1);
     expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {
       requestId: data.done && data.request.id,
-      team: RequestTeam.Operations,
+      team: "operations",
       priority: RequestPriority.High,
       channel: "voice",
     });

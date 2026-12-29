@@ -31,6 +31,7 @@ type NewRequestFormProps = {
   ) => Promise<NewRequestFormState>;
   initialState: NewRequestFormState;
   teams: readonly string[];
+  defaultTeam: string;
   priorities: readonly string[];
 };
 
@@ -52,6 +53,7 @@ export function NewRequestForm({
   action,
   initialState,
   teams,
+  defaultTeam,
   priorities,
 }: NewRequestFormProps) {
   const [state, formAction, pending] = useActionState(action, initialState);
@@ -128,7 +130,8 @@ export function NewRequestForm({
               ))}
             </NativeSelect>
             <FieldDescription id="team-hint" className="text-[0.8125rem]">
-              If no team is selected, the request goes to Support.
+              If no team is selected, the request goes to {toLabel(defaultTeam)}
+              .
             </FieldDescription>
             {renderError("team")}
           </Field>
