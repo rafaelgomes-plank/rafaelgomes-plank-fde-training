@@ -860,3 +860,18 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Say how to reverse the customer's file** (nit, filed automatically). D19 in `brain/architecture/decisions.md` says why it would be moderate, but not how. Fix: add that it means reverting PR #225.
 - [ ] **Say where the comparison script is** (nit, filed automatically). D19 says to revert PR #227 and compare again, but the revert doesn't bring the script back. Fix: say to recover it from commit 5c890e2.
 - [ ] **Allow for `utils.ts` in the pass-through test** (nit, filed automatically). `src/lib/utils.ts` fails the test in `brain/architecture/principles.md`, although shadcn/ui needs it. Fix: name the exception.
+
+### Tickets page (from the review of WB-84, PR #240)
+
+- [ ] **Paginate the tickets page.** `listTickets` in `src/lib/tickets.ts` returns every ticket, so the page grows with the repository's whole history. Fix: page it as `/requests` does.
+- [ ] **Show only the connected repository's tickets.** After `GITHUB_REPO` changes, `/admin/tickets` lists the old repository's tickets beside the new ones. Fix: filter `listTickets` by the start of the id, as the sync does.
+- [ ] **Test the tickets page and its button.** Nothing tests that `syncNow` pulls and refreshes, or that the page says when no ticketing system is connected. Fix: add a test for `src/app/admin/tickets/actions.ts` and one for `page.tsx`.
+
+### Ticket tools (from the review of WB-85, PR #241)
+
+- [ ] **Check who wrote a signed ticket.** After a failed write, `fileTicket` and `commentOnTicket` in `src/lib/tickets.ts` accept anyone's text that ends with WorkBot's signature. A stranger who guesses a key can make WorkBot take their ticket for its own. Fix: accept only the token's account, and only comments made since the claim.
+- [ ] **Wait after a write that timed out.** A retry right after a timeout can look for the ticket before GitHub has saved it, and file a second one. Fix: in `writeOnce`, keep the 5-minute wait when the result is unknown, and release the key at once only when GitHub refused the write.
+- [ ] **Give each ticket its own comment keys.** The key `resolved` on one ticket blocks the same key on every other. Fix: store the ticket's number in the comment's key, and the repository in both kinds.
+- [ ] **Comment only on tickets.** `comment_on_ticket` takes any number, and GitHub also accepts comments on pull requests. Fix: refuse a number that is in neither `tickets` nor `filings`.
+- [ ] **Don't notify people named in a ticket.** An `@name` in a ticket that the model writes notifies that GitHub user. Fix: break mentions in `signed`.
+- [ ] **Say when no ticket was ever copied.** Before the first sync, `find_ticket` answers "No ticket matches", as if it had looked, so WorkBot can file a ticket that already exists. Fix: when `lastPull` returns nothing, say that the tickets haven't been copied yet.

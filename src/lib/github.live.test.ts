@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+
+import { connectGithub, githubConfig } from "@/lib/github";
+import { withMcp } from "@/lib/mcp";
+import { commentOnTicket, fileTicket } from "@/lib/tickets";
+
+const github = githubConfig();
+
+describe.skipIf(!github)("live GitHub", () => {
+  it("files a ticket once, comments on it once and closes it", async () => {
+    const { token, owner, repo } = github!;
+    const key = `live-test-${Date.now()}`;
+    const ticket = {
+      title: "Test ticket from WorkBot",
+      body: "WorkBot's live test filed this ticket, and closes it.",
+      key,
+    };
+
+    const { number, link } = await fileTicket(github!, ticket);
+    try {
+      expect(await fileTicket(github!, ticket)).toEqual({
+        number,
+        link,
+        repeated: true,
+      });
+      const comment = { number, text: "The test is done.", key };
+      const { link: commentLink } = await commentOnTicket(github!, comment);
+      expect(commentLink).toContain(link);
+      expect(await commentOnTicket(github!, comment)).toEqual({
+        number,
+        link: commentLink,
+        repeated: true,
+      });
+    } finally {
+      await withMcp(
+        () => connectGithub(token),
+        (mcp) =>
+          mcp.call("issue_write", {
+            method: "update",
+            owner,
+            repo,
+            issue_number: number,
+            state: "closed",
+          }),
+      );
+    }
+  });
+});
