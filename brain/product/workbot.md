@@ -25,12 +25,13 @@ There is no sign-in yet, so the second column is the intended audience and not a
 - It doesn't answer questions about the company from memory. When no document covers one, it says so and names the team to ask ([`system-prompt.ts`](../../src/lib/system-prompt.ts)).
 - It doesn't submit forms by POST on the websites it browses, but it can send data in a GET address, though not to another site when the start is private or a file ([`browser-agent.ts`](../../src/lib/browser-agent.ts)).
 - It doesn't file a document from the inbox while a field is in doubt. A reviewer has to approve it first ([`document-approval.ts`](../../src/inngest/document-approval.ts)).
+- It doesn't wait for approval to file a GitHub ticket or comment on one from `pnpm chat` ([D20](../architecture/decisions.md#d20-githubs-server-for-tickets-composio-for-the-next-system)).
 
 ## Not built
 
 `AGENTS.md` describes the whole product, but these parts don't exist yet:
 
 - The Slack, WhatsApp, SMS and iMessage channels.
-- The CRM, ticketing and ERP clients. The approval of changes in those systems will come with them.
+- The CRM and ERP clients. The approval of changes in those systems will come with them.
 - Handing a conversation to a person. Today the chat only names the team to ask.
 - Configuration by each customer, sign-in and email notifications.

@@ -73,6 +73,10 @@ variables, with one value for Preview and another for Production.
 - **Workflows:** Inngest Cloud runs them. Its Vercel integration sets
   `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY`, and syncs the functions on
   each deploy.
+- **Tickets:** `GITHUB_TOKEN` and `GITHUB_REPO` connect them. Then press **Sync now**
+  on `/admin/tickets` for the first copy, and ask for a ticket in
+  `pnpm chat --provider anthropic`. Each one is written at once, where anyone who
+  can open the repository can read it.
 - **Before each release:** run `/pre-deploy` in Claude Code. It runs
   `pnpm check`, looks for stray `console.log` calls and lists missing
   environment variables.

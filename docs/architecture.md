@@ -41,8 +41,8 @@ flowchart TB
 
   site["Public site<br/>static pages in site/, its own Next.js app"]
 
-  engine["Workflow engine: Inngest<br/>document-approval, reminders, watch"]
-  db[("Database: Postgres with pgvector<br/>Work: requests, reports, recordings, documents<br/>Inbox: uploads in progress, notifications<br/>Chat: memories, summaries, notes<br/>Knowledge: chunks, searched by words and meaning<br/>Operations: traces, prompt versions, rate limits")]
+  engine["Workflow engine: Inngest<br/>document-approval, reminders, watch, sync-tickets"]
+  db[("Database: Postgres with pgvector<br/>Work: requests, reports, recordings, documents<br/>Tickets: GitHub's issues, WorkBot's own writes<br/>Inbox: uploads in progress, notifications<br/>Chat: memories, summaries, notes<br/>Knowledge: chunks, searched by words and meaning<br/>Operations: traces, prompt versions, rate limits")]
 
   subgraph models["Models: a table picks one for each task"]
     large["Large: claude-sonnet-5-5 or gpt-5.5<br/>page generation, the eval's judge"]
@@ -50,7 +50,7 @@ flowchart TB
   end
 
   subgraph outside["Outside services"]
-    services["Public web pages<br/>Brave: web search<br/>Firecrawl: page rendering<br/>Voyage: embeddings<br/>Cohere and Cartesia: speech<br/>PostHog: analytics"]
+    services["Public web pages<br/>Brave: web search<br/>Firecrawl: page rendering<br/>Voyage: embeddings<br/>Cohere and Cartesia: speech<br/>PostHog: analytics<br/>GitHub's MCP server: tickets"]
   end
 
   web --> routes
@@ -71,22 +71,22 @@ flowchart TB
 
 The terminal calls the shared modules directly, without going through the API. The public site imports nothing from the app and shares no data or settings with it, so nothing points to it. Its build does compile the app's `src/proxy.ts`.
 
-**Not built yet:** the CRM, ticketing and ERP clients, and the Slack, WhatsApp, SMS and iMessage channels.
+**Not built yet:** the CRM and ERP clients, and the Slack, WhatsApp, SMS and iMessage channels.
 
 ## Agents
 
 "Large" and "small" are the sizes in [Models and prices](#models-and-prices).
 
-| Agent                                        | Pattern               | Model                           | Tools                                                                                                                 | What ends a run                                                                        |
-| -------------------------------------------- | --------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Chat assistant (`/chat`, `/admin/assistant`) | Monolithic            | Small                           | `find`, `ls`, `cat` and `grep` on the FAQ and policies, `calculator`, `read_url`                                      | An answer, 8 steps or 60 seconds                                                       |
-| Terminal assistant (`pnpm chat`)             | Monolithic            | Small by default                | The same on every section, plus `save_note`, and `web_search` with a Brave key                                        | An answer or 8 rounds                                                                  |
-| Browser agent (`pnpm browse`, `browse_site`) | Monolithic            | Small                           | Click, type, press, scroll, wait, go to an address                                                                    | Done, given up, 5 minutes, or 20 steps (90 seconds or 8 steps inside an investigation) |
-| Investigation (request page, `/investigate`) | Monolithic            | Small                           | `find`, `ls`, `cat`, `grep`, `web_search` with a Brave key, `read_url`, `browse_site`, `save_finding`, `write_report` | The report, 15 steps, $0.50 or 300 seconds (270 on the request page)                   |
-| Reply explainer (`pnpm explain`)             | Orchestrator          | Sonnet, with a Haiku researcher | It runs a researcher (`find`, `ls`, `cat`, `grep`), a writer and an editor, both without tools                        | The editor's verdict, after up to 2 revisions, or 24 turns                             |
-| Document approval                            | Event-driven workflow | Small                           | None                                                                                                                  | The document is filed, rejected, expired after 3 days, or failed                       |
+| Agent                                        | Pattern               | Model                           | Tools                                                                                                                                                    | What ends a run                                                                        |
+| -------------------------------------------- | --------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Chat assistant (`/chat`, `/admin/assistant`) | Monolithic            | Small                           | `find`, `ls`, `cat` and `grep` on the FAQ and policies, `calculator`, `read_url`                                                                         | An answer, 8 steps or 60 seconds                                                       |
+| Terminal assistant (`pnpm chat`)             | Monolithic            | Small by default                | The same on every section, plus `save_note`, `web_search` with a Brave key, and `find_ticket`, `file_ticket` and `comment_on_ticket` with GitHub's token | An answer or 8 rounds                                                                  |
+| Browser agent (`pnpm browse`, `browse_site`) | Monolithic            | Small                           | Click, type, press, scroll, wait, go to an address                                                                                                       | Done, given up, 5 minutes, or 20 steps (90 seconds or 8 steps inside an investigation) |
+| Investigation (request page, `/investigate`) | Monolithic            | Small                           | `find`, `ls`, `cat`, `grep`, `web_search` with a Brave key, `read_url`, `browse_site`, `save_finding`, `write_report`                                    | The report, 15 steps, $0.50 or 300 seconds (270 on the request page)                   |
+| Reply explainer (`pnpm explain`)             | Orchestrator          | Sonnet, with a Haiku researcher | It runs a researcher (`find`, `ls`, `cat`, `grep`), a writer and an editor, both without tools                                                           | The editor's verdict, after up to 2 revisions, or 24 turns                             |
+| Document approval                            | Event-driven workflow | Small                           | None                                                                                                                                                     | The document is filed, rejected, expired after 3 days, or failed                       |
 
-Two more event-driven workflows call no model. `reminders` runs daily at 9:00 UTC and chases waiting reviews and requests open for over a week. `watch` runs hourly and alerts on failed calls and spend. Both also run on demand, through their own events.
+Three more event-driven workflows call no model. `reminders` runs daily at 9:00 UTC and chases waiting reviews and requests open for over a week. `watch` runs hourly and alerts on failed calls and spend. `sync-tickets` runs every 15 minutes and copies the tickets that changed. All 3 also run on demand, through their own events.
 
 The other AI features are fixed pipelines: request intake, document classification and extraction, page generation, voice, recordings, the chat's memory and summaries, `/research`, `pnpm scrape` and `pnpm eval`.
 
@@ -145,6 +145,7 @@ Prices are in dollars per million tokens, input / output:
 ## Data
 
 - **Work** is in Postgres (`requests`, `reports`, `recordings`, `documents`), so every employee using WB and agent used by WB sees the same requests.
+- **Tickets** are GitHub issues, copied into Postgres (`tickets`, `ticket_pulls`) so a search works when GitHub is down. `filings` holds the key of each ticket or comment WorkBot writes, so a repeated request isn't written twice. [Integrations](integrations.md) has the details.
 - **Uploads in progress** are in Postgres (`inbox`), so a retried step reads the same file, and are cleared at the end.
 - **Conversations** are in the browser, since there is no sign-in; Postgres keeps only `memories` and summaries, for later replies.
 - **Knowledge** is in files in `content/knowledge`, so they can be easily accessed and changed, with edits on them reviewed in git; Postgres holds its search index (`chunks` , by heading).
