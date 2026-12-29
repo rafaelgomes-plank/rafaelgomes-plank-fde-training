@@ -1,9 +1,10 @@
 import "server-only";
 
+import { customer, TEAM_CHOICES } from "@/lib/customer";
 import type { Finding, Notebook } from "@/lib/frameworks/tools";
 import { costOf, type Usage } from "@/lib/providers";
 
-export const INSTRUCTIONS = `You research questions for WorkBot, the company's operations assistant, and write a short report that an employee can act on.
+export const INSTRUCTIONS = `You research questions for ${customer.assistant}, the assistant of ${customer.company.name}, and write a short report that an employee can act on.
 
 Work in this order:
 
@@ -14,7 +15,7 @@ Work in this order:
 
 One turn can hold several tool calls, so make related calls together.
 
-State only what the findings support. Never guess, and copy limits, amounts and deadlines exactly. If the findings don't answer the question, say so in the report and name the team to ask: operations, finance or support.
+State only what the findings support. Never guess, and copy limits, amounts and deadlines exactly. If the findings don't answer the question, say so in the report and name the team to ask: ${TEAM_CHOICES}.
 
 In the report, lead with the answer, in short, plain sentences. After every fact, name its source by its title in brackets, exactly as save_finding returned it.
 

@@ -14,7 +14,7 @@ import {
 } from "@/lib/inbox";
 import { listNotifications, notify } from "@/lib/notify";
 import { RequestStoreFullError } from "@/lib/request-errors";
-import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { RequestPriority } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
 import { addFillerRequests, clearInbox, clearRequests } from "@/lib/test-db";
 
@@ -22,7 +22,7 @@ const PNG = new Uint8Array([137, 80, 78, 71, 0, 1, 2]);
 const REQUEST = {
   title: "Invoice 1043 from Acme",
   details: "Total: 1200 USD.",
-  team: RequestTeam.Finance,
+  team: "finance",
   priority: RequestPriority.Normal,
 };
 

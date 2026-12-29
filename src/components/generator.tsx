@@ -13,6 +13,7 @@ import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { customer } from "@/lib/customer";
 import { isEqual, isPage } from "@/lib/generated-page";
 
 const loadGeneratedUI = () =>
@@ -27,7 +28,7 @@ const EXAMPLES = [
   },
   {
     title: "Intake form",
-    prompt: "A form to log a vendor onboarding request for the finance team",
+    prompt: `A form to log a vendor onboarding request for the ${customer.filing.invoice} team`,
   },
   { title: "Timeline", prompt: "Show a timeline of the latest requests" },
 ] as const;

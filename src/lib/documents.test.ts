@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "@/lib/db";
 import { fileDocument, listDocuments, type NewDocument } from "@/lib/documents";
-import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { RequestPriority } from "@/lib/request-model";
 import { getRequest, listRequests } from "@/lib/requests";
 import { clearRequests } from "@/lib/test-db";
 
 const REQUEST = {
   title: "Invoice INV-1 from Acme",
   details: "Total: 10 USD.",
-  team: RequestTeam.Finance,
+  team: "finance",
   priority: RequestPriority.Normal,
 };
 

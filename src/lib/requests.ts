@@ -11,9 +11,11 @@ import {
 import type { RequestFilters } from "@/lib/request-filters";
 import {
   newWorkRequestSchema,
-  RequestPriority,
+  REQUEST_PRIORITIES,
+  REQUEST_TEAMS,
+  type RequestPriority,
   RequestStatus,
-  RequestTeam,
+  type RequestTeam,
   workRequestChangesSchema,
   workRequestSchema,
   type WorkRequest,
@@ -202,12 +204,12 @@ export async function getRequest(id: string): Promise<WorkRequest | undefined> {
 
 // Every value has a count, 0 when no row has it.
 function toCounts<T extends string>(
-  values: Record<string, T>,
+  values: readonly T[],
   rows: Record<string, unknown>[],
   field: string,
 ): Record<T, number> {
   const counts = Object.fromEntries(
-    Object.values(values).map((value) => [value, 0]),
+    values.map((value) => [value, 0]),
   ) as Record<T, number>;
   for (const row of rows) {
     counts[z.enum(values).parse(row[field])] = z
@@ -225,7 +227,7 @@ export async function countRequestsByStatus(): Promise<
   const rows = await query(
     "SELECT status, count(*)::int AS count FROM requests GROUP BY status",
   );
-  return toCounts(RequestStatus, rows, "status");
+  return toCounts(Object.values(RequestStatus), rows, "status");
 }
 
 const LATEST_REQUESTS = 10;
@@ -265,9 +267,13 @@ export async function requestSummary(): Promise<RequestSummary> {
   );
   return {
     total: z.number().int().parse(total?.count),
-    byStatus: toCounts(RequestStatus, grouped("status"), "status"),
-    byTeam: toCounts(RequestTeam, grouped("team"), "team"),
-    byPriority: toCounts(RequestPriority, grouped("priority"), "priority"),
+    byStatus: toCounts(
+      Object.values(RequestStatus),
+      grouped("status"),
+      "status",
+    ),
+    byTeam: toCounts(REQUEST_TEAMS, grouped("team"), "team"),
+    byPriority: toCounts(REQUEST_PRIORITIES, grouped("priority"), "priority"),
     latest: row.latest.map(toWorkRequest),
   };
 }

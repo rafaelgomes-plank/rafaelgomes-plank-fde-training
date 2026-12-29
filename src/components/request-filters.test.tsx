@@ -5,7 +5,7 @@ import {
   NoMatchingRequests,
   RequestFilters,
 } from "@/components/request-filters";
-import { RequestStatus, RequestTeam } from "@/lib/request-model";
+import { RequestStatus } from "@/lib/request-model";
 import { renderedLinks as links } from "@/lib/test-utils";
 
 function currentLinks(markup: string) {
@@ -42,7 +42,7 @@ describe("RequestFilters", () => {
   it("highlights the chosen team and status, and each link keeps the other row's choice", () => {
     const markup = renderToStaticMarkup(
       <RequestFilters
-        filters={{ team: RequestTeam.Finance, status: RequestStatus.Open }}
+        filters={{ team: "finance", status: RequestStatus.Open }}
       />,
     );
 
@@ -61,7 +61,7 @@ describe("RequestFilters", () => {
 
   it("styles the highlighted link differently from the others", () => {
     const markup = renderToStaticMarkup(
-      <RequestFilters filters={{ team: RequestTeam.Support }} />,
+      <RequestFilters filters={{ team: "support" }} />,
     );
     const classes = (label: string) =>
       markup

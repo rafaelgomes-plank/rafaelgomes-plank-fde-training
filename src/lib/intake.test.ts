@@ -9,11 +9,7 @@ import {
 import { intake, InvalidTriageError, triage } from "@/lib/intake";
 import { ChatUnavailableError } from "@/lib/models";
 import { RequestStoreFullError } from "@/lib/request-errors";
-import {
-  RequestPriority,
-  RequestStatus,
-  RequestTeam,
-} from "@/lib/request-model";
+import { RequestPriority, RequestStatus } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
 import { addFillerRequests, clearRequests } from "@/lib/test-db";
 
@@ -21,7 +17,7 @@ const message = "The label printer on floor 2 prints blank labels.";
 const printer = {
   title: "Label printer on floor 2 prints blank labels",
   details: message,
-  team: RequestTeam.Operations,
+  team: "operations",
   priority: RequestPriority.High,
 };
 

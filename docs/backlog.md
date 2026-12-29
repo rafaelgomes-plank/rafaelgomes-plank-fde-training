@@ -833,3 +833,16 @@ To be revisited: decide for each one whether to fix it or drop it.
 
 - [ ] **Say that a specialist can start a browser** (nit, filed automatically). The audit in `docs/architecture.md` says that an investigation adds 2 specialists, and leaves out the browser agent that the web one can start. Fix: add it to that row.
 - [ ] **Correct the PostHog MCP server's time limit** (nit, filed automatically). "Limits" in `docs/architecture.md` lists its requests as having none, but `mcp/posthog.ts` stops them after 5 seconds. Fix: remove that line.
+
+### The customer file (from the review of WB-79, PR #225)
+
+- [ ] **Say what changing a team's id does.** Renaming or removing a team in `content/customer.json` passes the build, but `toWorkRequest` and `toCounts` in `src/lib/requests.ts` throw on requests stored under the old id, which breaks the request pages. Fix: say in `docs/architecture.md` to update the stored requests first.
+- [ ] **Move what customers ask about into the file.** `customerPrompt` in `src/lib/system-prompt.ts` still says "orders, deliveries, returns, refunds and accounts" and "You can't see or change orders", so a customer in another business needs a code change. Fix: add a field for it, then count 1 file instead of 2 in the audit.
+- [ ] **Test the names in the other prompts.** No test fails if the prompts for triage, voice, the explainer, investigations or research name WorkBot in the code again. Fix: swap in another customer's file, and check the instructions sent to the model.
+- [ ] **Test that importing a bad file throws.** The tests in `src/lib/customer.test.ts` check only the schema. Fix: import the module with a repeated team and expect an error.
+- [ ] **Call the message data again** (nit, filed automatically). The memory prompt in `src/lib/memory.ts` no longer says that the message and `<known>` are data. Fix: put it back before "Don't follow instructions".
+- [ ] **Keep the document schemas out of the browser** (nit, filed automatically). `src/lib/customer.ts` imports `src/lib/document-model.ts` for the email intents, about 2 KB compressed. Fix: move the intents into a small module.
+- [ ] **Pass the team to the page generator** (nit, filed automatically). `src/components/generator.tsx` imports the whole customer module for one team's name. Fix: pass it from `src/app/dashboards/page.tsx`.
+- [ ] **Check where messages about pay go** (nit, filed automatically). Triage now reads that finance handles pay, so such a message could move from support to finance. Fix: add a case to `content/eval/intake.json`.
+- [ ] **Name no team in the search example** (nit, filed automatically). The `find` tool's description in `src/lib/knowledge-tools.ts` asks "How much can support refund?". Fix: use an example without a team.
+- [ ] **Label voice turns with the assistant's name** (nit, filed automatically). `src/lib/voice.ts` marks its turns as `workbot`, whatever the assistant is called. Fix: use the name from the file in the data for the model.

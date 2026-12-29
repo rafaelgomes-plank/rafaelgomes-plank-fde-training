@@ -8,11 +8,7 @@ import {
   type ReadDocument,
   toRequest,
 } from "@/lib/document-request";
-import {
-  newWorkRequestSchema,
-  RequestPriority,
-  RequestTeam,
-} from "@/lib/request-model";
+import { newWorkRequestSchema, RequestPriority } from "@/lib/request-model";
 
 const INVOICE: ReadDocument = {
   kind: "invoice",
@@ -74,7 +70,7 @@ describe("toRequest", () => {
 
     expect(request).toMatchObject({
       title: "Invoice INV-2026-0412 from Northwind Office Supply",
-      team: RequestTeam.Finance,
+      team: "finance",
       priority: RequestPriority.Normal,
     });
     expect(request.details).toBe(
@@ -100,7 +96,7 @@ describe("toRequest", () => {
 
     expect(request).toMatchObject({
       title: "Damaged delivery on order 4471",
-      team: RequestTeam.Support,
+      team: "support",
       priority: RequestPriority.High,
     });
     expect(request.details).toMatch(
@@ -110,10 +106,10 @@ describe("toRequest", () => {
   });
 
   it.each([
-    ["complaint", RequestTeam.Support],
-    ["question", RequestTeam.Support],
-    ["request", RequestTeam.Operations],
-    ["information", RequestTeam.Operations],
+    ["complaint", "support"],
+    ["question", "support"],
+    ["request", "operations"],
+    ["information", "operations"],
   ] as const)("sends an email whose intent is %s to %s", (intent, team) => {
     const email = { ...COMPLAINT, record: { ...COMPLAINT.record, intent } };
     expect(toRequest(email as ReadDocument).team).toBe(team);
@@ -133,7 +129,7 @@ describe("toRequest", () => {
 
     expect(request).toMatchObject({
       title: "Rent increase from January",
-      team: RequestTeam.Operations,
+      team: "operations",
       priority: RequestPriority.Normal,
     });
     expect(request.details).toMatch(
@@ -161,7 +157,7 @@ describe("toRequest", () => {
 
     expect(request).toMatchObject({
       title: "Job posting: Warehouse associate at Brightwater Logistics",
-      team: RequestTeam.Operations,
+      team: "operations",
       priority: RequestPriority.Normal,
     });
     expect(request.details).toMatch(

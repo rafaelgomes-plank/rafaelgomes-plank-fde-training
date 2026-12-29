@@ -12,7 +12,7 @@ import {
 import {
   RequestPriority,
   RequestStatus,
-  RequestTeam,
+  type RequestTeam,
   workRequestSchema,
 } from "@/lib/request-model";
 import {
@@ -89,7 +89,7 @@ describe("createRequest", () => {
   it("defaults team to support and priority to normal", async () => {
     const request = await createRequest(validInput);
 
-    expect(request.team).toBe(RequestTeam.Support);
+    expect(request.team).toBe("support");
     expect(request.priority).toBe(RequestPriority.Normal);
   });
 
@@ -100,7 +100,7 @@ describe("createRequest", () => {
       priority: "high",
     });
 
-    expect(request.team).toBe(RequestTeam.Finance);
+    expect(request.team).toBe("finance");
     expect(request.priority).toBe(RequestPriority.High);
   });
 
@@ -455,70 +455,55 @@ describe("listRequests with filters", () => {
   }
 
   it("returns only requests of the chosen team, newest first", async () => {
-    const finance1 = await create(
-      RequestTeam.Finance,
-      RequestStatus.Open,
-      "F1 request",
-    );
-    await create(RequestTeam.Support, RequestStatus.Open, "S1 request");
-    const finance2 = await create(
-      RequestTeam.Finance,
-      RequestStatus.Done,
-      "F2 request",
-    );
+    const finance1 = await create("finance", RequestStatus.Open, "F1 request");
+    await create("support", RequestStatus.Open, "S1 request");
+    const finance2 = await create("finance", RequestStatus.Done, "F2 request");
 
-    expect(await listRequests({ team: RequestTeam.Finance })).toEqual([
+    expect(await listRequests({ team: "finance" })).toEqual([
       finance2,
       finance1,
     ]);
   });
 
   it("returns only requests of the chosen status", async () => {
-    await create(RequestTeam.Finance, RequestStatus.Open, "F1 request");
-    const done = await create(
-      RequestTeam.Support,
-      RequestStatus.Done,
-      "S1 request",
-    );
+    await create("finance", RequestStatus.Open, "F1 request");
+    const done = await create("support", RequestStatus.Done, "S1 request");
 
     expect(await listRequests({ status: RequestStatus.Done })).toEqual([done]);
   });
 
   it("combines team and status", async () => {
-    await create(RequestTeam.Finance, RequestStatus.Open, "F open");
-    await create(RequestTeam.Support, RequestStatus.Done, "S done");
-    const match = await create(
-      RequestTeam.Finance,
-      RequestStatus.Done,
-      "F done",
-    );
+    await create("finance", RequestStatus.Open, "F open");
+    await create("support", RequestStatus.Done, "S done");
+    const match = await create("finance", RequestStatus.Done, "F done");
 
     expect(
       await listRequests({
-        team: RequestTeam.Finance,
+        team: "finance",
         status: RequestStatus.Done,
       }),
     ).toEqual([match]);
   });
 
   it("returns an empty list when nothing matches", async () => {
-    await create(RequestTeam.Finance, RequestStatus.Open, "F open");
+    await create("finance", RequestStatus.Open, "F open");
 
-    expect(await listRequests({ team: RequestTeam.Operations })).toEqual([]);
+    expect(await listRequests({ team: "operations" })).toEqual([]);
   });
 
   it("applies the limit to the matching requests", async () => {
     const finance = [];
     for (const i of [1, 2, 3]) {
       finance.push(
-        await create(RequestTeam.Finance, RequestStatus.Open, `F${i} request`),
+        await create("finance", RequestStatus.Open, `F${i} request`),
       );
     }
-    await create(RequestTeam.Support, RequestStatus.Open, "S newest");
+    await create("support", RequestStatus.Open, "S newest");
 
-    expect(await listRequests({ team: RequestTeam.Finance, limit: 2 })).toEqual(
-      [finance[2], finance[1]],
-    );
+    expect(await listRequests({ team: "finance", limit: 2 })).toEqual([
+      finance[2],
+      finance[1],
+    ]);
   });
 });
 
@@ -549,7 +534,7 @@ describe("listRequestsWithTotal", () => {
     const finance = await createRequest({ ...validInput, team: "finance" });
     await createRequest(validInput);
 
-    expect(await listRequestsWithTotal({ team: RequestTeam.Finance })).toEqual({
+    expect(await listRequestsWithTotal({ team: "finance" })).toEqual({
       requests: [finance],
       total: 3,
       page: 1,
@@ -566,7 +551,7 @@ describe("listRequestsWithTotal", () => {
     );
   });
 
-  async function createTitles(count: number, team = RequestTeam.Support) {
+  async function createTitles(count: number, team = "support") {
     for (let i = 1; i <= count; i++) {
       await createRequest({ ...validInput, team, title: `Request ${i}` });
     }
@@ -599,10 +584,10 @@ describe("listRequestsWithTotal", () => {
   });
 
   it("pages through only the matching requests", async () => {
-    await createTitles(26, RequestTeam.Finance);
+    await createTitles(26, "finance");
     await createRequest({ ...validInput, title: "Other team" });
 
-    expect(await pageTitles({ team: RequestTeam.Finance }, 2)).toEqual({
+    expect(await pageTitles({ team: "finance" }, 2)).toEqual({
       titles: ["Request 1"],
       total: 27,
       page: 2,

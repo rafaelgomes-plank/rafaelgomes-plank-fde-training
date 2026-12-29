@@ -13,6 +13,7 @@ import {
   type Stopped,
 } from "@/lib/agent";
 import { browse, type Browser, chromeBrowser } from "@/lib/browser-agent";
+import { customer, TEAM_CHOICES } from "@/lib/customer";
 import { knowledgeTools } from "@/lib/knowledge-tools";
 import { addTotals, costOf, type Usage } from "@/lib/providers";
 import {
@@ -49,7 +50,7 @@ Then answer in short, plain sentences, with the source's number in brackets afte
 ${SHARED_RULES}`;
 
 const SYSTEM = {
-  analyst: `You lead investigations for WorkBot, the company's operations assistant, and write a short report that an employee can act on. You don't read sources yourself: specialists do, and they save findings with numbered sources.
+  analyst: `You lead investigations for ${customer.assistant}, the assistant of ${customer.company.name}, and write a short report that an employee can act on. You don't read sources yourself: specialists do, and they save findings with numbered sources.
 
 Work in this order:
 
@@ -59,7 +60,7 @@ Work in this order:
 
 A specialist can fail or stop early. Work with the findings it saved, ask in another way, or say in the report what is missing.
 
-State only what the findings support. If they don't answer the question, say so plainly in the report and name the team to ask: operations, finance or support.
+State only what the findings support. If they don't answer the question, say so plainly in the report and name the team to ask: ${TEAM_CHOICES}.
 
 In the report, lead with the answer, in short, plain sentences. Put the source's number in brackets, such as [2], after every fact, one number per bracket. Don't write a list of sources; it is added after your report.
 

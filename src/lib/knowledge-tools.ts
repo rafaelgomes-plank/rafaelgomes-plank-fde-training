@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { customer } from "@/lib/customer";
 import { getEmbedder } from "@/lib/embeddings";
 import {
   type Chunk,
@@ -17,7 +18,9 @@ import {
 import { type Tool, tool, type ToolContext } from "@/lib/tool";
 
 // What a customer may read, as in the public web chat.
-export const customerSections: readonly Section[] = ["faq", "policies"];
+export const customerSections = z
+  .array(z.enum(SECTIONS))
+  .parse(customer.customerSections);
 
 export const FIND_TOOL = "find";
 

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { scriptedModel } from "@/lib/chat-test-utils";
 import { InvalidTriageError } from "@/lib/intake";
 import { ChatUnavailableError } from "@/lib/models";
-import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { RequestPriority } from "@/lib/request-model";
 import { listRequests } from "@/lib/requests";
 import { clearRequests } from "@/lib/test-db";
 import { InvalidVoiceError, voiceTurn } from "@/lib/voice";
@@ -22,7 +22,7 @@ const answer: Turn = {
 const printer = {
   title: "Label printer on floor 2 prints blank labels",
   details: "The label printer on floor 2 prints blank labels.",
-  team: RequestTeam.Operations,
+  team: "operations",
   priority: RequestPriority.High,
 };
 

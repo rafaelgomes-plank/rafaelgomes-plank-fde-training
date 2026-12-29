@@ -17,6 +17,7 @@ function render(state: NewRequestFormState = initialNewRequestFormState()) {
       action={noopAction}
       initialState={state}
       teams={["operations", "finance"]}
+      defaultTeam="support"
       priorities={["low", "normal", "high"]}
     />,
   );

@@ -11,7 +11,7 @@ import { scriptedModel } from "@/lib/chat-test-utils";
 import { TOO_LARGE, WRONG_TYPE } from "@/lib/document-limits";
 import { listDocuments } from "@/lib/documents";
 import { REQUEST_STORE_FULL_MESSAGE } from "@/lib/request-errors";
-import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { RequestPriority } from "@/lib/request-model";
 import { listRequests, MAX_STORED_REQUESTS } from "@/lib/requests";
 import { taskModel } from "@/lib/routing";
 import {
@@ -126,7 +126,7 @@ describe("POST /api/documents", () => {
     );
     expect(request).toMatchObject({
       title: "Damaged delivery on order 4471",
-      team: RequestTeam.Support,
+      team: "support",
       priority: RequestPriority.Normal,
     });
     expect(document).toMatchObject({

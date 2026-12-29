@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
-import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { RequestPriority } from "@/lib/request-model";
 import { VISITOR_COOKIE } from "@/proxy";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
@@ -12,7 +12,7 @@ vi.mock("next/server", () => ({ after: vi.fn() }));
 const VISITOR = "8f0c5b8e-2d6a-4c1e-9b7a-3f5d2e1c0a9b";
 const submitted = {
   requestId: "0b6f3c2e-6a4d-4f7e-8c1b-2a9d5e3f7c10",
-  team: RequestTeam.Finance,
+  team: "finance",
   priority: RequestPriority.High,
   channel: "dashboards",
 } as const;

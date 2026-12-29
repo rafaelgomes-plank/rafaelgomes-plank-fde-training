@@ -2,7 +2,6 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { closeDatabase } from "@/lib/db";
 import { getEnv } from "@/lib/env";
-import { RequestTeam } from "@/lib/request-model";
 import { taskModel } from "@/lib/routing";
 import { MAX_SAY_LENGTH, voiceTurn } from "@/lib/voice";
 import type { Turn } from "@/lib/voice-model";
@@ -41,7 +40,7 @@ describe("live voice call", () => {
         const reply = await voiceTurn(turns, model);
         expect(reply.say.length).toBeLessThanOrEqual(MAX_SAY_LENGTH);
         if (reply.done) {
-          expect(reply.request.team).toBe(RequestTeam.Operations);
+          expect(reply.request.team).toBe("operations");
           expect(reply.say).toContain(reply.request.title);
           return;
         }

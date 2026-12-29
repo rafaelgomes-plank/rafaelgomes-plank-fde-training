@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import AdminInboxPage from "@/app/admin/inbox/page";
 import { DOCUMENT_READ_FAILED } from "@/lib/document-limits";
 import { failItem, fileRequest, receive, updateItem } from "@/lib/inbox";
-import { RequestPriority, RequestTeam } from "@/lib/request-model";
+import { RequestPriority } from "@/lib/request-model";
 import { clearInbox, clearRequests } from "@/lib/test-db";
 
 // The refresh needs the app's router, so a marker stands in for it.
@@ -45,7 +45,7 @@ describe("AdminInboxPage", () => {
     const request = await fileRequest(filed, {
       title: "Invoice 1043 from Acme",
       details: "Filed from a document.",
-      team: RequestTeam.Finance,
+      team: "finance",
       priority: RequestPriority.Normal,
     });
     await updateItem(filed, { status: "stored" });

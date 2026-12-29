@@ -1,0 +1,35 @@
+{
+  "company": {
+    "name": "Fieldstone Supply",
+    "does": "sells products and delivers them to its customers"
+  },
+  "assistant": "WorkBot",
+  "teams": [
+    {
+      "id": "operations",
+      "handles": "equipment, IT, office, access, vendor questions"
+    },
+    {
+      "id": "finance",
+      "handles": "pay, expenses, invoices (including vendor invoices), payments, refunds above 500"
+    },
+    {
+      "id": "support",
+      "handles": "customer and product questions, refunds up to 500"
+    }
+  ],
+  "defaultTeam": "support",
+  "incidentTeam": "operations",
+  "filing": {
+    "invoice": "finance",
+    "letter": "operations",
+    "job": "operations",
+    "email": {
+      "complaint": "support",
+      "question": "support",
+      "request": "operations",
+      "information": "operations"
+    }
+  },
+  "customerSections": ["faq", "policies"]
+}
