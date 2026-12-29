@@ -17,19 +17,22 @@ import {
   workRequestSchema,
 } from "@/lib/request-model";
 import { insertRequest, REQUEST_COLUMNS } from "@/lib/requests";
+import type { Change } from "@/lib/rules";
 
 const COLUMNS = `id, request_id AS "requestId", name, kind, record, confidence, review,
   to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"`;
 
-export const newDocumentSchema = storedDocumentSchema.pick({
-  name: true,
-  kind: true,
-  record: true,
-  confidence: true,
-  review: true,
-});
+export const newDocumentSchema = storedDocumentSchema
+  .pick({
+    name: true,
+    kind: true,
+    record: true,
+    confidence: true,
+    review: true,
+  })
+  .extend({ changes: z.array(z.custom<Change>()).default([]) });
 
-export type NewDocument = z.infer<typeof newDocumentSchema>;
+export type NewDocument = z.input<typeof newDocumentSchema>;
 
 export type FiledDocument = {
   request: WorkRequest;
@@ -37,7 +40,7 @@ export type FiledDocument = {
 };
 
 // Through text, since the two drivers encode a jsonb parameter differently.
-function json(value: unknown): string {
+export function json(value: unknown): string {
   return JSON.stringify(value, (_, inner) =>
     typeof inner === "string" ? storable(inner) : inner,
   );
@@ -83,7 +86,7 @@ export async function fileDocument(
 ): Promise<FiledDocument> {
   // Both are checked before the insert, so the rows it returns parse.
   const insert = insertRequest(request);
-  const { name, kind, record, confidence, review } =
+  const { name, kind, record, confidence, review, changes } =
     newDocumentSchema.parse(document);
   const [row] = await query(
     `WITH request AS (
@@ -91,9 +94,9 @@ export async function fileDocument(
        RETURNING ${REQUEST_COLUMNS}
      ), document AS (
        INSERT INTO documents
-         (request_id, name, kind, record, confidence, review, created_at)
+         (request_id, name, kind, record, confidence, review, changes, created_at)
        SELECT id::uuid, $8, $9, $10::text::jsonb, $11::text::jsonb,
-         $12::text::jsonb, $6::timestamptz
+         $12::text::jsonb, $13::text::jsonb, $6::timestamptz
        FROM request
        RETURNING ${COLUMNS}
      )
@@ -106,6 +109,7 @@ export async function fileDocument(
       json(record),
       json(confidence),
       json(review),
+      json(changes),
     ],
   );
   if (!row) throw new RequestStoreFullError();
@@ -120,15 +124,16 @@ export async function attachDocument(
   requestId: string,
   document: NewDocument,
 ): Promise<StoredDocument> {
-  const { name, kind, record, confidence, review } =
+  const { name, kind, record, confidence, review, changes } =
     newDocumentSchema.parse(document);
   const [row] = await query(
     `WITH existing AS (
        SELECT ${COLUMNS} FROM documents WHERE request_id = $1::uuid
        ORDER BY created_at, seq LIMIT 1
      ), added AS (
-       INSERT INTO documents (request_id, name, kind, record, confidence, review)
-       SELECT $1::uuid, $2, $3, $4::text::jsonb, $5::text::jsonb, $6::text::jsonb
+       INSERT INTO documents (request_id, name, kind, record, confidence, review, changes)
+       SELECT $1::uuid, $2, $3, $4::text::jsonb, $5::text::jsonb, $6::text::jsonb,
+         $7::text::jsonb
        WHERE NOT EXISTS (SELECT 1 FROM existing)
        RETURNING ${COLUMNS}
      )
@@ -142,6 +147,7 @@ export async function attachDocument(
       json(record),
       json(confidence),
       json(review),
+      json(changes),
     ],
   );
   return toDocument(row.document);

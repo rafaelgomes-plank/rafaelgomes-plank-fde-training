@@ -4,8 +4,10 @@ import { query } from "@/lib/db";
 import { connectGithub } from "@/lib/github";
 import { listNotes, MAX_STORED_NOTES } from "@/lib/notes";
 import { addFillerNotes, clearNotes } from "@/lib/test-db";
+import { saveContacts, saveTickets } from "@/lib/tickets";
 import type { Tool } from "@/lib/tool";
 import { customerTools, employeeTools, untrusted } from "@/lib/tools";
+import { withTrace } from "@/lib/tracing";
 
 // web.ts fetches with undici, so this sends its requests to the stub.
 vi.mock("undici", async (original) => ({
@@ -43,7 +45,7 @@ function call(name: string, input: Record<string, unknown>) {
 }
 
 const KNOWLEDGE = ["find", "ls", "cat", "grep"];
-const TICKETS = ["find_ticket", "file_ticket", "comment_on_ticket"];
+const FINDERS = ["find_ticket", "find_contact"];
 
 function connectTickets() {
   vi.stubEnv("GITHUB_TOKEN", "token");
@@ -57,6 +59,7 @@ describe("employeeTools", () => {
       "calculator",
       "read_url",
       "save_note",
+      ...FINDERS,
     ]);
   });
 
@@ -68,18 +71,19 @@ describe("employeeTools", () => {
       "calculator",
       "read_url",
       "save_note",
+      ...FINDERS,
       "web_search",
     ]);
   });
 
-  it("adds the ticket tools when GitHub is connected", () => {
+  it("adds the tools that write tickets when GitHub is connected", () => {
     connectTickets();
 
     expect(
       employeeTools()
         .map((t) => t.name)
-        .slice(-3),
-    ).toEqual(TICKETS);
+        .slice(-2),
+    ).toEqual(["file_ticket", "comment_on_ticket"]);
   });
 
   it("gives every tool an object JSON Schema and a description that says when to call it", () => {
@@ -97,7 +101,7 @@ describe("employeeTools", () => {
 });
 
 describe("customerTools", () => {
-  it("has no notes, web search or tickets, even with their keys", () => {
+  it("has no notes, web search, tickets or contacts, even with their keys", () => {
     vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
     connectTickets();
 
@@ -126,17 +130,39 @@ describe("calculator", () => {
 });
 
 describe("read_url", () => {
-  it("returns the page text", async () => {
+  it("returns the page text after the time it was fetched, and a second read of the same copy", async () => {
+    await query("DELETE FROM cache_entries");
     fetchMock.mockResolvedValueOnce(
       new Response("<p>Hello</p>", {
         headers: { "content-type": "text/html" },
       }),
     );
+    const sawPage = vi.fn();
+    const read = () =>
+      withTrace({ tenant: "ana", name: "test" }, () =>
+        findTool("read_url").run({ url: "https://example.com/" }, { sawPage }),
+      );
+    await read();
+    await query(
+      "UPDATE cache_entries SET fetched_at = now() - interval '59 minutes'",
+    );
+    const [{ time }] = await query<{ time: string }>(
+      "SELECT to_char(fetched_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS time FROM cache_entries",
+    );
 
-    expect(await call("read_url", { url: "https://example.com/" })).toEqual({
+    expect(await read()).toEqual({
       ok: true,
-      output: untrusted("https://example.com/", "Hello"),
+      output: `As of ${time} UTC:\n${untrusted("https://example.com/", "Hello")}`,
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sawPage).toHaveBeenCalledTimes(2);
+
+    await query(
+      "UPDATE cache_entries SET fetched_at = now() - interval '61 minutes'",
+    );
+    fetchMock.mockResolvedValueOnce(new Response("Bye"));
+    await read();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   });
 
   it("marks the page text as untrusted so a page can't close the envelope", async () => {
@@ -150,7 +176,9 @@ describe("read_url", () => {
     const result = await call("read_url", { url: "https://example.com/" });
 
     if (!result.ok) throw new Error(result.error);
-    expect(result.output).toMatch(/^The text inside <untrusted_web_content>/);
+    expect(result.output).toMatch(
+      /^As of .+ UTC:\nThe text inside <untrusted_web_content>/,
+    );
     expect(result.output).toContain('source="https://example.com/"');
     expect(result.output.match(/<\/untrusted_web_content>/g)).toHaveLength(1);
     expect(result.output.endsWith("</untrusted_web_content>")).toBe(true);
@@ -262,32 +290,120 @@ describe("save_note", () => {
   });
 });
 
-describe("ticket tools", () => {
+describe("the finders", () => {
   beforeEach(async () => {
-    connectTickets();
     await query("DELETE FROM tickets");
-    await query("DELETE FROM filings");
+    await query("DELETE FROM contacts");
   });
 
-  it("find_ticket finds this repository's tickets by title or body, as untrusted text", async () => {
-    await query(
-      `INSERT INTO tickets (id, source, number, title, body, state, labels, link, updated_at)
-       SELECT repository || '#7', 'github', 7, 'Lights out in ' || repository, 'Bay 4 is dark.', 'open', '[]', 'https://github.com', now()
-       FROM unnest(ARRAY['acme/desk', 'acme/old']) AS repository`,
-    );
+  it("find_ticket finds every source's tickets by title or body, as untrusted text", async () => {
+    await saveTickets([
+      {
+        id: "github#7",
+        source: "github",
+        title: "Lights out",
+        body: "Bay 4 is dark.",
+        state: "open",
+        assignee: null,
+        team: null,
+        labels: [],
+        link: "https://github.com/acme/desk/issues/7",
+        updatedAt: "2026-12-02T10:00:00Z",
+        raw: {},
+      },
+      {
+        id: "workbot#1",
+        source: "workbot",
+        title: "A dark stairwell",
+        body: "The light is broken.",
+        state: "closed",
+        assignee: null,
+        team: "operations",
+        labels: [],
+        link: "/requests/1",
+        updatedAt: "2026-12-01T10:00:00Z",
+        raw: {},
+      },
+    ]);
 
-    const found = await call("find_ticket", { words: "dark light" });
+    expect(await call("find_ticket", { words: "dark light" })).toEqual({
+      ok: true,
+      output: untrusted(
+        "Tickets",
+        `github#7 (open) Lights out
+https://github.com/acme/desk/issues/7
 
-    expect(found).toMatchObject({
-      output: expect.stringMatching(
-        /<untrusted_web_content[^]*#7 \(open\) Lights out in acme\/desk/,
+workbot#1 (closed, operations) A dark stairwell
+/requests/1`,
       ),
     });
-    expect(JSON.stringify(found)).not.toContain("acme/old");
     expect(await call("find_ticket", { words: "elevator" })).toEqual({
       ok: true,
       output: "No ticket matches.",
     });
+  });
+
+  it("find_contact returns what is known, as untrusted text", async () => {
+    await saveContacts([
+      {
+        id: "document#dana@acme.example",
+        source: "document",
+        name: "Dana Ruiz",
+        company: null,
+        email: "dana@acme.example",
+        phone: "555 0100",
+        raw: {},
+      },
+    ]);
+
+    expect(await call("find_contact", { words: "0100 dana" })).toEqual({
+      ok: true,
+      output: untrusted(
+        "Contacts",
+        "Dana Ruiz, Acme, dana@acme.example, 555 0100",
+      ),
+    });
+    expect(await call("find_contact", { words: "luis" })).toEqual({
+      ok: true,
+      output: "No contact matches.",
+    });
+  });
+});
+
+describe("find_contact by phone", () => {
+  it.each([
+    ["(415) 555-0132", "415.555.0132"],
+    ["(415) 555-0132", "dana +1 415 555 0132"],
+    ["+44 (0)20 7946 0958", "+44 20 7946 0958"],
+    ["020 7946 0958", "02079460958"],
+    ["(415) 555-0132 ext. 5", "415-555-0132"],
+    ["(415) 555-0132 ext. 5", "+1 415 555 0132"],
+    ["(415) 555-0132x5", "(415) 555-0132x5"],
+    ["+44 (0)20 7946 0958 ext 2", "+44 20 7946 0958"],
+  ])("finds %s when asked for %s", async (phone, words) => {
+    await query("DELETE FROM contacts");
+    await saveContacts([
+      {
+        id: "document#dana",
+        source: "document",
+        name: "Dana Ruiz",
+        company: null,
+        email: null,
+        phone,
+        raw: {},
+      },
+    ]);
+
+    expect(await call("find_contact", { words })).toMatchObject({
+      output: expect.stringContaining("Dana Ruiz"),
+    });
+  });
+});
+
+describe("ticket tools", () => {
+  beforeEach(async () => {
+    connectTickets();
+    await query("DELETE FROM filings");
   });
 
   it.each([

@@ -12,7 +12,7 @@ WorkBot is an AI assistant for a company's employees and customers. It answers q
 | `/requests`                                      | Employees                | Lists requests and files new ones. Each request's page can also investigate it and take recordings |
 | `/voice`                                         | Employees                | Files a request from a spoken call                                                                 |
 | `/dashboards`                                    | Employees                | Builds a page about requests from a description                                                    |
-| `/admin`                                         | Admins                   | Holds the assistant, the document inbox, model costs and prompt versions                           |
+| `/admin`                                         | Admins                   | Holds the assistant, the document inbox, tickets and contacts, model costs and prompt versions     |
 | `/api/intake`, `/api/documents`, `/api/requests` | Other systems            | File requests from a message, a document or ready-made fields                                      |
 | `pnpm` commands                                  | Developers and employees | Chat, research and extract from the terminal                                                       |
 | `site/`                                          | The public               | Presents the product. It's a separate app                                                          |

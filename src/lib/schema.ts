@@ -177,4 +177,53 @@ export const SCHEMA_STATEMENTS = [
     attempted_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (kind, key)
   )`,
+  `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS team text`,
+  `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS raw jsonb NOT NULL DEFAULT '{}'`,
+  // Runs once, while `number` exists. The statements above lock the table until it ends.
+  `DO $$ BEGIN
+    IF EXISTS (
+      SELECT FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'tickets' AND column_name = 'number'
+    ) THEN
+      DELETE FROM tickets older USING tickets newer
+      WHERE older.number = newer.number
+        AND (older.updated_at, older.id) < (newer.updated_at, newer.id);
+      UPDATE tickets SET id = source || '#' || number;
+      ALTER TABLE tickets DROP COLUMN number;
+    END IF;
+  END $$`,
+  `CREATE TABLE IF NOT EXISTS contacts (
+    id text PRIMARY KEY,
+    source text NOT NULL,
+    name text,
+    company text,
+    email text,
+    phone text,
+    raw jsonb NOT NULL
+  )`,
+  // `lag` is in seconds, and null for a dropped ticket.
+  `CREATE TABLE IF NOT EXISTS ticket_syncs (
+    path text NOT NULL,
+    ticket text NOT NULL,
+    lag double precision,
+    at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS ticket_syncs_at_idx ON ticket_syncs (at)`,
+  `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS changes jsonb NOT NULL DEFAULT '[]'`,
+  `ALTER TABLE contacts ADD COLUMN IF NOT EXISTS changes jsonb NOT NULL DEFAULT '[]'`,
+  `ALTER TABLE documents ADD COLUMN IF NOT EXISTS changes jsonb NOT NULL DEFAULT '[]'`,
+  `CREATE TABLE IF NOT EXISTS cache_entries (
+    tenant text NOT NULL,
+    key text NOT NULL,
+    value jsonb NOT NULL,
+    fetched_at timestamptz NOT NULL,
+    PRIMARY KEY (tenant, key)
+  )`,
+  // `age` is in seconds, and null for a miss.
+  `CREATE TABLE IF NOT EXISTS cache_reads (
+    outcome text NOT NULL,
+    age double precision,
+    at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS cache_reads_at_idx ON cache_reads (at)`,
 ] as const;

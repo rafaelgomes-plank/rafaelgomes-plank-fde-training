@@ -129,7 +129,10 @@ it("lists tables in the tables resource", async () => {
   const [content] = contents as { text: string }[];
 
   expect(JSON.parse(content.text)).toEqual([
+    "cache_entries",
+    "cache_reads",
     "chunks",
+    "contacts",
     "conversation_summaries",
     "documents",
     "filings",
@@ -144,6 +147,7 @@ it("lists tables in the tables resource", async () => {
     "reports",
     "requests",
     "ticket_pulls",
+    "ticket_syncs",
     "tickets",
     "traces",
   ]);

@@ -88,6 +88,7 @@ Keep the layout shallow: the project is expected to move into a monorepo later.
 - File names in kebab-case (`ticket-list.tsx`); components in PascalCase.
 - No `else` or `else if`. Use early returns, guard clauses and small helper functions instead. ESLint enforces this outside `components/ui/`.
 - Mutations go through Server Actions or route handlers, with input validated on the server.
+- A new source of tickets or contacts gets a mapping in `src/lib/unified.ts`, and the tools stay the same. What has one right answer is a rule in `content/rules.json`, not a prompt.
 - Each external system (CRM, ticketing, ERP) gets its own client module under `lib/`. Pages and components call those modules, never the external APIs directly, so approvals and rules are enforced in one place.
 
 ## Workflow

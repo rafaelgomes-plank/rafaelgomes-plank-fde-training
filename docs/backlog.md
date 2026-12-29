@@ -863,9 +863,9 @@ To be revisited: decide for each one whether to fix it or drop it.
 
 ### Tickets page (from the review of WB-84, PR #240)
 
-- [ ] **Paginate the tickets page.** `listTickets` in `src/lib/tickets.ts` returns every ticket, so the page grows with the repository's whole history. Fix: page it as `/requests` does.
+- [ ] **Paginate the tickets page.** `listTickets` and `listContacts` in `src/lib/tickets.ts` return every row, so the page grows with the repository's whole history. Fix: page it as `/requests` does.
 - [ ] **Show only the connected repository's tickets.** After `GITHUB_REPO` changes, `/admin/tickets` lists the old repository's tickets beside the new ones. Fix: filter `listTickets` by the start of the id, as the sync does.
-- [ ] **Test the tickets page and its button.** Nothing tests that `syncNow` pulls and refreshes, or that the page says when no ticketing system is connected. Fix: add a test for `src/app/admin/tickets/actions.ts` and one for `page.tsx`.
+- [ ] **Test the tickets page's actions.** Nothing tests that `syncNow` and `reconcileNow` read GitHub and refresh the page. Fix: add a test for `src/app/admin/tickets/actions.ts`.
 
 ### Ticket tools (from the review of WB-85, PR #241)
 
@@ -875,3 +875,27 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Comment only on tickets.** `comment_on_ticket` takes any number, and GitHub also accepts comments on pull requests. Fix: refuse a number that is in neither `tickets` nor `filings`.
 - [ ] **Don't notify people named in a ticket.** An `@name` in a ticket that the model writes notifies that GitHub user. Fix: break mentions in `signed`.
 - [ ] **Say when no ticket was ever copied.** Before the first sync, `find_ticket` answers "No ticket matches", as if it had looked, so WorkBot can file a ticket that already exists. Fix: when `lastPull` returns nothing, say that the tickets haven't been copied yet.
+
+### One shape for tickets and contacts (from the review of WB-87, PR #250)
+
+- [ ] **Keep contact details out of web addresses.** `pnpm chat` holds both `find_contact` and `read_url` in `src/lib/tools.ts`, so a malicious page or ticket could steer it into opening an address that carries someone's email or phone. Only the "untrusted" marking guards against it. Fix: in the employee chat, let `read_url` open only addresses from the user or from search results.
+- [ ] **Separate the issues of 2 repositories.** Ids such as `github#12` don't name the repository. After `GITHUB_REPO` changes, `find_ticket` still finds the old one's issues, `comment_on_ticket` would write on the new one's issue 12, and `syncTickets` misses the new one's older issues. Fix: delete GitHub's rows from `tickets` when the repository changes.
+- [ ] **Show where each contact detail came from** (nit). `fromDocument` in `src/lib/unified.ts` trusts the address written in a document, so a stranger who writes someone's address can fill that contact's missing phone. Fix: keep the document that gave each field.
+
+### Keeping the copy fresh (from the review of WB-88, PR #252)
+
+- [ ] **Keep a deleted ticket deleted.** A pull that read an issue just before it was deleted saves it again after the webhook dropped it, and so does a late delivery. It stays until the next reconciliation. Fix: in `saveTickets` in `src/lib/tickets.ts`, skip the ids that `ticket_syncs` lists as dropped by the webhook.
+- [ ] **Confirm a ticket written after reading other people's text.** Anyone can file a request without signing in, and `find_ticket` now shows its title to a chat that can write public tickets. A planted title could steer it, with only the "untrusted" marking against it (D20). Fix: once a conversation has read `find_ticket` or `read_url`, make `file_ticket` and `comment_on_ticket` wait for the user's yes.
+
+### Contacts from documents (from the user's check of WB-89, PR #253)
+
+- [ ] **Keep every person a document lists.** `fromDocument` in `src/lib/unified.ts` takes only a document's sender or vendor, so `find_contact` can't find anyone in a directory, a sign-up sheet or a phone log. Extraction dropped the names and numbers of 2 of the user's 4 lists altogether. Fix: add a list of people, with their phone and email, to the letter's schema in `src/lib/document-model.ts`, map each to a contact, and measure the extraction with `pnpm extract:eval`.
+
+- [ ] **Remove and correct contacts** (from the review of WB-91, PR #255). `saveContacts` in `src/lib/tickets.ts` never deletes a contact and keeps its first name and phone, so it stays after its document or issue is gone, and a new number never replaces the old one. Fix: rebuild the contacts from their sources at the nightly reconciliation, and let the newest document win.
+- [ ] **Leave foreign numbers without a country code as written** (from the review of WB-91, PR #255). `normalizePhone` in `src/lib/rules.ts` takes any 10 digits as North American, as WB-89 asks, so the Australian `0412 345 678` becomes `+10412345678`. Fix: accept only numbers whose area code and exchange start with 2 to 9.
+
+### The page cache (from the review of WB-90, PR #254)
+
+- [ ] **Forget a person's cached pages too** (nit, filed automatically). "Forget all" on `/settings` leaves the pages that the person's chat read in `cache_entries`. Fix: in `forgetAll` in `src/lib/memory.ts`, also delete the rows whose tenant is the visitor.
+- [ ] **Delete old cache rows** (nit, filed automatically). `cache_entries` gains a row per person and page, and `cache_reads` one per read, and nothing deletes them. Fix: each night, delete the reads older than a day and the pages not fetched for a month. WB-90 serves a page whatever its age, so the month needs a decision.
+- [ ] **Wait for a page's refresh before `pnpm chat` quits** (nit, filed automatically). Quitting while an old page is being fetched again reopens the database, which on Postgres could keep the process from ending. Fix: keep the pending refreshes in `src/lib/cache.ts`, and wait for them before `closeDatabase` in `cli/chat.ts`.

@@ -47,13 +47,21 @@ const reading = {
   checked: z.boolean().optional(),
 };
 
+const { vendorEmail, vendorPhone } = Invoice.shape;
+
+// An invoice extracted before these fields existed can still be filed.
+const FiledInvoice = Invoice.extend({
+  vendorEmail: vendorEmail.default(null),
+  vendorPhone: vendorPhone.default(null),
+});
+
 // Checks a record against its kind's schema, refusing fields the schema doesn't name.
 export const readDocumentSchema: z.ZodType<ReadDocument> = z.discriminatedUnion(
   "kind",
   [
     z.object({
       kind: z.literal("invoice"),
-      record: Invoice.strict(),
+      record: FiledInvoice.strict(),
       ...reading,
     }),
     z.object({ kind: z.literal("email"), record: Email.strict(), ...reading }),
