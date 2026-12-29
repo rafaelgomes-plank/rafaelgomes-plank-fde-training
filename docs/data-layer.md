@@ -73,11 +73,15 @@ All are from 2026-12-29, and each names its run.
 | Lag of a webhook, inside WorkBot         | 1 s                                                   | Signed deliveries sent by a script to the built app (#252)         |
 | Reading a page, then reading it again    | 135 ms, then 1 ms                                     | 4 calls of `read_url` on `example.com` (#254)                      |
 | Reading a page whose copy is 2 hours old | 1 ms, and the next read had the new one               | The same 4 calls                                                   |
-| Lag of a real webhook and of a real pull | **Not measured yet**                                  | The user's change to a real issue                                  |
+| Lag of a real webhook                    | 3.1 s                                                 | The user's change to issue #249, forwarded to a laptop             |
+| Lag of a real pull                       | 11 s                                                  | The user's change to issue #248, then **Sync now**                 |
 | Hit rate over a day of use               | **Not measured yet**                                  | `/admin/tickets`, after a day of use                               |
+
+The pull's lag is short because the user pressed the button right after the change. On its own, a pull can be up to 15 minutes late. The same pull also brought 3 changes from 26 to 46 minutes earlier, because the scheduled pull runs only while Inngest does.
 
 ## Not built
 
 - **Deals and a second ticketing system:** they wait for a customer's CRM and an account on it.
 - **An alert when the copy stays stale:** `/admin/tickets` shows the lag, but nobody is told when it grows.
 - **An age for each field:** a contact's email changes rarely and a deal's stage changes hourly, but the cache has one age for a whole page.
+- **The people a document lists:** only its sender or vendor becomes a contact, so nobody in a directory, a sign-up sheet or a phone log can be found.

@@ -887,6 +887,10 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Keep a deleted ticket deleted.** A pull that read an issue just before it was deleted saves it again after the webhook dropped it, and so does a late delivery. It stays until the next reconciliation. Fix: in `saveTickets` in `src/lib/tickets.ts`, skip the ids that `ticket_syncs` lists as dropped by the webhook.
 - [ ] **Confirm a ticket written after reading other people's text.** Anyone can file a request without signing in, and `find_ticket` now shows its title to a chat that can write public tickets. A planted title could steer it, with only the "untrusted" marking against it (D20). Fix: once a conversation has read `find_ticket` or `read_url`, make `file_ticket` and `comment_on_ticket` wait for the user's yes.
 
+### Contacts from documents (from the user's check of WB-89, PR #253)
+
+- [ ] **Keep every person a document lists.** `fromDocument` in `src/lib/unified.ts` takes only a document's sender or vendor, so `find_contact` can't find anyone in a directory, a sign-up sheet or a phone log. Extraction dropped the names and numbers of 2 of the user's 4 lists altogether. Fix: add a list of people, with their phone and email, to the letter's schema in `src/lib/document-model.ts`, map each to a contact, and measure the extraction with `pnpm extract:eval`.
+
 ### The page cache (from the review of WB-90, PR #254)
 
 - [ ] **Forget a person's cached pages too** (nit, filed automatically). "Forget all" on `/settings` leaves the pages that the person's chat read in `cache_entries`. Fix: in `forgetAll` in `src/lib/memory.ts`, also delete the rows whose tenant is the visitor.
