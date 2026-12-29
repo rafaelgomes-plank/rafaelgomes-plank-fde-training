@@ -875,3 +875,9 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Comment only on tickets.** `comment_on_ticket` takes any number, and GitHub also accepts comments on pull requests. Fix: refuse a number that is in neither `tickets` nor `filings`.
 - [ ] **Don't notify people named in a ticket.** An `@name` in a ticket that the model writes notifies that GitHub user. Fix: break mentions in `signed`.
 - [ ] **Say when no ticket was ever copied.** Before the first sync, `find_ticket` answers "No ticket matches", as if it had looked, so WorkBot can file a ticket that already exists. Fix: when `lastPull` returns nothing, say that the tickets haven't been copied yet.
+
+### One shape for tickets and contacts (from the review of WB-87, PR #250)
+
+- [ ] **Keep contact details out of web addresses.** `pnpm chat` holds both `find_contact` and `read_url` in `src/lib/tools.ts`, so a malicious page or ticket could steer it into opening an address that carries someone's email or phone. Only the "untrusted" marking guards against it. Fix: in the employee chat, let `read_url` open only addresses from the user or from search results.
+- [ ] **Separate the issues of 2 repositories.** Ids such as `github#12` don't name the repository. After `GITHUB_REPO` changes, `find_ticket` still finds the old one's issues, `comment_on_ticket` would write on the new one's issue 12, and `syncTickets` misses the new one's older issues. Fix: delete GitHub's rows from `tickets` when the repository changes.
+- [ ] **Show where each contact detail came from** (nit). `fromDocument` in `src/lib/unified.ts` trusts the address written in a document, so a stranger who writes someone's address can fill that contact's missing phone. Fix: keep the document that gave each field.
