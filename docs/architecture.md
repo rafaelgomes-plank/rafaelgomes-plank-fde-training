@@ -60,8 +60,8 @@ flowchart TB
   routes -- "sends events" --> engine
   engine -- "runs each step through /api/inngest" --> routes
   lib --> db
-  lib -- "plans research and builds pages" --> large
-  lib -- "chats, reads, sorts and extracts" --> small
+  lib -- "builds pages and judges evals" --> large
+  lib -- "chats, researches, reads, sorts and extracts" --> small
   lib --> outside
   config -- "keys and models" --> lib
   clis -- "tool calls" --> mcp
@@ -77,14 +77,14 @@ The terminal calls the shared modules directly, without going through the API. T
 
 "Large" and "small" are the sizes in [Models and prices](#models-and-prices).
 
-| Agent                                        | Pattern               | Model                           | Tools                                                                                                                 | What ends a run                                                      |
-| -------------------------------------------- | --------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Chat assistant (`/chat`, `/admin/assistant`) | Monolithic            | Small                           | `find`, `ls`, `cat` and `grep` on the FAQ and policies, `calculator`, `read_url`                                      | An answer, 8 steps or 60 seconds                                     |
-| Terminal assistant (`pnpm chat`)             | Monolithic            | Small by default                | The same on every section, plus `save_note`, and `web_search` with a Brave key                                        | An answer or 8 rounds                                                |
-| Browser agent (`pnpm browse`, `browse_site`) | Monolithic            | Small                           | Click, type, press, scroll, wait, go to an address                                                                    | Done, given up, 5 minutes, or 20 steps (8 inside an investigation)   |
-| Investigation (request page, `/investigate`) | Monolithic            | Small                           | `find`, `ls`, `cat`, `grep`, `web_search` with a Brave key, `read_url`, `browse_site`, `save_finding`, `write_report` | The report, 15 steps, $0.50 or 300 seconds (270 on the request page) |
-| Reply explainer (`pnpm explain`)             | Orchestrator          | Sonnet, with a Haiku researcher | It runs a researcher (`find`, `ls`, `cat`, `grep`), a writer and an editor, both without tools                        | The editor's verdict, after up to 2 revisions, or 24 turns           |
-| Document approval                            | Event-driven workflow | Small                           | None                                                                                                                  | The document is filed, rejected, expired after 3 days, or failed     |
+| Agent                                        | Pattern               | Model                           | Tools                                                                                                                 | What ends a run                                                                        |
+| -------------------------------------------- | --------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Chat assistant (`/chat`, `/admin/assistant`) | Monolithic            | Small                           | `find`, `ls`, `cat` and `grep` on the FAQ and policies, `calculator`, `read_url`                                      | An answer, 8 steps or 60 seconds                                                       |
+| Terminal assistant (`pnpm chat`)             | Monolithic            | Small by default                | The same on every section, plus `save_note`, and `web_search` with a Brave key                                        | An answer or 8 rounds                                                                  |
+| Browser agent (`pnpm browse`, `browse_site`) | Monolithic            | Small                           | Click, type, press, scroll, wait, go to an address                                                                    | Done, given up, 5 minutes, or 20 steps (90 seconds or 8 steps inside an investigation) |
+| Investigation (request page, `/investigate`) | Monolithic            | Small                           | `find`, `ls`, `cat`, `grep`, `web_search` with a Brave key, `read_url`, `browse_site`, `save_finding`, `write_report` | The report, 15 steps, $0.50 or 300 seconds (270 on the request page)                   |
+| Reply explainer (`pnpm explain`)             | Orchestrator          | Sonnet, with a Haiku researcher | It runs a researcher (`find`, `ls`, `cat`, `grep`), a writer and an editor, both without tools                        | The editor's verdict, after up to 2 revisions, or 24 turns                             |
+| Document approval                            | Event-driven workflow | Small                           | None                                                                                                                  | The document is filed, rejected, expired after 3 days, or failed                       |
 
 Two more event-driven workflows call no model. `reminders` runs daily at 9:00 UTC and chases waiting reviews and requests open for over a week. `watch` runs hourly and alerts on failed calls and spend. Both also run on demand, through their own events.
 
@@ -106,7 +106,7 @@ On 2026-12-29, at commit 5c890e2, 3 designs answered the 15 `answer` cases of th
 
 Designs within the detectable change of the best score tie with it, and the cheapest of them wins. At 0.068, from the deviations of both designs compared, all 3 tie, so **one small agent replaced the specialists**, at an eighth of the price and a third of the wait.
 
-The margin was changed after the run. It was first set to use only the best design's deviation, which gave 0.0329, and the small agent, 0.0333 behind, just missed the tie. With the large agent's deviation, 0.039, it would have tied. Most of its gap comes from one case, `client-dinner-wine`, where it scored 0.50 because it said "maybe" to an expense that the policy allows.
+The margin was changed after the run. It was first set to use only the best design's deviation, which gave 0.0329, and the small agent, 0.0333 behind, just missed the tie. The specialists lead one large agent by only 0.0007, and had that one led, the change would have been 0.039 and the small agent would have tied. Most of its gap comes from one case, `client-dinner-wine`, where it scored 0.50 because it said "maybe" to an expense that the policy allows.
 
 The 15 questions are simple ones, each run once, so they say little about research that needs many sources. Voyage's rate limit made many searches use words only, so the designs took turns to go first.
 
@@ -290,7 +290,7 @@ How each number was counted:
 **Guards**
 
 - Text from web pages and documents is marked as data, so the model is told not to follow instructions in it.
-- `read_url` refuses private addresses, and an investigation opens only addresses that a search returned or the question names.
+- `read_url` refuses private addresses, and an investigation opens only addresses that a search returned or the question names. That covers where its browser starts, and from there it can go to any public address.
 - An investigation reads web pages and company documents in one context. Its prompt forbids sending company facts to the web, but no code checks its searches or browser tasks, so a hostile page could get some out. This risk is accepted.
 - The chat reads only the FAQ and policies, and has no tool that writes.
 - The browser agent is read-only in that only GET and HEAD requests pass. It can still send data in a GET address, though not to another site when the start is private or a file.

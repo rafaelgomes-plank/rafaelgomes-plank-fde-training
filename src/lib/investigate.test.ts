@@ -26,6 +26,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -514,6 +515,33 @@ Sources
         expect(seen).toContain("close");
         expect(launch).toHaveBeenCalledOnce();
         expect(result.usage.input_tokens).toBe(20);
+      });
+
+      it("reads the page's text when a site takes over 90 seconds, and still reports", async () => {
+        const timeout = AbortSignal.timeout.bind(AbortSignal);
+        vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+          timeout(ms === 90_000 ? 100 : ms),
+        );
+        const { browser, seen } = fakeBrowser({
+          click: () => new Promise((resolve) => setTimeout(resolve, 200, [])),
+        });
+        const launch = vi.fn(async () => browser);
+        const result = await run(
+          [
+            browse,
+            says({ action: "click", x: 1, y: 1, why: "x" }),
+            saveFrom(law),
+            write,
+          ],
+          { question, browser: launch },
+        );
+
+        expect(result.stopped).toBe("answered");
+        expect(calls(result, "browse_site")[0].result).toContain(
+          "Fourteen days.",
+        );
+        expect(launch).toHaveBeenCalledOnce();
+        expect(seen).toContain("close");
       });
 
       it("closes a browser that finishes launching after the deadline", async () => {

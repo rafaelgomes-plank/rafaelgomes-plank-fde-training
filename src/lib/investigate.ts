@@ -30,6 +30,7 @@ export const REPORT_TOOL = "write_report";
 
 const LIMITS: Limits = { steps: 15, dollars: 0.5, seconds: 300 };
 const BROWSER_STEPS = 8;
+const BROWSER_MS = 90_000;
 const FALLBACK_CHARS = 6000;
 const CLOSING_MS = 5000;
 
@@ -151,11 +152,14 @@ function browseSite(model: LanguageModel, launch: Launch): Tool {
     }),
     run: async ({ url, task }, { signal, sawPage, spend } = {}) => {
       await checkPublic(url);
+      // Leaves the run time to write its report after a slow site.
+      const timeout = AbortSignal.timeout(BROWSER_MS);
+      const cutOff = signal ? AbortSignal.any([signal, timeout]) : timeout;
       const once = async () => {
-        signal?.throwIfAborted();
+        cutOff.throwIfAborted();
         const run = await browse(task, url, model, await launch(), {
           maxSteps: BROWSER_STEPS,
-          signal,
+          signal: cutOff,
           on: { spend },
         });
         if (run.outcome === "failed") throw new Error(run.text);
