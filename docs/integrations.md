@@ -19,7 +19,7 @@ The CRM and the calendar hold each person's own work, so they take the route tha
 
 ## Ticketing
 
-The tickets are this repository's GitHub issues. WorkBot's own sync copies them into Postgres, so a search works even when GitHub is down. Thick arrows carry a write to GitHub.
+The tickets are this repository's GitHub issues. WorkBot's own sync copies them into Postgres, so a search works even when GitHub is down. The [data layer](data-layer.md) explains how. Thick arrows carry a write to GitHub.
 
 ```mermaid
 flowchart TB
@@ -28,7 +28,7 @@ flowchart TB
   file["file_ticket"]
   comment["comment_on_ticket"]
   copy[("Synced copy<br/>tickets in Postgres")]
-  sync["Sync<br/>every 15 minutes or on demand"]
+  sync["Sync<br/>webhook, pull and reconciliation"]
   github["GitHub issues<br/>through GitHub's MCP server"]
 
   chat -- "words to search" --> find
@@ -37,7 +37,7 @@ flowchart TB
   find -- "searches" --> copy
   file == "write: a new issue" ==> github
   comment == "write: a comment" ==> github
-  github -- "issues changed since the last pull" --> sync
+  github -- "changed issues" --> sync
   sync -- "updates" --> copy
 ```
 

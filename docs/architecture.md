@@ -145,7 +145,8 @@ Prices are in dollars per million tokens, input / output:
 ## Data
 
 - **Work** is in Postgres (`requests`, `reports`, `recordings`, `documents`), so every employee using WB and agent used by WB sees the same requests.
-- **Tickets** are GitHub issues, copied into Postgres (`tickets`, `ticket_pulls`) so a search works when GitHub is down. `filings` holds the key of each ticket or comment WorkBot writes, so a repeated request isn't written twice. [Integrations](integrations.md) has the details.
+- **Tickets and contacts** are copied into Postgres (`tickets`, `contacts`) from GitHub, requests and documents, so a search works when GitHub is down. The [data layer](data-layer.md) explains how the copy stays fresh and clean. `filings` holds the key of each ticket or comment WorkBot writes, so a repeated request isn't written twice.
+- **Web pages** that the chat reads are in Postgres (`cache_entries`) for an hour, per tenant.
 - **Uploads in progress** are in Postgres (`inbox`), so a retried step reads the same file, and are cleared at the end.
 - **Conversations** are in the browser, since there is no sign-in; Postgres keeps only `memories` and summaries, for later replies.
 - **Knowledge** is in files in `content/knowledge`, so they can be easily accessed and changed, with edits on them reviewed in git; Postgres holds its search index (`chunks` , by heading).
@@ -184,8 +185,8 @@ So a message's memory has 3 sources: facts from `memories`, a summary from `conv
 
 1. An admin uploads up to 10 files, 4.5 MB in all, on `/admin/inbox`. Each becomes an `inbox` row, and `document/received` starts its workflow.
 2. The small model names the document's kind, then extracts its fields with a confidence for each.
-3. When every field is sure, the workflow files a request, attaches the record and notifies the uploader.
-4. A field is doubtful when its confidence is under 0.7 or parts of a long PDF disagree on it. The document then waits, and its team is notified. The reviewer's answer, `document/reviewed`, resumes the run:
+3. When every field is sure, and the invoice isn't over 5,000 US dollars, the workflow files a request, attaches the record and notifies the uploader.
+4. A field is doubtful when its confidence is under 0.7 or parts of a long PDF disagree on it, or when it's the total of an invoice over 5,000 US dollars. The document then waits, and its team is notified. The reviewer's answer, `document/reviewed`, resumes the run:
    - **Approved:** it's filed, marked as checked by a reviewer.
    - **Rejected, or no answer in 3 days:** it's closed without a request, and the uploader is notified.
 5. When a step still fails after its retries, the document shows as failed on `/admin/inbox`, and nobody is notified.
