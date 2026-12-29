@@ -6,6 +6,7 @@ import { initialNewRequestFormState } from "@/app/requests/new/form-state";
 import { DocumentUpload } from "@/components/document-upload";
 import { NewRequestForm } from "@/components/new-request-form";
 import { Track } from "@/lib/analytics";
+import { customer } from "@/lib/customer";
 import {
   REQUEST_PRIORITIES,
   REQUEST_TEAMS,
@@ -44,6 +45,7 @@ export default function NewRequestPage() {
           priority: RequestPriority.Normal,
         })}
         teams={REQUEST_TEAMS}
+        defaultTeam={customer.defaultTeam}
         priorities={REQUEST_PRIORITIES}
       />
       <Suspense fallback={null}>
