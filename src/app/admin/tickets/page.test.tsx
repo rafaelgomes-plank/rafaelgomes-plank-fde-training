@@ -28,7 +28,13 @@ const ticket = (id: string, secondsOld: number): Ticket => ({
 
 beforeEach(async () => {
   vi.stubEnv("GITHUB_TOKEN", "");
-  for (const table of ["tickets", "ticket_syncs", "ticket_pulls", "contacts"]) {
+  for (const table of [
+    "tickets",
+    "ticket_syncs",
+    "ticket_pulls",
+    "contacts",
+    "cache_reads",
+  ]) {
     await query(`DELETE FROM ${table}`);
   }
 });
@@ -49,8 +55,13 @@ describe("AdminTicketsPage", () => {
     await saveTickets([{ ...ticket("d", 5), title: "Late invoice" }]);
     await saveContacts([{ ...fromLogin("ana"), phone: "415 555 0132" }]);
 
+    await query(
+      "INSERT INTO cache_reads (outcome, age) VALUES ('miss', NULL), ('hit', 180)",
+    );
+
     const text = await render();
 
+    expect(text).toContain("2 reads, 50% fresh hits, 3 min old");
     expect(text).toContain("No ticketing system is connected");
     expect(text).toMatch(/Tickets in the copy 4 /);
     expect(text).toMatch(/Median lag by webhook [23] s/);
@@ -65,7 +76,7 @@ describe("AdminTicketsPage", () => {
   it("says so when there is no data", async () => {
     const text = await render();
 
-    expect(text.match(/No data yet/g)).toHaveLength(4);
+    expect(text.match(/No data yet/g)).toHaveLength(5);
     expect(text).toContain("No tickets yet.");
     expect(text).toContain("No contacts yet.");
   });

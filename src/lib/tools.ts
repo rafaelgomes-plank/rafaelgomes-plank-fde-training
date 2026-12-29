@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { cached } from "@/lib/cache";
 import { calculate, CalculationError } from "@/lib/calculator";
 import { getEnv } from "@/lib/env";
 import { type Github, githubConfig } from "@/lib/github";
@@ -68,18 +69,26 @@ ${body}
 </${UNTRUSTED}>`;
 }
 
+const PAGE_AGE_MS = 60 * 60_000;
+
 export const readUrlTool = tool({
   name: "read_url",
-  description: `Reads a public web page and returns its text. Call it when the user gives a URL, or when a search result needs reading in full before you answer from it.
+  description: `Reads a public web page and returns its text, after the time it was read. Say that time in your answer. Call it when the user gives a URL, or when a search result needs reading in full before you answer from it.
 Examples: "Summarize https://example.com/pricing". "What does this changelog say about the new API?" after a web_search.`,
   input: z.object({
     url: z.string().min(1).describe("An http or https URL"),
   }),
   run: ({ url }, context) =>
     refusing(WebError, async () => {
-      const page = await readPage(url, context?.signal);
+      const { value: page, fetchedAt } = await cached(
+        url,
+        PAGE_AGE_MS,
+        (signal) => readPage(url, signal),
+        context?.signal,
+      );
       context?.sawPage?.({ url: page.url, requested: url });
-      return untrusted(page.url, page.text);
+      const time = fetchedAt.toISOString().slice(0, 16).replace("T", " ");
+      return `As of ${time} UTC:\n${untrusted(page.url, page.text)}`;
     }),
 });
 
