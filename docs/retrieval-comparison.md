@@ -1,9 +1,9 @@
 # RAG and agentic retrieval compared
 
-`pnpm compare:retrieval` asks 10 questions about the knowledge base and answers each one twice. `claude-sonnet-5-5` writes both answers:
+`pnpm compare:retrieval` asks 10 questions about the knowledge base and answers each one twice. `claude-haiku-5-5` writes both answers:
 
 - **RAG:** the 5 best chunks from `find`, pasted into a single call.
-- **Agent:** the investigation analyst, without the web. It sends questions to a specialist on `claude-haiku-5-5`, which explores with `find`, `ls`, `cat` and `grep`.
+- **Agent:** the investigation agent, without the web. It explores with `find`, `ls`, `cat` and `grep`.
 
 The command prints only the questions, answers, tokens and dollars, and a person marks each answer.
 
@@ -11,7 +11,7 @@ The command prints only the questions, answers, tokens and dollars, and a person
 
 These are the questions in `QUESTIONS`, which the command asks. Most need 3 to 5 sections, and others ask for every rule of a kind, a date or sum worked out from the rules, or something the documents don't cover.
 
-Run twice on 2026-12-17. An answer counts as complete when it states every rule the question needs. Claude read the answers against the documents, and no person has confirmed these marks. Tokens are input / output, and everything is added over both runs.
+Run twice on 2026-12-17, when `claude-sonnet-5-5` wrote both answers and the agent was an analyst that sent its questions to a specialist on `claude-haiku-5-5`. [One small agent](architecture.md#one-agent-or-specialists-for-research) replaced them on 2026-12-29. It answered these questions once then, for $0.0030 a question against $0.0005 for RAG, and nobody has marked those answers. An answer counts as complete when it states every rule the question needs. Claude read the answers against the documents, and no person has confirmed these marks. Tokens are input / output, and everything is added over both runs.
 
 | #   | Question                                          | RAG complete | RAG tokens      | RAG dollars | Agent complete | Agent tokens     | Agent dollars |
 | --- | ------------------------------------------------- | ------------ | --------------- | ----------- | -------------- | ---------------- | ------------- |
