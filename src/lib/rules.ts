@@ -65,14 +65,18 @@ export function normalizePhone(phone: string): string {
   return phone;
 }
 
-// Each phone number in a question, in the form that a search compares.
+// Each phone number in a question, in the form that a search compares. Without
+// +1, since a number stored as written, such as one with an extension, has none.
 export const normalizePhones = (text: string) =>
   text.replace(/[(+\d][\d\s()+./-]{5,}\d/g, (phone) =>
-    normalizePhone(phone).replace(/[^\d+]/g, ""),
+    normalizePhone(phone)
+      .replace(/[^\d+]/g, "")
+      .replace(/^\+1(?=\d{10}$)/, ""),
   );
 
 // The name before the ending, such as "north-wind" in sales@mail.north-wind.co.uk.
-const DOMAIN_NAME = /([^.@]+)(\.(co|com|org|net|gov|ac|edu))?\.[^.]+$/;
+const DOMAIN_NAME =
+  /([^.@]+)(\.(co|com|org|net|gov|gob|ac|edu|or|ne))?\.[^.]+$/;
 
 function companyFrom(email: string, except: string[]): string | null {
   const name = email.match(DOMAIN_NAME)?.[1];

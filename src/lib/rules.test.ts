@@ -35,6 +35,7 @@ describe("the company rule", () => {
   it.each([
     ["sales@mail.north-wind.co.uk", "North Wind"],
     ["dana@acme.example", "Acme"],
+    ["dana@acme.or.jp", "Acme"],
     ["dana@gmail.com", null],
     ["dana@yahoo.co.uk", null],
   ])("reads %s as %s", (email, company) => {

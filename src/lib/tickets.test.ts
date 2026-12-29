@@ -36,6 +36,7 @@ const github = vi.hoisted(() => ({
     state: string;
     updated_at: string;
     body?: string;
+    title?: string;
   }[],
   comments: [] as { body: string; html_url: string }[],
   sinces: [] as (string | undefined)[],
@@ -57,8 +58,8 @@ function listIssues({ since = "", after = "0" }) {
   const end = Number(after) + PAGE_SIZE;
   return {
     issues: changed.slice(Number(after), end).map((issue) => ({
-      ...issue,
       title: `Ticket ${issue.number}`,
+      ...issue,
       user: "luis",
       assignees: ["ana"],
       labels: ["door"],
@@ -265,6 +266,20 @@ describe("reconcileTickets", () => {
       gone: 1,
     });
     expect(await query("SELECT id FROM tickets WHERE raw = '{}'")).toEqual([]);
+  });
+
+  it("applies the rules to a ticket saved before they existed", async () => {
+    github.issues = [
+      { number: 1, state: "OPEN", updated_at: secondsAgo(80), title: "Refund" },
+    ];
+    await reconcileTickets();
+    await query("UPDATE tickets SET team = NULL, changes = '[]'");
+
+    await reconcileTickets();
+
+    expect(await listTickets()).toMatchObject([
+      { team: "support", changes: [{ rule: "team-support" }] },
+    ]);
   });
 
   it("keeps a ticket that changed after the read began, and every request", async () => {

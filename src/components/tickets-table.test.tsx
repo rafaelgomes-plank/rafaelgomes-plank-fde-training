@@ -24,7 +24,7 @@ describe("TicketsTable", () => {
               title: "Fix the door",
               state: "open",
               assignee: null,
-              team: null,
+              team: "operations",
               changes: [],
               labels: [],
               link: "https://github.com/acme/desk/issues/1",
@@ -41,6 +41,7 @@ describe("TicketsTable", () => {
       expect(screen.getByText(/Last pulled Dec 8, 2026/)).toBeTruthy();
       expect(screen.getByRole("link", { name: "Fix the door" })).toBeTruthy();
       expect(screen.getByText("open")).toBeTruthy();
+      expect(screen.getByRole("cell", { name: "operations" })).toBeTruthy();
     },
   );
 });
