@@ -25,6 +25,9 @@ export function getEnv() {
     // Server-only: Inngest Cloud's keys. Unset runs the workflows against the local dev server.
     INNGEST_EVENT_KEY: process.env.INNGEST_EVENT_KEY,
     INNGEST_SIGNING_KEY: process.env.INNGEST_SIGNING_KEY,
+    // Server-only: a GitHub token and the `owner/repo` whose issues are the tickets. Either unset turns ticketing off.
+    GITHUB_TOKEN: process.env.GITHUB_TOKEN,
+    GITHUB_REPO: process.env.GITHUB_REPO,
     // Server-only: the 24-hour spend, in dollars, that alerts ops. Unset uses 5.
     ALERT_DAILY_DOLLARS: process.env.ALERT_DAILY_DOLLARS,
     // PostHog MCP server only.
