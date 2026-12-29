@@ -152,4 +152,29 @@ export const SCHEMA_STATEMENTS = [
   )`,
   `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS topic text`,
   `ALTER TABLE traces ADD COLUMN IF NOT EXISTS stood_in_for text`,
+  `CREATE TABLE IF NOT EXISTS tickets (
+    id text PRIMARY KEY,
+    source text NOT NULL,
+    number integer NOT NULL,
+    title text NOT NULL,
+    body text NOT NULL,
+    state text NOT NULL,
+    assignee text,
+    labels jsonb NOT NULL,
+    link text NOT NULL,
+    updated_at timestamptz NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS ticket_pulls (
+    source text PRIMARY KEY,
+    pulled_at timestamptz NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS filings (
+    kind text NOT NULL,
+    key text NOT NULL,
+    number integer,
+    link text,
+    claimed_at timestamptz NOT NULL DEFAULT now(),
+    attempted_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (kind, key)
+  )`,
 ] as const;
