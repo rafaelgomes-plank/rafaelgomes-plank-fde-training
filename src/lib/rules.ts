@@ -68,11 +68,11 @@ export function normalizePhone(phone: string): string {
 // Each phone number in a question, in the form that a search compares. Without
 // +1, since a number stored as written, such as one with an extension, has none.
 export const normalizePhones = (text: string) =>
-  text.replace(/[(+\d][\d\s()+./-]{5,}\d/g, (phone) =>
-    normalizePhone(phone)
-      .replace(/[^\d+]/g, "")
-      .replace(/^\+1(?=\d{10}$)/, ""),
-  );
+  text.replace(/[(+\d][\d\s()+./-]{5,}\d/g, (phone) => {
+    const digits = normalizePhone(phone).replace(/[^\d+]/g, "");
+    // The space keeps an extension such as x5 a word of its own.
+    return `${digits.replace(/^\+1(?=\d{10}$)/, "")} `;
+  });
 
 // The name before the ending, such as "north-wind" in sales@mail.north-wind.co.uk.
 const DOMAIN_NAME =

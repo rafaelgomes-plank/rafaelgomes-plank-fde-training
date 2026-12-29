@@ -353,6 +353,8 @@ describe("find_contact by phone", () => {
     ["020 7946 0958", "02079460958"],
     ["(415) 555-0132 ext. 5", "415-555-0132"],
     ["(415) 555-0132 ext. 5", "+1 415 555 0132"],
+    ["(415) 555-0132x5", "(415) 555-0132x5"],
+    ["+44 (0)20 7946 0958 ext 2", "+44 20 7946 0958"],
   ])("finds %s when asked for %s", async (phone, words) => {
     await query("DELETE FROM contacts");
     await saveContacts([

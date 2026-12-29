@@ -315,7 +315,7 @@ export function searchContacts(words: string): Promise<ListedContact[]> {
      WHERE NOT EXISTS (
        SELECT FROM regexp_split_to_table(lower($1), '\\s+') AS word
        WHERE strpos(
-         lower(concat_ws(' ', name, company, email, phone, regexp_replace(phone, '[^0-9+]', '', 'g'))),
+         lower(concat_ws(' ', name, company, email, phone, regexp_replace(replace(phone, '(0)', ''), '[^0-9+]', '', 'g'))),
          word
        ) = 0
      )
