@@ -24,7 +24,7 @@ flowchart TB
 
 ## One shape
 
-[`unified.ts`](../src/lib/unified.ts) has 2 shapes, a ticket and a contact, and one mapping for each source. The tools and the page know only the shapes, so a new source needs a mapping and nothing else in them. Each record keeps what the source sent in `raw`, so a field can be added later from the copy.
+[`unified.ts`](../src/lib/unified.ts) has 2 shapes, a ticket and a contact, and one mapping for each source. The tools and the page know only the shapes. A new source needs a mapping, a way to read it and a mention in the tools' descriptions, but their code stays the same. A ticket keeps what its source last sent in `raw`, so a field can be added later from the copy. A contact keeps only the first record that named it.
 
 | Shape   | Sources                                                                             | Id                                               |
 | ------- | ----------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -39,7 +39,9 @@ flowchart TB
 | Pull           | Every 15 minutes, or **Sync now** | Every issue changed since 5 minutes before the last pull                      |
 | Reconciliation | 03:00 UTC, or **Reconcile now**   | Every issue, to fix what the others missed and drop what GitHub no longer has |
 
-Any of them can fail, repeat or arrive late, so they all save in the same way: an older version never replaces a newer one, and the same version changes nothing. `ticket_syncs` logs each new version with its lag, which is the time between the change on GitHub and its arrival. `/admin/tickets` shows the day's medians.
+Any of them can fail, repeat or arrive late, so they all save in the same way: an older version never replaces a newer one, and the same version isn't logged twice. A deleted issue is the exception: a late delivery can bring it back until the next reconciliation. After the first pull, `ticket_syncs` logs each new version from GitHub with its lag, which is the time between the change and its arrival. `/admin/tickets` shows the day's medians.
+
+Requests and contacts have no webhook. They are copied by the same schedule and button as the pull.
 
 A pull starts from the last pull, not from the newest ticket in the copy. A webhook can save a new ticket after losing an older one, and starting from the newest would skip the lost one until the night.
 
@@ -47,20 +49,20 @@ A pull starts from the last pull, not from the newest ticket in the copy. A webh
 
 What has one right answer is a rule and not a prompt, so it's the same every time and costs nothing. [`rules.json`](../content/rules.json) lists 6, which run in order just before a record is saved:
 
-| Rule                                              | Applies to | What it does                                                                                    |
-| ------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------- |
-| `phone-e164`                                      | Contacts   | Writes a phone as `+14155550132`, when its country is clear                                     |
-| `company-from-email`                              | Contacts   | Fills an empty company from the email's domain, until a document names the real one             |
-| `team-finance`, `team-support`, `team-operations` | Tickets    | Give a ticket without a team the first one whose words are in its title                         |
-| `large-invoice`                                   | Invoices   | Marks a total over 5,000 US dollars for a check. In the inbox, the invoice waits for a reviewer |
+| Rule                                              | Applies to | What it does                                                                                              |
+| ------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------- |
+| `phone-e164`                                      | Contacts   | Writes a phone with a country code, or any 10 digits, which it takes as North American, as `+14155550132` |
+| `company-from-email`                              | Contacts   | Fills an empty company from the email's domain, until a document names the real one                       |
+| `team-finance`, `team-support`, `team-operations` | Tickets    | Give a ticket without a team the first one whose words are in its title                                   |
+| `large-invoice`                                   | Invoices   | Marks a total over 5,000 US dollars for a check. In the inbox, the invoice waits for a reviewer           |
 
-Each change is kept beside the record in `changes`, with the rule, the field, and the old and new values.
+Each change is kept beside the record in `changes`, with the rule, the field, and the old and new values. An invoice's is stored when it's filed, so one that is still waiting, or was rejected, has none.
 
 ## A cache that states its age
 
-[`cache.ts`](../src/lib/cache.ts) keeps the web pages that `read_url` reads, for sources WorkBot doesn't copy. A page is fresh for an hour. After that, the old copy is still returned at once while a new one is fetched for the next read. The text starts with the time it was read, so the model can tell the person how old it is. Copies are kept per tenant, so nobody gets a page that another person's chat read.
+[`cache.ts`](../src/lib/cache.ts) keeps the web pages that `read_url` reads, for sources WorkBot doesn't copy. A page is fresh for an hour. After that, the old copy is still returned at once while a new one is fetched for the next read. The text starts with the time it was read, so the model can tell the person how old it is. Copies are kept per tenant, so a visitor to the web chat never gets a page that another visitor's chat read. Everyone who runs `pnpm chat` on the same database shares one tenant.
 
-Only a fresh copy counts as a hit. The hit rate therefore says how often an hour was long enough.
+The hit rate is the share of all reads that a fresh copy answered. A stale copy doesn't count, although its age counts in the median.
 
 ## Measurements
 
