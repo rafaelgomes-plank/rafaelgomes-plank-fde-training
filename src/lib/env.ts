@@ -31,6 +31,7 @@ export function getEnv() {
     // For cli/probe.ts only, and deleted with it.
     COMPOSIO_API_KEY: process.env.COMPOSIO_API_KEY,
     COMPOSIO_CONNECTION: process.env.COMPOSIO_CONNECTION,
+    COMPOSIO_USER: process.env.COMPOSIO_USER,
     NANGO_API_KEY: process.env.NANGO_API_KEY,
     NANGO_CONNECTION: process.env.NANGO_CONNECTION,
     // Server-only: the 24-hour spend, in dollars, that alerts ops. Unset uses 5.

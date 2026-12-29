@@ -31,7 +31,7 @@ const ROUTES = {
         },
         body: JSON.stringify({
           connected_account_id: env.COMPOSIO_CONNECTION,
-          user_id: "workbot",
+          user_id: env.COMPOSIO_USER,
           arguments: { owner, repo, state: "all", per_page: 5 },
         }),
       },
