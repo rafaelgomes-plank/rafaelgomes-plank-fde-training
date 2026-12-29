@@ -333,11 +333,44 @@ workbot#1 (closed, operations) A dark stairwell
 
     expect(await call("find_contact", { words: "0100 dana" })).toEqual({
       ok: true,
-      output: untrusted("Contacts", "Dana Ruiz, dana@acme.example, 555 0100"),
+      output: untrusted(
+        "Contacts",
+        "Dana Ruiz, Acme, dana@acme.example, 555 0100",
+      ),
     });
     expect(await call("find_contact", { words: "luis" })).toEqual({
       ok: true,
       output: "No contact matches.",
+    });
+  });
+});
+
+describe("find_contact by phone", () => {
+  it.each([
+    ["(415) 555-0132", "415.555.0132"],
+    ["(415) 555-0132", "dana +1 415 555 0132"],
+    ["+44 (0)20 7946 0958", "+44 20 7946 0958"],
+    ["020 7946 0958", "02079460958"],
+    ["(415) 555-0132 ext. 5", "415-555-0132"],
+    ["(415) 555-0132 ext. 5", "+1 415 555 0132"],
+    ["(415) 555-0132x5", "(415) 555-0132x5"],
+    ["+44 (0)20 7946 0958 ext 2", "+44 20 7946 0958"],
+  ])("finds %s when asked for %s", async (phone, words) => {
+    await query("DELETE FROM contacts");
+    await saveContacts([
+      {
+        id: "document#dana",
+        source: "document",
+        name: "Dana Ruiz",
+        company: null,
+        email: null,
+        phone,
+        raw: {},
+      },
+    ]);
+
+    expect(await call("find_contact", { words })).toMatchObject({
+      output: expect.stringContaining("Dana Ruiz"),
     });
   });
 });

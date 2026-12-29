@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { track } from "@/lib/analytics";
 import { ChatUnavailableError } from "@/lib/models";
 import { scriptedModel } from "@/lib/chat-test-utils";
+import { query } from "@/lib/db";
 import {
   DocumentInputError,
   DocumentReadError,
@@ -123,6 +124,40 @@ describe("ingest", () => {
       kind: "email",
       fieldsToReview: 1,
     });
+  });
+
+  it("files a large invoice at once, marked for a check", async () => {
+    const invoice = {
+      vendor: "Acme",
+      vendorEmail: null,
+      vendorPhone: null,
+      number: "7",
+      issueDate: null,
+      dueDate: null,
+      currency: "USD",
+      lineItems: null,
+      subtotal: null,
+      tax: null,
+      total: 9000,
+      paymentTerms: null,
+    };
+    const sure = Object.fromEntries(
+      Object.keys(invoice).map((field) => [field, 0.9]),
+    );
+
+    const { document } = await ingest(
+      { text: "Invoice 7" },
+      scriptedModel(kind("invoice"), { text: record(invoice, sure) }),
+    );
+
+    expect(document.review).toEqual(["total"]);
+    expect(await query("SELECT changes FROM documents")).toEqual([
+      {
+        changes: [
+          { rule: "large-invoice", field: "review", from: [], to: ["total"] },
+        ],
+      },
+    ]);
   });
 
   it("stores nothing when extraction fails", async () => {

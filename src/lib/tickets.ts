@@ -3,10 +3,11 @@ import "server-only";
 import { z } from "zod";
 
 import { query } from "@/lib/db";
+import { json } from "@/lib/documents";
 import { connectGithub, type Github, githubConfig } from "@/lib/github";
 import { type Mcp, withMcp } from "@/lib/mcp";
-import { storable } from "@/lib/reports";
 import { listRequests } from "@/lib/requests";
+import { applyRules, type Change } from "@/lib/rules";
 import {
   type Contact,
   fromDocument,
@@ -57,12 +58,6 @@ async function changedIssues(
   return [...tickets.values()];
 }
 
-// Through text, since the two drivers encode a jsonb parameter differently.
-const json = (rows: unknown[]) =>
-  JSON.stringify(rows, (_, value) =>
-    typeof value === "string" ? storable(value) : value,
-  );
-
 // An older version never replaces a newer one. With a path, each new version's lag is logged.
 export async function saveTickets(
   tickets: Ticket[],
@@ -72,7 +67,8 @@ export async function saveTickets(
     `WITH incoming AS (
        SELECT * FROM jsonb_to_recordset($1::text::jsonb) AS row (
          id text, source text, title text, body text, state text, assignee text,
-         team text, labels jsonb, link text, "updatedAt" timestamptz, raw jsonb
+         team text, labels jsonb, link text, "updatedAt" timestamptz, raw jsonb,
+         changes jsonb
        )
      ), logged AS (
        INSERT INTO ticket_syncs (path, ticket, lag)
@@ -81,15 +77,16 @@ export async function saveTickets(
        WHERE $2::text IS NOT NULL
          AND (tickets.updated_at IS NULL OR tickets.updated_at < "updatedAt")
      )
-     INSERT INTO tickets (id, source, title, body, state, assignee, team, labels, link, updated_at, raw)
+     INSERT INTO tickets (id, source, title, body, state, assignee, team, labels, link, updated_at, raw, changes)
      SELECT * FROM incoming
      ON CONFLICT (id) DO UPDATE SET
        title = excluded.title, body = excluded.body, state = excluded.state,
        assignee = excluded.assignee, team = excluded.team, labels = excluded.labels,
-       link = excluded.link, updated_at = excluded.updated_at, raw = excluded.raw
+       link = excluded.link, updated_at = excluded.updated_at, raw = excluded.raw,
+       changes = excluded.changes
      WHERE tickets.updated_at <= excluded.updated_at
        AND tickets.* IS DISTINCT FROM excluded.*`,
-    [json(tickets), path ?? null],
+    [json(tickets.map((ticket) => applyRules("ticket", ticket))), path ?? null],
   );
 }
 
@@ -125,11 +122,31 @@ export async function saveDelivery(
   return ticket.id;
 }
 
+type StoredContact = Contact & { changes: Change[] };
+
+export type ListedContact = Omit<StoredContact, "raw">;
+
+const CONTACT_COLUMNS = "id, source, name, company, email, phone, changes";
+
+// A company that a rule guessed gives way to one that a document names.
+function withoutGuess(contact: StoredContact): StoredContact {
+  const changes = contact.changes.filter(({ field }) => field !== "company");
+  if (changes.length === contact.changes.length) return contact;
+  return { ...contact, company: null, changes };
+}
+
 // The first sighting wins, and a later one fills only what it lacks.
 export async function saveContacts(contacts: Contact[]): Promise<void> {
-  const merged = new Map<string, Contact>();
+  const stored = await query<StoredContact>(
+    `SELECT ${CONTACT_COLUMNS}, raw FROM contacts
+     WHERE id IN (SELECT jsonb_array_elements_text($1::text::jsonb))`,
+    [json(contacts.map(({ id }) => id))],
+  );
+  const merged = new Map(
+    stored.map((contact) => [contact.id, withoutGuess(contact)]),
+  );
   for (const contact of contacts) {
-    const first = merged.get(contact.id) ?? contact;
+    const first = merged.get(contact.id) ?? { ...contact, changes: [] };
     merged.set(contact.id, {
       ...first,
       name: first.name ?? contact.name,
@@ -138,15 +155,20 @@ export async function saveContacts(contacts: Contact[]): Promise<void> {
     });
   }
   await query(
-    `INSERT INTO contacts (id, source, name, company, email, phone, raw)
+    `INSERT INTO contacts (id, source, name, company, email, phone, raw, changes)
      SELECT * FROM jsonb_to_recordset($1::text::jsonb) AS row (
-       id text, source text, name text, company text, email text, phone text, raw jsonb
+       id text, source text, name text, company text, email text, phone text,
+       raw jsonb, changes jsonb
      )
      ON CONFLICT (id) DO UPDATE SET
-       name = coalesce(contacts.name, excluded.name),
-       company = coalesce(contacts.company, excluded.company),
-       phone = coalesce(contacts.phone, excluded.phone)`,
-    [json([...merged.values()])],
+       name = excluded.name, company = excluded.company, phone = excluded.phone,
+       changes = excluded.changes
+     WHERE contacts.* IS DISTINCT FROM excluded.*`,
+    [
+      json(
+        [...merged.values()].map((contact) => applyRules("contact", contact)),
+      ),
+    ],
   );
 }
 
@@ -246,12 +268,13 @@ export async function ticketStats(): Promise<TicketStats> {
   return stats;
 }
 
-const TICKET_COLUMNS = "id, title, state, assignee, team, labels, link";
+const TICKET_COLUMNS =
+  "id, title, state, assignee, team, labels, link, changes";
 
 export type ListedTicket = Pick<
   Ticket,
   "id" | "title" | "state" | "assignee" | "team" | "labels" | "link"
->;
+> & { changes: Change[] };
 
 // The last changed first.
 export function listTickets(): Promise<ListedTicket[]> {
@@ -278,24 +301,23 @@ export function searchTickets(words: string): Promise<ListedTicket[]> {
   );
 }
 
-export type ListedContact = Omit<Contact, "raw">;
-
-const CONTACT_COLUMNS = "id, source, name, company, email, phone";
-
 export function listContacts(): Promise<ListedContact[]> {
   return query(
     `SELECT ${CONTACT_COLUMNS} FROM contacts ORDER BY lower(name), company, id`,
   );
 }
 
-// Every word must be part of the name, company, email or phone.
+// Every word must be part of the name, company, email or phone, whose digits also match alone.
 // At most 20, so a short word can't return everyone.
 export function searchContacts(words: string): Promise<ListedContact[]> {
   return query(
     `SELECT ${CONTACT_COLUMNS} FROM contacts
      WHERE NOT EXISTS (
        SELECT FROM regexp_split_to_table(lower($1), '\\s+') AS word
-       WHERE strpos(lower(concat_ws(' ', name, company, email, phone)), word) = 0
+       WHERE strpos(
+         lower(concat_ws(' ', name, company, email, phone, regexp_replace(replace(phone, '(0)', ''), '[^0-9+]', '', 'g'))),
+         word
+       ) = 0
      )
      ORDER BY lower(name), company, id LIMIT 20`,
     [words],

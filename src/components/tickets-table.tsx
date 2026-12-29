@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatRequestDate } from "@/lib/format-date";
+import type { Change } from "@/lib/rules";
 import type { ListedTicket } from "@/lib/tickets";
 
 type TicketsTableProps = {
@@ -21,6 +22,17 @@ type TicketsTableProps = {
   sync: () => Promise<void>;
   reconcile: () => Promise<void>;
 };
+
+// What each rule changed.
+export function RuleChanges({ changes }: { changes: Change[] }) {
+  return (
+    <ul className="text-xs text-muted-foreground">
+      {changes.map(({ rule, from, to }) => (
+        <li key={rule}>{`${rule}: ${from ?? "empty"} → ${to}`}</li>
+      ))}
+    </ul>
+  );
+}
 
 type ReadFormProps = {
   label: string;
@@ -80,8 +92,10 @@ export function TicketsTable({
               <TableRow className="hover:bg-transparent">
                 <TableHead className="px-4">Ticket</TableHead>
                 <TableHead className="px-4">State</TableHead>
+                <TableHead className="px-4">Team</TableHead>
                 <TableHead className="px-4">Assignee</TableHead>
                 <TableHead className="px-4">Labels</TableHead>
+                <TableHead className="px-4">Rules</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -104,9 +118,13 @@ export function TicketsTable({
                       {ticket.state}
                     </Badge>
                   </TableCell>
+                  <TableCell className="px-4 py-3">{ticket.team}</TableCell>
                   <TableCell className="px-4 py-3">{ticket.assignee}</TableCell>
                   <TableCell className="px-4 py-3">
                     {ticket.labels.join(", ")}
+                  </TableCell>
+                  <TableCell className="px-4 py-3">
+                    <RuleChanges changes={ticket.changes} />
                   </TableCell>
                 </TableRow>
               ))}

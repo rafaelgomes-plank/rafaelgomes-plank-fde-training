@@ -1,0 +1,46 @@
+[
+  { "id": "phone-e164", "on": "contact", "do": "normalizePhone" },
+  {
+    "id": "company-from-email",
+    "on": "contact",
+    "do": "companyFromEmail",
+    "except": [
+      "gmail",
+      "googlemail",
+      "outlook",
+      "hotmail",
+      "yahoo",
+      "icloud",
+      "proton",
+      "protonmail"
+    ]
+  },
+  {
+    "id": "team-finance",
+    "on": "ticket",
+    "do": "setTeam",
+    "words": ["invoice", "payment", "expense", "payroll"],
+    "team": "finance"
+  },
+  {
+    "id": "team-support",
+    "on": "ticket",
+    "do": "setTeam",
+    "words": ["customer", "order", "refund", "return"],
+    "team": "support"
+  },
+  {
+    "id": "team-operations",
+    "on": "ticket",
+    "do": "setTeam",
+    "words": ["equipment", "warehouse", "office", "access", "laptop", "vendor"],
+    "team": "operations"
+  },
+  {
+    "id": "large-invoice",
+    "on": "invoice",
+    "do": "checkTotal",
+    "over": 5000,
+    "currency": "USD"
+  }
+]

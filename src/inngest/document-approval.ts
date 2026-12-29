@@ -27,6 +27,7 @@ import {
   RequestStoreFullError,
   RequestValidationError,
 } from "@/lib/request-errors";
+import { type Change, checkDocument } from "@/lib/rules";
 import { withTrace } from "@/lib/tracing";
 
 // Until sign-in exists, the uploader has no name.
@@ -70,6 +71,8 @@ type Extraction = {
   record: Record<string, unknown>;
   confidence: Record<string, number>;
   review: string[];
+  // Missing from an extraction saved before the rules existed.
+  changes?: Change[];
   cut: boolean;
 };
 
@@ -117,13 +120,14 @@ async function classifyItem(id: string): Promise<DocumentKind> {
 }
 
 async function extractItem(id: string, kind: DocumentKind) {
-  const { data, confidence, review, cut } = await withTrace(
+  const { data, confidence, cut, ...extracted } = await withTrace(
     { tenant: "workflow", name: "document.extract" },
     async () => extract(await source(id), schemas[kind], documentModel()),
   );
   const record = data as Record<string, unknown>;
+  const { review, changes } = checkDocument(kind, record, extracted.review);
   await updateItem(id, { status: "extracted", record, confidence, review });
-  return { record, confidence, review, cut } satisfies Extraction;
+  return { record, confidence, review, changes, cut } satisfies Extraction;
 }
 
 async function askForReview(
@@ -182,13 +186,14 @@ async function attachItem(
 ) {
   const item = await getItem(id);
   if (!item) throw new InboxItemMissingError(id);
-  const { confidence, review } = extraction;
+  const { confidence, review, changes } = extraction;
   await attachDocument(requestId, {
     name: item.name,
     kind,
     record,
     confidence,
     review,
+    changes,
   });
   await updateItem(id, { status: "stored", record });
 }

@@ -36,6 +36,7 @@ const github = vi.hoisted(() => ({
     state: string;
     updated_at: string;
     body?: string;
+    title?: string;
   }[],
   comments: [] as { body: string; html_url: string }[],
   sinces: [] as (string | undefined)[],
@@ -57,8 +58,8 @@ function listIssues({ since = "", after = "0" }) {
   const end = Number(after) + PAGE_SIZE;
   return {
     issues: changed.slice(Number(after), end).map((issue) => ({
-      ...issue,
       title: `Ticket ${issue.number}`,
+      ...issue,
       user: "luis",
       assignees: ["ana"],
       labels: ["door"],
@@ -162,6 +163,7 @@ describe("pullTickets", () => {
       state: "open",
       assignee: "ana",
       team: null,
+      changes: [],
       labels: ["door"],
       link: "https://github.com/acme/desk/issues/3",
     });
@@ -266,6 +268,20 @@ describe("reconcileTickets", () => {
     expect(await query("SELECT id FROM tickets WHERE raw = '{}'")).toEqual([]);
   });
 
+  it("applies the rules to a ticket saved before they existed", async () => {
+    github.issues = [
+      { number: 1, state: "OPEN", updated_at: secondsAgo(80), title: "Refund" },
+    ];
+    await reconcileTickets();
+    await query("UPDATE tickets SET team = NULL, changes = '[]'");
+
+    await reconcileTickets();
+
+    expect(await listTickets()).toMatchObject([
+      { team: "support", changes: [{ rule: "team-support" }] },
+    ]);
+  });
+
   it("keeps a ticket that changed after the read began, and every request", async () => {
     await pullTickets();
     await saveRequest();
@@ -338,6 +354,39 @@ describe("saveTickets", () => {
   });
 });
 
+describe("saveTickets", () => {
+  it("gives a ticket without a team one from its title, and records it", async () => {
+    const issue = (number: number, title: string) =>
+      fromIssue(
+        {
+          number,
+          title,
+          state: "open",
+          assignees: [],
+          updated_at: secondsAgo(9),
+        },
+        { owner: "acme", repo: "desk" },
+      );
+    await saveTickets([
+      issue(1, "Refund the payment"),
+      issue(2, "Broken door"),
+    ]);
+
+    const tickets = await listTickets();
+
+    expect(tickets.find(({ id }) => id === "github#1")).toMatchObject({
+      team: "finance",
+      changes: [
+        { rule: "team-finance", field: "team", from: null, to: "finance" },
+      ],
+    });
+    expect(tickets.find(({ id }) => id === "github#2")).toMatchObject({
+      team: null,
+      changes: [],
+    });
+  });
+});
+
 describe("saveContacts", () => {
   const contact: Contact = {
     id: "document#dana@acme.example",
@@ -367,12 +416,58 @@ describe("saveContacts", () => {
         company: "Northwind",
         email: "dana@acme.example",
         phone: "555 0100",
+        changes: [],
       },
     ]);
     expect(await searchContacts("ruiz other")).toEqual([]);
     expect(await query("SELECT raw FROM contacts")).toEqual([
       { raw: contact.raw },
     ]);
+  });
+
+  it("records what the rules changed once, and lets a named company replace a guessed one", async () => {
+    const unnamed = { ...contact, company: null, phone: "(415) 555-0132" };
+    const phoneChange = {
+      rule: "phone-e164",
+      field: "phone",
+      from: "(415) 555-0132",
+      to: "+14155550132",
+    };
+    await saveContacts([unnamed]);
+    await saveContacts([unnamed]);
+
+    expect(await listContacts()).toMatchObject([
+      {
+        company: "Acme",
+        phone: "+14155550132",
+        changes: [
+          phoneChange,
+          {
+            rule: "company-from-email",
+            field: "company",
+            from: null,
+            to: "Acme",
+          },
+        ],
+      },
+    ]);
+
+    await saveContacts([contact]);
+
+    expect(await listContacts()).toMatchObject([
+      { company: "Northwind", changes: [phoneChange] },
+    ]);
+  });
+
+  it("cleans a contact saved before the rules existed", async () => {
+    await query(
+      `INSERT INTO contacts (id, source, phone, raw) VALUES ($1, 'document', '415 555 0132', '{}')`,
+      [contact.id],
+    );
+
+    await saveContacts([contact]);
+
+    expect(await listContacts()).toMatchObject([{ phone: "+14155550132" }]);
   });
 
   it("keeps 2 contacts without an email apart", async () => {

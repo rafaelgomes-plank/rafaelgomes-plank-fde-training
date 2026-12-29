@@ -8,11 +8,13 @@ import {
   UPLOADER,
 } from "@/inngest/document-approval";
 import { scriptedModel } from "@/lib/chat-test-utils";
+import { query } from "@/lib/db";
 import { listDocuments } from "@/lib/documents";
 import { fileOf, getItem, receive, updateItem } from "@/lib/inbox";
 import { listNotifications, notify } from "@/lib/notify";
 import { listRequests } from "@/lib/requests";
 import { taskModel } from "@/lib/routing";
+import type { Change } from "@/lib/rules";
 import { clearInbox, clearRequests } from "@/lib/test-db";
 
 vi.mock("@/lib/routing", async (importOriginal) => ({
@@ -52,6 +54,7 @@ type Extraction = {
   record: typeof INVOICE;
   confidence: Record<string, number>;
   review: string[];
+  changes?: Change[];
   cut: boolean;
 };
 
@@ -65,6 +68,9 @@ const UNSURE: Extraction = {
   record: INVOICE,
   confidence: DOUBTFUL,
   review: ["dueDate", "total"],
+  changes: [
+    { rule: "large-invoice", field: "review", from: [], to: ["total"] },
+  ],
   cut: false,
 };
 
@@ -160,6 +166,19 @@ describe("document-approval", () => {
         link: `/requests/${request.id}`,
       }),
     ]);
+  });
+
+  it("files a large invoice that was extracted before the rules existed", async () => {
+    const id = await receiveScan();
+    const engine = new InngestTestEngine({
+      function: documentApproval,
+      events: received(id),
+      steps: modelSteps({ ...CONFIDENT, record: { ...INVOICE, total: 9000 } }),
+    });
+
+    await engine.execute();
+
+    expect(await getItem(id)).toMatchObject({ status: "stored" });
   });
 
   it("pauses a doubtful extraction for a 3-day review", async () => {
@@ -277,6 +296,9 @@ describe("document-approval", () => {
     expect(request.details).not.toContain("Fields to check");
     const [document] = await listDocuments(request.id);
     expect(document.record).toEqual({ ...INVOICE, total: 1250 });
+    expect(await query("SELECT changes FROM documents")).toEqual([
+      { changes: UNSURE.changes },
+    ]);
     expect(await getItem(id)).toMatchObject({
       status: "stored",
       requestId: request.id,
@@ -366,13 +388,47 @@ describe("document-approval", () => {
 
     const { result } = await engine.executeStep("extract");
 
-    expect(result).toEqual(UNSURE);
+    expect(result).toEqual({ ...UNSURE, changes: [] });
     expect(await getItem(id)).toMatchObject({
       status: "extracted",
       kind: "invoice",
       record: INVOICE,
       confidence: DOUBTFUL,
       review: ["dueDate", "total"],
+    });
+  });
+
+  it("makes a large invoice wait for a review, however sure the model is", async () => {
+    const id = await receiveScan();
+    vi.mocked(taskModel).mockReturnValue(
+      scriptedModel(
+        ...Array(4).fill({
+          text: JSON.stringify({
+            data: { ...INVOICE, total: 5000.01 },
+            confidence: Object.entries(SURE).map(([field, score]) => ({
+              field,
+              score,
+            })),
+          }),
+        }),
+      ),
+    );
+    const engine = new InngestTestEngine({
+      function: documentApproval,
+      events: received(id),
+      steps: [{ id: "classify", handler: () => "invoice" }],
+    });
+
+    const { result } = await engine.executeStep("extract");
+    await engine.executeStep("ask-for-review");
+
+    expect(await getItem(id)).toMatchObject({ status: "awaiting_review" });
+
+    expect(result).toMatchObject({
+      review: ["total"],
+      changes: [
+        { rule: "large-invoice", field: "review", from: [], to: ["total"] },
+      ],
     });
   });
 
