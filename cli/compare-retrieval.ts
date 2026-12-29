@@ -40,8 +40,7 @@ function total(name: string, answers: Answer[]): string {
 
 async function main() {
   const models: Models = {
-    writer: languageModel("anthropic", "claude-sonnet-5-5"),
-    specialist: languageModel("anthropic", "claude-haiku-5-5"),
+    model: languageModel("anthropic", "claude-haiku-5-5"),
     embedder: getEmbedder(),
   };
   const results: Compared[] = [];

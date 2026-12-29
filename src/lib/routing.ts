@@ -17,7 +17,7 @@ type Route = `${string}/${(typeof SIZES)[number]}`;
 const ROUTING = {
   chat: ["anthropic/small", "openai/small"],
   generate: ["anthropic/large", "openai/large"],
-  research: ["anthropic/large", "openai/large"],
+  research: ["anthropic/small", "openai/small"],
   summarize: ["anthropic/small", "openai/small"],
   extract: ["anthropic/small", "openai/small"],
   triage: ["anthropic/small", "openai/small"],

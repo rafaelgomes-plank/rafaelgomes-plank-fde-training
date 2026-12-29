@@ -5,12 +5,7 @@ import { generateText, type LanguageModel } from "ai";
 import type { Embedder } from "@/lib/embeddings";
 import { investigate } from "@/lib/investigate";
 import { find, type SearchMode } from "@/lib/knowledge";
-import {
-  addTotals,
-  costOf,
-  DEFAULT_MAX_TOKENS,
-  type Usage,
-} from "@/lib/providers";
+import { costOf, DEFAULT_MAX_TOKENS, type Usage } from "@/lib/providers";
 
 export const QUESTIONS = [
   "I joined 5 weeks ago. Right now, can I take a 700 course on the company, earn the bonus for referring a friend, book a week off, and add my partner to my health insurance? What does each one cost or require?",
@@ -37,8 +32,7 @@ export type Answer = { text: string; usage: Usage; dollars: number };
 
 export type Models = {
   // Writes both answers.
-  writer: LanguageModel;
-  specialist: LanguageModel;
+  model: LanguageModel;
   embedder?: Embedder;
 };
 
@@ -71,16 +65,12 @@ async function answerFromChunks(
 
 async function answerWithAgent(
   question: string,
-  { writer, specialist }: Models,
+  model: LanguageModel,
 ): Promise<Answer> {
-  const run = await investigate(
-    question,
-    { analyst: writer, specialist },
-    { web: false },
-  );
-  const usage: Usage = { input_tokens: 0, output_tokens: 0 };
-  for (const spent of Object.values(run.usage)) addTotals(usage, spent);
-  return { text: run.report, usage, dollars: run.total };
+  const { report, usage, dollars } = await investigate(question, model, {
+    web: false,
+  });
+  return { text: report, usage, dollars };
 }
 
 export type Compared = {
@@ -91,9 +81,9 @@ export type Compared = {
 
 export async function compareQuestion(
   question: string,
-  models: Models,
+  { model, embedder }: Models,
 ): Promise<Compared> {
-  const rag = await answerFromChunks(question, models.writer, models.embedder);
-  const agent = await answerWithAgent(question, models);
+  const rag = await answerFromChunks(question, model, embedder);
+  const agent = await answerWithAgent(question, model);
   return { question, rag, agent };
 }

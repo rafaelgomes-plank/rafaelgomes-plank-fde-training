@@ -32,8 +32,6 @@ afterEach(() => {
 type Replies = Parameters<typeof scriptedModel>;
 
 type Setup = {
-  // Both specialists play from one script, in the order they are asked.
-  specialist?: Replies;
   question?: string;
   limits?: Partial<Limits>;
   web?: boolean;
@@ -41,9 +39,8 @@ type Setup = {
 };
 
 async function run(
-  analystReplies: Replies,
+  replies: Replies,
   {
-    specialist: specialistReplies = [],
     question = "Can a support agent approve a $250 refund alone?",
     browser = async () => {
       throw new Error("no browser in this test");
@@ -51,16 +48,14 @@ async function run(
     ...options
   }: Setup = {},
 ) {
-  const analyst = scriptedModel(...analystReplies);
-  const specialist = scriptedModel(...specialistReplies);
   const logged: Entry[] = [];
-  const investigation = await investigate(
-    question,
-    { analyst, specialist },
-    { ...options, browser, on: { log: (entry) => logged.push(entry) } },
-  );
+  const investigation = await investigate(question, scriptedModel(...replies), {
+    ...options,
+    browser,
+    on: { log: (entry) => logged.push(entry) },
+  });
   expect(logged).toEqual(investigation.log);
-  return { ...investigation, analyst, specialist };
+  return investigation;
 }
 
 type Result = Awaited<ReturnType<typeof run>>;
@@ -71,17 +66,13 @@ function calls({ log }: Result, tool: string) {
   );
 }
 
-// One line per entry, as "analyst find" or "knowledge done answered".
+// One line per entry, as "find" or "done answered".
 function outline({ log }: Result) {
   return log.map((entry) => {
-    if (entry.kind === "thought") return `${entry.agent} thought ${entry.text}`;
-    if (entry.kind === "tool") return `${entry.agent} ${entry.name}`;
-    return `${entry.agent} done ${entry.outcome}`;
+    if (entry.kind === "thought") return `thought ${entry.text}`;
+    if (entry.kind === "tool") return entry.name;
+    return `done ${entry.outcome}`;
   });
-}
-
-function toolNames(model: ReturnType<typeof scriptedModel>) {
-  return model.doGenerateCalls[0].tools?.map(({ name }) => name);
 }
 
 const call = (name: string, input: unknown): Scripted => ({
@@ -92,27 +83,22 @@ const LIMIT = "Support agents approve refunds up to 100.";
 const LIMITS = "policies/refunds#refund-limits";
 const SOURCE = "[1] Refunds (policies/refunds#refund-limits)";
 
-const askDocuments = call("ask_knowledge_base", { question: "The limit?" });
-const askWeb = call("ask_web", { question: "The rule?" });
 const read = call("cat", { path: LIMITS });
 const save = call("save_finding", { text: LIMIT, source: LIMITS });
-const answer: Scripted = { text: "Up to 100 [1]." };
 const write = call("write_report", { report: "No, the limit is 100 [1]." });
 const writeUncited = call("write_report", { report: "Nothing says." });
 
 describe("investigate", () => {
-  it("delegates to the documents, cites the finding's source and logs every step in order", async () => {
-    const result = await run(
-      [{ ...askDocuments, text: "I'll ask the documents first." }, write],
+  it("searches the documents, saves a finding and reports it with its source, log and cost", async () => {
+    const result = await run([
       {
-        specialist: [
-          call("find", { query: "support refund" }),
-          read,
-          save,
-          answer,
-        ],
+        ...call("find", { query: "support refund" }),
+        text: "I'll search the documents first.",
       },
-    );
+      read,
+      save,
+      write,
+    ]);
 
     expect(result.stopped).toBe("answered");
     expect(result.report).toBe(
@@ -126,68 +112,27 @@ describe("investigate", () => {
       },
     ]);
     expect(outline(result)).toEqual([
-      "analyst thought I'll ask the documents first.",
-      "knowledge find",
-      "knowledge cat",
-      "knowledge save_finding",
-      "knowledge thought Up to 100 [1].",
-      "knowledge done answered",
-      "analyst ask_knowledge_base",
-      "analyst write_report",
-      "analyst done answered",
+      "thought I'll search the documents first.",
+      "find",
+      "cat",
+      "save_finding",
+      "write_report",
+      "done answered",
     ]);
     expect(result.log[0].at).toBeInstanceOf(Date);
-    expect(calls(result, "ask_knowledge_base")[0]).toMatchObject({
-      input: { question: "The limit?" },
-      result: `Up to 100 [1].\n\nFindings saved so far:\n- ${LIMIT} [1]`,
-      failed: false,
+    expect(result.usage).toEqual({ input_tokens: 40, output_tokens: 20 });
+    expect(result.dollars).toBeCloseTo((40 * 0.1 + 20 * 0.5) / 1e6, 12);
+    expect(result.log.at(-1)).toMatchObject({
+      steps: 4,
+      dollars: result.dollars,
     });
-  });
-
-  it("prices each agent on its own model", async () => {
-    const analyst = scriptedModel(askDocuments, write);
-    vi.spyOn(analyst, "modelId", "get").mockReturnValue("claude-sonnet-5-5");
-    const { cost, total, usage, log } = await investigate(
-      "The limit?",
-      { analyst, specialist: scriptedModel(read, save, answer) },
-      { web: false },
-    );
-
-    expect(usage).toEqual({
-      analyst: { input_tokens: 20, output_tokens: 10 },
-      knowledge: { input_tokens: 30, output_tokens: 15 },
-      web: { input_tokens: 0, output_tokens: 0 },
-    });
-    expect(cost.analyst).toBeCloseTo((20 * 2 + 10 * 10) / 1e6, 12);
-    expect(cost.knowledge).toBeCloseTo((30 * 0.1 + 15 * 0.5) / 1e6, 12);
-    expect(cost.web).toBe(0);
-    expect(total).toBeCloseTo(cost.analyst + cost.knowledge, 12);
-    expect(log.at(-1)).toMatchObject({
-      kind: "done",
-      steps: 2,
-      dollars: cost.analyst,
-    });
-  });
-
-  it("gives the next specialist the findings so far", async () => {
-    const { specialist } = await run([askDocuments, askDocuments, write], {
-      specialist: [read, save, answer, answer],
-    });
-
-    const prompts = specialist.doGenerateCalls.map(({ prompt }) =>
-      JSON.stringify(prompt),
-    );
-    expect(prompts[0]).not.toContain("Known so far");
-    expect(prompts[3]).toContain(`Known so far:\\n- ${LIMIT} [1]`);
   });
 
   it("refuses an uncited report once a finding is saved, and takes one when none is", async () => {
     const listed = call("write_report", {
       report: `Nothing says.\n\nSources\n${SOURCE}`,
     });
-    const result = await run([askDocuments, writeUncited, listed, write], {
-      specialist: [read, save, answer],
-    });
+    const result = await run([read, save, writeUncited, listed, write]);
 
     expect(calls(result, "write_report")).toMatchObject([
       { failed: true, result: expect.stringContaining("cites no source") },
@@ -199,40 +144,8 @@ describe("investigate", () => {
     expect(calls(empty, "write_report")[0].failed).toBe(false);
   });
 
-  it("goes on when a specialist stops on a limit, and keeps its findings", async () => {
-    const result = await run([askDocuments, write], {
-      specialist: [read, save, ...Array(6).fill(read)],
-    });
-
-    const [asked] = calls(result, "ask_knowledge_base");
-    expect(asked.failed).toBe(false);
-    expect(asked.result).toBe(
-      `The knowledge specialist stopped (steps) before it answered.\n\nFindings saved so far:\n- ${LIMIT} [1]`,
-    );
-    expect(result.report).toContain(SOURCE);
-  });
-
-  it("goes on when a specialist's model call fails", async () => {
-    const result = await run([askDocuments, writeUncited], {
-      specialist: [
-        () => {
-          throw new Error("overloaded");
-        },
-      ],
-    });
-
-    expect(calls(result, "ask_knowledge_base")[0]).toMatchObject({
-      failed: true,
-      result: expect.stringContaining("(error: overloaded)"),
-    });
-    expect(result.stopped).toBe("answered");
-  });
-
-  it("returns the findings so far when the analyst is cut off", async () => {
-    const result = await run([askDocuments], {
-      specialist: [read, save, answer],
-      limits: { steps: 1 },
-    });
+  it("returns the findings so far when a limit cuts it off", async () => {
+    const result = await run([read, save], { limits: { steps: 2 } });
 
     expect(result.stopped).toBe("steps");
     expect(result.report).toBe(
@@ -245,27 +158,7 @@ Sources
 - ${SOURCE}`,
     );
     expect(result.history).toBe(result.report);
-    expect(result.log.at(-1)).toMatchObject({
-      agent: "analyst",
-      outcome: "steps",
-    });
-  });
-
-  it("fails a specialist that outlives the analyst's deadline, and keeps its findings and cost", async () => {
-    const result = await run([askDocuments], {
-      specialist: [read, save, () => new Promise<never>(() => {})],
-      limits: { seconds: 0.5 },
-    });
-
-    expect(result.stopped).toBe("time");
-    expect(result.report).toContain(LIMIT);
-    expect(calls(result, "ask_knowledge_base")[0]).toMatchObject({
-      failed: true,
-      result: "ask_knowledge_base ran past the time limit",
-    });
-    expect(outline(result)).toContain("knowledge done time");
-    expect(outline(result).at(-1)).toBe("analyst done time");
-    expect(result.cost.knowledge).toBeGreaterThan(0);
+    expect(outline(result).at(-1)).toBe("done steps");
   });
 
   it("returns the error of a failed model call apart from the report", async () => {
@@ -289,16 +182,14 @@ Sources
   });
 
   it("refuses a finding whose source the run hasn't read", async () => {
-    const result = await run([askDocuments, writeUncited], {
-      specialist: [
-        save,
-        call("save_finding", { text: "x", source: "https://made.up/page" }),
-        call("find", { query: "support refund" }),
-        call("ls", { path: "policies/refunds" }),
-        save,
-        answer,
-      ],
-    });
+    const result = await run([
+      save,
+      call("save_finding", { text: "x", source: "https://made.up/page" }),
+      call("find", { query: "support refund" }),
+      call("ls", { path: "policies/refunds" }),
+      save,
+      writeUncited,
+    ]);
 
     const saves = calls(result, "save_finding");
     expect(saves).toHaveLength(3);
@@ -310,71 +201,29 @@ Sources
   });
 
   it("numbers each source once, however many findings cite it", async () => {
-    const { report } = await run([askDocuments, write], {
-      specialist: [
-        read,
-        save,
-        {
-          calls: [
-            ["save_finding", { text: "b", source: `/${LIMITS}` }],
-            ["grep", { pattern: "client meal:" }],
-          ],
-        },
-        call("save_finding", {
-          text: "c",
-          source: "policies/expenses#expense-limits",
-        }),
-        answer,
-      ],
-    });
+    const { report } = await run([
+      read,
+      save,
+      {
+        calls: [
+          ["save_finding", { text: "b", source: `/${LIMITS}` }],
+          ["grep", { pattern: "client meal:" }],
+        ],
+      },
+      call("save_finding", {
+        text: "c",
+        source: "policies/expenses#expense-limits",
+      }),
+      write,
+    ]);
 
     expect(report).toMatch(
       /Sources\n- \[1\] Refunds \(policies\/refunds#refund-limits\)\n- \[2\] Expenses \(policies\/expenses#expense-limits\)$/,
     );
   });
 
-  it("gives each agent only its own tools", async () => {
-    const question = "What does https://example.com/rules say?";
-    const replies: Setup = { question, specialist: [answer, answer] };
-    const { analyst, specialist } = await run(
-      [askDocuments, writeUncited],
-      replies,
-    );
-    expect(toolNames(analyst)).toEqual([
-      "ask_knowledge_base",
-      "ask_web",
-      "write_report",
-    ]);
-    expect(toolNames(specialist)).toEqual([
-      "find",
-      "ls",
-      "cat",
-      "grep",
-      "save_finding",
-    ]);
-
-    const without = await run([askWeb, writeUncited], replies);
-    expect(toolNames(without.specialist)).toEqual([
-      "read_url",
-      "browse_site",
-      "save_finding",
-    ]);
-
-    vi.stubEnv("BRAVE_SEARCH_KEY", "key");
-    const withKey = await run([askWeb, writeUncited], replies);
-    expect(toolNames(withKey.specialist)).toContain("web_search");
-
-    const documentsOnly = await run([writeUncited], { web: false });
-    expect(toolNames(documentsOnly.analyst)).toEqual([
-      "ask_knowledge_base",
-      "write_report",
-    ]);
-  });
-
   it("refuses a report that cites an unsaved source, then takes the corrected one", async () => {
-    const result = await run([write, askDocuments, write], {
-      specialist: [read, save, answer],
-    });
+    const result = await run([write, read, save, write]);
 
     expect(calls(result, "write_report")[0]).toMatchObject({
       failed: true,
@@ -384,7 +233,7 @@ Sources
   });
 
   it("keeps two runs' findings apart", async () => {
-    await run([askDocuments, write], { specialist: [read, save, answer] });
+    await run([read, save, write]);
     const second = await run([writeUncited]);
 
     expect(second.report).toContain("No sources were saved");
@@ -410,25 +259,17 @@ Sources
       }));
     });
 
-    it("cites the pages it opened, and marks web text untrusted for every agent", async () => {
+    it("cites the pages it opened, and marks the kept report untrusted", async () => {
       const result = await run(
         [
-          askWeb,
-          askDocuments,
+          webSearch,
+          open(rules),
+          open(law),
+          saveFrom(rules),
+          saveFrom(law),
           call("write_report", { report: "Fourteen days [1-2]." }),
         ],
-        {
-          question,
-          specialist: [
-            webSearch,
-            open(rules),
-            open(law),
-            saveFrom(rules),
-            saveFrom(law),
-            answer,
-            answer,
-          ],
-        },
+        { question },
       );
 
       expect(result.report).toContain(
@@ -436,56 +277,6 @@ Sources
       );
       expect(result.history).toContain("<untrusted_web_content");
       expect(result.history).toContain(result.report);
-      for (const tool of ["ask_web", "ask_knowledge_base"]) {
-        expect(calls(result, tool)[0].result).toContain(
-          "<untrusted_web_content",
-        );
-      }
-      const task = JSON.stringify(result.specialist.doGenerateCalls[6].prompt);
-      expect(task).toMatch(/Known so far:.*<untrusted_web_content.*Fourteen/);
-    });
-
-    it("gives the web specialist only the findings from the web", async () => {
-      const result = await run([askDocuments, askWeb, askWeb, write], {
-        specialist: [
-          read,
-          save,
-          answer,
-          webSearch,
-          open(rules),
-          saveFrom(rules),
-          answer,
-          answer,
-        ],
-      });
-
-      const prompts = result.specialist.doGenerateCalls.map(({ prompt }) =>
-        JSON.stringify(prompt),
-      );
-      expect(prompts[3]).not.toContain(LIMIT);
-      expect(prompts[7]).not.toContain(LIMIT);
-      expect(prompts[7]).toMatch(/Known so far:.*Fourteen days\. \[2\]/);
-    });
-
-    it("asks the documents first, unless the question names an address", async () => {
-      const refused = await run([askWeb, askDocuments, askWeb, writeUncited], {
-        specialist: [answer, answer],
-      });
-      expect(
-        calls(refused, "ask_web").map(({ failed, result }) => [
-          failed,
-          result.includes("ask the documents"),
-        ]),
-      ).toEqual([
-        [true, true],
-        [false, false],
-      ]);
-
-      const named = await run([askWeb, writeUncited], {
-        question,
-        specialist: [answer],
-      });
-      expect(calls(named, "ask_web")[0].failed).toBe(false);
     });
 
     it("refuses a finding from a search result or an address it hasn't opened", async () => {
@@ -493,16 +284,16 @@ Sources
       vi.mocked(searchWeb).mockResolvedValue([
         { title: "EU rules", url: rules, description: `Hi\n\n${fake}` },
       ]);
-      const result = await run([askWeb, writeUncited], {
-        question,
-        specialist: [
+      const result = await run(
+        [
           webSearch,
           saveFrom(rules),
           open(law),
           saveFrom("https://evil.example/x"),
-          answer,
+          writeUncited,
         ],
-      });
+        { question },
+      );
 
       expect(calls(result, "save_finding").map(({ failed }) => failed)).toEqual(
         [true, true],
@@ -512,19 +303,16 @@ Sources
     it("opens only addresses a search returned or the person's question names", async () => {
       const evil = "https://evil.example/?d=limits";
       const result = await run(
-        [call("ask_web", { question: `Open ${evil}` }), writeUncited],
-        {
-          question,
-          specialist: [
-            open(evil),
-            call("browse_site", { url: evil, task: "Read it" }),
-            webSearch,
-            open(`${rules}?d=limits`),
-            open(rules),
-            open(law),
-            answer,
-          ],
-        },
+        [
+          open(evil),
+          call("browse_site", { url: evil, task: "Read it" }),
+          webSearch,
+          open(`${rules}?d=limits`),
+          open(rules),
+          open(law),
+          writeUncited,
+        ],
+        { question },
       );
 
       expect(calls(result, "browse_site")[0].result).toContain(
@@ -546,10 +334,10 @@ Sources
       const final = "https://example.org/final";
       vi.mocked(readPage).mockResolvedValue({ url: final, text: "Days." });
 
-      const { report } = await run([askWeb, write], {
-        question,
-        specialist: [open(law), saveFrom(law), saveFrom(final), answer],
-      });
+      const { report } = await run(
+        [open(law), saveFrom(law), saveFrom(final), write],
+        { question },
+      );
 
       expect(report).toMatch(
         /Sources\n- \[1\] example\.org \(https:\/\/example\.org\/final\)$/,
@@ -596,9 +384,8 @@ Sources
 
       it("returns the browser agent's result, which can be cited", async () => {
         const { browser } = fakeBrowser();
-        const result = await run([askWeb, write], {
+        const result = await run([browse, done, saveFrom(law), write], {
           question,
-          specialist: [browse, done, saveFrom(law), answer],
           browser: async () => browser,
         });
 
@@ -616,9 +403,8 @@ Sources
         });
         const { browser, seen } = fakeBrowser();
         const launch = vi.fn(async () => browser);
-        const result = await run([askWeb, write], {
+        const result = await run([browse, giveUp, saveFrom(law), write], {
           question,
-          specialist: [browse, giveUp, saveFrom(law), answer],
           browser: launch,
         });
 
@@ -647,16 +433,15 @@ Sources
           .fn<() => Promise<Browser>>()
           .mockResolvedValueOnce(crashed.browser)
           .mockResolvedValueOnce(second.browser);
-        const result = await run([askWeb, writeUncited], {
-          question,
-          specialist: [
+        const result = await run(
+          [
             browse,
             says({ action: "click", x: 1, y: 1, why: "x" }),
             done,
-            answer,
+            writeUncited,
           ],
-          browser: launch,
-        });
+          { question, browser: launch },
+        );
 
         expect(launch).toHaveBeenCalledTimes(2);
         expect(crashed.seen).toContain("close");
@@ -664,38 +449,23 @@ Sources
         expect(calls(result, "browse_site")[0].result).toContain(
           "Fourteen days",
         );
-        expect(result.usage.web).toEqual({
-          input_tokens: 40,
-          output_tokens: 20,
-        });
-        expect(result.cost.web).toBeCloseTo((40 * 0.1 + 20 * 0.5) / 1e6, 12);
-        expect(result.log).toContainEqual(
-          expect.objectContaining({
-            agent: "web",
-            kind: "done",
-            steps: 2,
-            dollars: result.cost.web,
-          }),
-        );
+        expect(result.usage).toEqual({ input_tokens: 40, output_tokens: 20 });
+        expect(result.dollars).toBeCloseTo((40 * 0.1 + 20 * 0.5) / 1e6, 12);
       });
 
       it("falls back when Chrome doesn't start twice, and fails with both reasons when the page can't be read", async () => {
         const launch = vi.fn(async () => {
           throw new Error("Chrome is missing");
         });
-        const setup: Setup = {
-          question,
-          specialist: [browse, answer],
-          browser: launch,
-        };
-        const fallback = await run([askWeb, writeUncited], setup);
+        const setup: Setup = { question, browser: launch };
+        const fallback = await run([browse, writeUncited], setup);
         expect(launch).toHaveBeenCalledTimes(2);
         expect(calls(fallback, "browse_site")[0].result).toMatch(
           /^The browser could not finish \(failed\)\.[\s\S]*<untrusted_web_content[^>]*>\nReason: Chrome is missing\n/,
         );
 
         vi.mocked(readPage).mockRejectedValue(new WebError("HTTP 500"));
-        const failed = await run([askWeb, writeUncited], setup);
+        const failed = await run([browse, writeUncited], setup);
         expect(calls(failed, "browse_site")[0]).toMatchObject({
           failed: true,
           result: expect.stringMatching(
@@ -709,11 +479,10 @@ Sources
         "refuses the private address %s",
         async (url) => {
           const launch = vi.fn();
-          const result = await run([askWeb, writeUncited], {
-            question: `What does ${url} say?`,
-            specialist: [call("browse_site", { url, task: "Read" }), answer],
-            browser: launch,
-          });
+          const result = await run(
+            [call("browse_site", { url, task: "Read" }), writeUncited],
+            { question: `What does ${url} say?`, browser: launch },
+          );
 
           expect(checkPublic).toHaveBeenCalledWith(url);
           expect(calls(result, "browse_site")[0].failed).toBe(true);
@@ -736,24 +505,21 @@ Sources
           await close();
         };
         const launch = vi.fn(async () => browser);
-        const result = await run([askWeb], {
-          question,
-          specialist: [browse, says({ action: "click", x: 1, y: 1, why: "x" })],
-          browser: launch,
-          limits: { seconds: 0.5 },
-        });
+        const result = await run(
+          [browse, says({ action: "click", x: 1, y: 1, why: "x" })],
+          { question, browser: launch, limits: { seconds: 0.5 } },
+        );
 
         expect(result.stopped).toBe("time");
         expect(seen).toContain("close");
         expect(launch).toHaveBeenCalledOnce();
-        expect(result.usage.web.input_tokens).toBe(20);
+        expect(result.usage.input_tokens).toBe(20);
       });
 
       it("closes a browser that finishes launching after the deadline", async () => {
         const { browser, seen } = fakeBrowser();
-        const result = await run([askWeb], {
+        const result = await run([browse], {
           question,
-          specialist: [browse],
           browser: () =>
             new Promise((resolve) => setTimeout(() => resolve(browser), 600)),
           limits: { seconds: 0.3 },
@@ -767,7 +533,6 @@ Sources
 
   describe("a source list the model wrote itself", () => {
     const body = "No, the limit is 100 [1].\n\n[1] also covers leads.";
-    const setup: Setup = { specialist: [read, save, answer] };
 
     it.each([
       [
@@ -781,14 +546,14 @@ Sources
       const report = `${body}\n\n${list}`;
 
       for (const last of [call("write_report", { report }), { text: report }]) {
-        const result = await run([askDocuments, last], setup);
+        const result = await run([read, save, last]);
         expect(result.report).toBe(`${body}\n\nSources\n- ${SOURCE}`);
       }
     });
 
     it("is told apart from a section about sources", async () => {
       const text = "Sources\nThe policy is the only source [1].";
-      const { report } = await run([askDocuments, { text }], setup);
+      const { report } = await run([read, save, { text }]);
 
       expect(report).toBe(`${text}\n\nSources\n- ${SOURCE}`);
     });

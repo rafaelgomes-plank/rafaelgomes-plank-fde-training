@@ -1,11 +1,9 @@
 import "server-only";
 
-import type { LanguageModel } from "ai";
-
 import type { Stopped } from "@/lib/agent";
 import { track } from "@/lib/analytics";
 import { investigate } from "@/lib/investigate";
-import { ChatUnavailableError } from "@/lib/models";
+import { ChatUnavailableError, type Model } from "@/lib/models";
 import {
   claimInvestigation,
   releaseInvestigation,
@@ -47,36 +45,31 @@ function logProblem(id: string, reason: string) {
   console.error(`Investigation of request ${id}: ${reason}`);
 }
 
-type Models = { analyst: LanguageModel; specialist: LanguageModel };
-
-function chooseModels(): Models {
-  const models = {
-    analyst: taskModel("research"),
-    specialist: taskModel("read"),
-  };
-  if (Object.values(models).some((model) => model.provider === "claude-cli")) {
+function chooseModel(): Model {
+  const model = taskModel("research");
+  if (model.provider === "claude-cli") {
     throw new ChatUnavailableError("claude-cli can't call tools yet");
   }
-  return models;
+  return model;
 }
 
 async function runAndSave(
   request: WorkRequest,
-  models: Models,
+  model: Model,
 ): Promise<InvestigationState> {
-  const { stopped, error, report, findings, total } = await investigate(
+  const { stopped, error, report, findings, dollars } = await investigate(
     questionFor(request),
-    models,
+    model,
     { limits: { seconds: SECONDS } },
   );
   if (stopped !== "answered") {
     logProblem(request.id, `stopped (${stopped})${error ? `: ${error}` : ""}`);
     if (findings.length === 0) return { problem: STOPPED[stopped] };
   }
-  await saveReport(request.id, { report, findings, dollars: total });
+  await saveReport(request.id, { report, findings, dollars });
   await track("request_investigated", {
     requestId: request.id,
-    dollars: total,
+    dollars,
   });
   return {};
 }
@@ -90,14 +83,14 @@ export async function investigateAndSave(
     const request = await getRequest(id);
     if (!request) return { problem: "This request no longer exists." };
 
-    const models = chooseModels();
+    const model = chooseModel();
     run = await claimInvestigation(id);
     if (!run) {
       return {
         problem: "An investigation is already running for this request.",
       };
     }
-    return await runAndSave(request, models);
+    return await runAndSave(request, model);
   } catch (error) {
     logProblem(id, (error as Error).message);
     if (!(error instanceof ChatUnavailableError)) return { problem: FAILED };

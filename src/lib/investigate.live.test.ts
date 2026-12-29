@@ -6,23 +6,20 @@ import { languageModel } from "@/lib/models";
 
 describe("live investigation", () => {
   it.skipIf(!getEnv().ANTHROPIC_API_KEY)(
-    "finds the support agents' refund limit with an analyst and its specialists",
+    "answers from a company manual and a public store page",
     async () => {
-      const { stopped, report, cost } = await investigate(
-        "Can a support agent approve a $250 refund alone?",
-        {
-          analyst: languageModel("anthropic", "claude-sonnet-5-5"),
-          specialist: languageModel("anthropic", "claude-haiku-5-5"),
-        },
+      const { stopped, report, findings, dollars } = await investigate(
+        'What do I send Finance to add a new supplier that costs 6,000 a year, and what does "A Light in the Attic" cost on https://books.toscrape.com/ ?',
+        languageModel("anthropic", "claude-haiku-5-5"),
       );
 
       expect(stopped, report).toBe("answered");
-      expect(report).toMatch(/\b100\b/);
-      expect(report).toMatch(
-        /\(policies\/refunds#refund-limits\)|\(manuals\/processing-refunds#/,
-      );
-      expect(cost.analyst).toBeGreaterThan(0);
-      expect(cost.knowledge).toBeGreaterThan(0);
+      const cited = findings.map(({ source }) => source.location).join("\n");
+      expect(cited).toContain("manuals/onboarding-suppliers#");
+      expect(cited).toContain("books.toscrape.com");
+      expect(report).toMatch(/quotes/i);
+      expect(report).toContain("51.77");
+      expect(dollars).toBeLessThan(0.3);
     },
   );
 });
