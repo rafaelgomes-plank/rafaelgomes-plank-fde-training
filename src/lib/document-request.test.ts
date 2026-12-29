@@ -6,14 +6,17 @@ import {
   MAX_DETAILS,
   MAX_TITLE,
   type ReadDocument,
+  readDocumentSchema,
   toRequest,
 } from "@/lib/document-request";
 import { newWorkRequestSchema, RequestPriority } from "@/lib/request-model";
 
-const INVOICE: ReadDocument = {
+const INVOICE: Extract<ReadDocument, { kind: "invoice" }> = {
   kind: "invoice",
   record: {
     vendor: "Northwind Office Supply",
+    vendorEmail: null,
+    vendorPhone: null,
     number: "INV-2026-0412",
     issueDate: "2026-11-03",
     dueDate: "2026-12-03",
@@ -64,6 +67,17 @@ const LETTER: ReadDocument = {
   cut: false,
 };
 
+describe("readDocumentSchema", () => {
+  it("still reads an invoice extracted without the vendor's email and phone", () => {
+    const { vendorEmail, vendorPhone, ...record } = INVOICE.record;
+
+    expect(readDocumentSchema.parse({ ...INVOICE, record })).toEqual({
+      ...INVOICE,
+      record: { ...record, vendorEmail, vendorPhone },
+    });
+  });
+});
+
 describe("toRequest", () => {
   it("sends an invoice to finance at normal priority, with its total and due date first", () => {
     const request = toRequest(INVOICE);
@@ -78,6 +92,8 @@ describe("toRequest", () => {
         "Total: 950.4 USD. Due: 2026-12-03.",
         "",
         "Vendor: Northwind Office Supply",
+        "Vendor email: Not stated",
+        "Vendor phone: Not stated",
         "Number: INV-2026-0412",
         "Issue date: 2026-11-03",
         "Currency: USD",

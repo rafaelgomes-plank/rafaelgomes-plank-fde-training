@@ -38,6 +38,11 @@ export const Invoice = z
       .string()
       .nullable()
       .describe("The business that issued the invoice and is owed the money"),
+    vendorEmail: z.string().nullable().describe("The vendor's email address"),
+    vendorPhone: z
+      .string()
+      .nullable()
+      .describe("The vendor's phone number, exactly as written"),
     number: z
       .string()
       .nullable()

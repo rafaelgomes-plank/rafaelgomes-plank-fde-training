@@ -154,6 +154,38 @@ describe("query", () => {
     expect(row.id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it("gives an earlier database's tickets their new ids once", async () => {
+    vi.stubEnv("DATABASE_URL", "");
+    await mkdir(join(workDir, DATA_DIR), { recursive: true });
+    const earlier = await PGlite.create(join(workDir, DATA_DIR));
+    await earlier.exec(`CREATE TABLE tickets (
+      id text PRIMARY KEY,
+      source text NOT NULL,
+      number integer NOT NULL,
+      title text NOT NULL,
+      body text NOT NULL,
+      state text NOT NULL,
+      assignee text,
+      labels jsonb NOT NULL,
+      link text NOT NULL,
+      updated_at timestamptz NOT NULL
+    );
+    INSERT INTO tickets (id, source, number, title, body, state, labels, link, updated_at) VALUES
+      ('acme/desk#7', 'github', 7, 'Newer', '', 'open', '[]', '', '2026-12-02'),
+      ('acme/old#7', 'github', 7, 'Older', '', 'open', '[]', '', '2026-12-01'),
+      ('acme/desk#8', 'github', 8, 'Alone', '', 'open', '[]', '', '2026-12-01')`);
+    await earlier.close();
+    const tickets = () => query("SELECT id, title FROM tickets ORDER BY id");
+    const migrated = [
+      { id: "github#7", title: "Newer" },
+      { id: "github#8", title: "Alone" },
+    ];
+
+    expect(await tickets()).toEqual(migrated);
+    await closeDatabase();
+    expect(await tickets()).toEqual(migrated);
+  });
+
   it("falls back to memory when the disk can't be written, as on Vercel", async () => {
     vi.stubEnv("DATABASE_URL", "");
     const file = join(workDir, "read-only");
