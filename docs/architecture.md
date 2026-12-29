@@ -241,7 +241,24 @@ Each row scores one principle by what it costs in files, deploys and ways to fai
 
 **The next delegation to measure** is the explainer's 3 subagents: the researcher, the writer and the editor.
 
-How each number was counted:
+### Before and after
+
+On 2026-12-29, 2 migrations reduced those costs. [D19](../brain/architecture/decisions.md#d19-the-customer-in-one-file-and-one-agent-for-research) records the decision.
+
+| Measure                     | Customer in the code | Customer in `content/customer.json` | Analyst with 2 specialists | One small agent    |
+| --------------------------- | -------------------- | ----------------------------------- | -------------------------- | ------------------ |
+| Lines                       | 4,895                | 5,020                               | 1,326                      | 1,184              |
+| Prompts                     | 8                    | 1                                   | 3                          | 1                  |
+| Agents                      | 1                    | 1                                   | 3                          | 1                  |
+| Score                       | 0.975                | 0.96                                | 0.961                      | 0.928              |
+| Cost                        | $0.0779 a run        | $0.0765 a run                       | $0.0168 a question         | $0.0020 a question |
+| Time                        | 2.3 s a call         | 2.5 s a call                        | 17.9 s a question          | 5.9 s a question   |
+| Deploys for the next change | 1                    | 1                                   | 1                          | 1                  |
+| Files for the next change   | 11                   | 2                                   | 1                          | 1                  |
+
+Neither score changed by more than the noise, which is 0.06 for the customer and 0.068 for research. Moving the customer into a file added code, and what it saves is the work for each new customer.
+
+### How each number was counted
 
 - **A new request field:** each code file that names `priority`, an existing field, was checked for whether a new required field, shown and filled in like it, would have to change it. Tests, analytics, evals and example text don't count.
 - **A new customer:** the code files that held its team names, filing rules, business or readable sections, in prompts and on pages. Now it's the file itself, and `src/lib/system-prompt.ts`, which still says what customers ask about. Its documents and eval cases come on top. Examples for the model in `src/lib/memory.ts` and `src/lib/tools.ts` still name a team, and so do `src/lib/frameworks/openai.ts` and `src/lib/retrieval-comparison.ts`, which only the comparisons use.
@@ -250,7 +267,11 @@ How each number was counted:
 - **Tables and JSONB columns:** `CREATE TABLE` and `jsonb` in `src/lib/schema.ts`.
 - **Pass-through modules:** the files in `src/lib` that only re-export another module.
 - **The frameworks comparison:** `cli/frameworks.ts` and the files in `src/lib/frameworks`, without tests, and the packages in `package.json` that only they import.
-- **The price of an investigation:** the [measurement](#one-agent-or-specialists-for-research) of the 3 designs.
+- **The price of an investigation:** the [measurement](#one-agent-or-specialists-for-research) of the 3 designs, which also gives research its score, cost and time in the table above.
+- **Lines:** `wc -l` on the code and configuration files that each migration changed (merges 35c6a35 and 8641e27), without tests and Markdown.
+- **Prompts and agents:** for the customer, the prompts that held its teams or business, apart from examples, and the chat's agent. For research, the ones that every investigation could use, without the browser agent.
+- **The next change:** a new customer, or a change to how research works, which is all in `src/lib/investigate.ts`.
+- **The customer's score, cost and time:** CI's runs of the same 10 chat cases, twice each. The score before is the nightly run's on 3d71988, and its cost and time are from the gate on the same code, 0aa8a08. The figures after are the gate's on 35c6a35. The cost includes the judge, and 95% of the model calls took less than the time shown. A second run of each side scored 0.99.
 
 ## Reliability
 
