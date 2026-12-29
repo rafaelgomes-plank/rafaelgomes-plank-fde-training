@@ -874,3 +874,4 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Give each ticket its own comment keys.** The key `resolved` on one ticket blocks the same key on every other. Fix: store the ticket's number in the comment's key, and the repository in both kinds.
 - [ ] **Comment only on tickets.** `comment_on_ticket` takes any number, and GitHub also accepts comments on pull requests. Fix: refuse a number that is in neither `tickets` nor `filings`.
 - [ ] **Don't notify people named in a ticket.** An `@name` in a ticket that the model writes notifies that GitHub user. Fix: break mentions in `signed`.
+- [ ] **Say when no ticket was ever copied.** Before the first sync, `find_ticket` answers "No ticket matches", as if it had looked, so WorkBot can file a ticket that already exists. Fix: when `lastPull` returns nothing, say that the tickets haven't been copied yet.
