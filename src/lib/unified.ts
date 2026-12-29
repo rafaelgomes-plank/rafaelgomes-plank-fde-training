@@ -120,7 +120,7 @@ const COMPANY_LABEL = /^(your )?(company|organi[sz]ation)( name)?:?$/i;
 
 // The address is captured without what wraps it, such as <mailto:…>.
 const ADDRESS =
-  /[<([]?(?:mailto:)?([^\s<>()[\]"',;:][^\s<>()[\]",;:]*@[^\s<>()[\]",;:]*\w)[>)\]]?/i;
+  /[<([]?(?:mailto:)?([^\s<>()[\]"',;:@][^\s<>()[\]",;:@]*@[^\s<>()[\]",;:@]*\w)[>)\]]?/i;
 const EDGES = /^[\s"',;:-]+|[\s"',;:-]+$/g;
 
 export function fromDocument({
