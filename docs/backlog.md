@@ -860,3 +860,9 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Say how to reverse the customer's file** (nit, filed automatically). D19 in `brain/architecture/decisions.md` says why it would be moderate, but not how. Fix: add that it means reverting PR #225.
 - [ ] **Say where the comparison script is** (nit, filed automatically). D19 says to revert PR #227 and compare again, but the revert doesn't bring the script back. Fix: say to recover it from commit 5c890e2.
 - [ ] **Allow for `utils.ts` in the pass-through test** (nit, filed automatically). `src/lib/utils.ts` fails the test in `brain/architecture/principles.md`, although shadcn/ui needs it. Fix: name the exception.
+
+### Tickets page (from the review of WB-84, PR #240)
+
+- [ ] **Paginate the tickets page.** `listTickets` in `src/lib/tickets.ts` returns every ticket, so the page grows with the repository's whole history. Fix: page it as `/requests` does.
+- [ ] **Show only the connected repository's tickets.** After `GITHUB_REPO` changes, `/admin/tickets` lists the old repository's tickets beside the new ones. Fix: filter `listTickets` by the start of the id, as the sync does.
+- [ ] **Test the tickets page and its button.** Nothing tests that `syncNow` pulls and refreshes, or that the page says when no ticketing system is connected. Fix: add a test for `src/app/admin/tickets/actions.ts` and one for `page.tsx`.
