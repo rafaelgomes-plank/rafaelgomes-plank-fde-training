@@ -76,7 +76,7 @@ _2026-12-16, WB-40_
 
 ## D9. One agent for the chat, specialists for research
 
-_2026-12-17, WB-43_
+_2026-12-17, WB-43. Replaced by D19 for research._
 
 - **What:** One agent answers the chat. For an investigation, an analyst sends questions to a knowledge specialist and a web specialist ([`investigate.ts`](../../src/lib/investigate.ts)).
 - **Why:** A chat question needs only a few lookups while a person waits. An investigation reads many sources, and the specialists keep that reading out of the analyst's context.
@@ -150,7 +150,7 @@ _2026-12-24, WB-71_
 
 _2026-12-24, WB-74_
 
-- **What:** One table gives each task its models, in order ([`routing.ts`](../../src/lib/routing.ts)). The chat, extraction, triage, summaries, reading and judging use the small model, while page generation and the research analyst use the large one. When Anthropic is down, OpenAI's model of the same size answers. D18 replaces the choice of judge.
+- **What:** One table gives each task its models, in order ([`routing.ts`](../../src/lib/routing.ts)). The chat, extraction, triage, summaries, reading and judging use the small model, while page generation and the research analyst use the large one. When Anthropic is down, OpenAI's model of the same size answers. D18 replaces the choice of judge, and D19 the choice for research.
 - **Why:** In our [measurements](../../docs/routing.md), the small model did at least as well as the large one in the chat and in extraction, for about 5% of the price. In triage it was slightly worse, but good enough for about 6% of the price. The other 5 tasks weren't measured and keep the size they had.
 - **Cost:** The chat's 12 questions don't cover long conversations or tone. OpenAI's models weren't measured, so the fallback is a judgment, and during an outage people's messages go to OpenAI, which is asked not to store them.
 - **To reverse:** Easy. `ROUTES` changes a task's first model without a code change, but keeps its fallback. The table changes both.
@@ -163,3 +163,13 @@ _2026-12-28, WB-76_
 - **Why:** The chat runs on the small model, and a model shouldn't grade itself, because it can miss its own mistakes. Comparing the judge with a person tells us how far to trust its scores.
 - **Cost:** Judging a reply costs about 20 times more, so a run of the chat's cases went from $0.07 to $0.40. Both models are Anthropic's, so they may still share some blind spots.
 - **To reverse:** Easy. Change the judge's routes in [`routing.ts`](../../src/lib/routing.ts), then run `pnpm eval:calibrate` again.
+
+## D19. The customer in one file, and one agent for research
+
+_2026-12-29, WB-81_
+
+- **What:** The customer's name, teams, filing rules and readable sections live in [`customer.json`](../../content/customer.json). One agent on the small model does an investigation ([`investigate.ts`](../../src/lib/investigate.ts)), instead of an analyst with 2 specialists.
+- **Why:** These were the 2 largest costs in the [audit](../../docs/architecture.md#before-and-after). A new customer now takes 2 files instead of 11, and the chat scored 0.96 against 0.975, which is within the noise. On the 15 `answer` cases of the chat's eval, one small agent scored 0.928 against 0.961, for $0.0020 a question instead of $0.0168 and in 5.9 seconds instead of 17.9. That counts as a tie only under a margin that we widened after seeing the result. Under the first one, the small agent missed the tie by 0.0004. The lower price comes from the small model, because one large agent cost $0.0399, more than the specialists. Having one agent mainly saves time.
+- **Kept:** One agent for the chat, the research tools and the investigation's limits. `pnpm explain` keeps its 3 subagents, which no eval has compared with one agent yet.
+- **Cost:** The 15 cases are simple questions, so they say little about research that needs many sources. The agent reads web pages and company documents in one context. The old code never gave the web specialist the findings taken from documents, but now only the prompt forbids sending company facts to the web. The type checker no longer catches a misspelled team.
+- **To reverse:** Moderate for research. Revert PR #227, then compare the designs again on harder questions. Moderate for the customer too, because the prompts, the request model and the filing rules all read the file.

@@ -852,3 +852,11 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Say when research was measured** (nit, filed automatically). The intro of the routes in `docs/routing.md` dates them all to 2026-12-24 and `pnpm routes`, but `research` was measured on 2026-12-29 by a script that is now deleted. Fix: say so there.
 - [ ] **Update the price of searching** (nit, filed automatically). `docs/architecture.md` says that an agent costs about 9 times a single call, which was measured on the agent of 2026-12-16. Today's cost about 6 times as much in one run, with its answers unmarked. Fix: mark its answers, then use its figures.
 - [ ] **Name the request in the accepted risk** (nit, filed automatically). `docs/architecture.md` says that a hostile page could get company facts out of an investigation, but the text of a request could too, and every address in it can be opened. Fix: say so there.
+
+### The architecture decision (from the review of WB-81, PR #229)
+
+- [ ] **Label what the times and costs measure** (nit, filed automatically). "Before and after" in `docs/architecture.md` puts a time per model call beside a time per question, and a cost that includes the judge beside one that doesn't. Fix: say so in the cells.
+- [ ] **Say that research's margin was widened** (nit, filed automatically). The sentence below that table says that research changed by less than the noise, which is true only under the margin changed after the run. Fix: say so there.
+- [ ] **Say how to reverse the customer's file** (nit, filed automatically). D19 in `brain/architecture/decisions.md` says why it would be moderate, but not how. Fix: add that it means reverting PR #225.
+- [ ] **Say where the comparison script is** (nit, filed automatically). D19 says to revert PR #227 and compare again, but the revert doesn't bring the script back. Fix: say to recover it from commit 5c890e2.
+- [ ] **Allow for `utils.ts` in the pass-through test** (nit, filed automatically). `src/lib/utils.ts` fails the test in `brain/architecture/principles.md`, although shadcn/ui needs it. Fix: name the exception.
