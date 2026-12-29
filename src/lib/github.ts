@@ -7,8 +7,10 @@ import { connectMcp } from "@/lib/mcp";
 
 const SERVER = new URL("https://api.githubcopilot.com/mcp/");
 
+export type Github = { token: string; owner: string; repo: string };
+
 // Undefined turns ticketing off.
-export function githubConfig() {
+export function githubConfig(): Github | undefined {
   const { GITHUB_TOKEN: token, GITHUB_REPO } = getEnv();
   if (!token || !GITHUB_REPO) return;
   const [owner, repo] = GITHUB_REPO.split("/");
