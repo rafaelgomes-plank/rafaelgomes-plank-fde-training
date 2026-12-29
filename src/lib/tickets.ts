@@ -6,9 +6,18 @@ import { query } from "@/lib/db";
 import { connectGithub, type Github, githubConfig } from "@/lib/github";
 import { type Mcp, withMcp } from "@/lib/mcp";
 import { storable } from "@/lib/reports";
-import { type Contact, fromIssue, type Ticket } from "@/lib/unified";
+import { listRequests } from "@/lib/requests";
+import {
+  type Contact,
+  fromDocument,
+  fromIssue,
+  fromLogin,
+  fromRequest,
+  type Ticket,
+} from "@/lib/unified";
 
 const SOURCE = "github";
+const RECONCILIATION = "github reconciliation";
 
 const pageSchema = z.object({
   issues: z.array(z.unknown()),
@@ -52,21 +61,65 @@ const json = (rows: unknown[]) =>
     typeof value === "string" ? storable(value) : value,
   );
 
-// An older version never replaces a newer one.
-export async function saveTickets(tickets: Ticket[]): Promise<void> {
+// An older version never replaces a newer one. With a path, each new version's lag is logged.
+export async function saveTickets(
+  tickets: Ticket[],
+  path?: "webhook" | "pull" | "missed",
+): Promise<void> {
   await query(
-    `INSERT INTO tickets (id, source, title, body, state, assignee, team, labels, link, updated_at, raw)
-     SELECT * FROM jsonb_to_recordset($1::text::jsonb) AS row (
-       id text, source text, title text, body text, state text, assignee text,
-       team text, labels jsonb, link text, "updatedAt" timestamptz, raw jsonb
+    `WITH incoming AS (
+       SELECT * FROM jsonb_to_recordset($1::text::jsonb) AS row (
+         id text, source text, title text, body text, state text, assignee text,
+         team text, labels jsonb, link text, "updatedAt" timestamptz, raw jsonb
+       )
+     ), logged AS (
+       INSERT INTO ticket_syncs (path, ticket, lag)
+       SELECT $2::text, id, greatest(0, extract(epoch FROM now() - "updatedAt"))
+       FROM incoming LEFT JOIN tickets USING (id)
+       WHERE $2::text IS NOT NULL
+         AND (tickets.updated_at IS NULL OR tickets.updated_at < "updatedAt")
      )
+     INSERT INTO tickets (id, source, title, body, state, assignee, team, labels, link, updated_at, raw)
+     SELECT * FROM incoming
      ON CONFLICT (id) DO UPDATE SET
        title = excluded.title, body = excluded.body, state = excluded.state,
        assignee = excluded.assignee, team = excluded.team, labels = excluded.labels,
        link = excluded.link, updated_at = excluded.updated_at, raw = excluded.raw
      WHERE tickets.updated_at <= excluded.updated_at`,
-    [json(tickets)],
+    [json(tickets), path ?? null],
   );
+}
+
+// With a version, a ticket that has changed since is kept.
+async function dropTickets(
+  path: "webhook" | "gone",
+  tickets: { id: string; version?: string }[],
+): Promise<void> {
+  await query(
+    `WITH dropped AS (
+       DELETE FROM tickets
+       USING jsonb_to_recordset($1::text::jsonb) AS row (id text, version timestamptz)
+       WHERE tickets.id = row.id
+         AND (row.version IS NULL OR tickets.updated_at = row.version)
+       RETURNING tickets.id
+     )
+     INSERT INTO ticket_syncs (path, ticket) SELECT $2, id FROM dropped`,
+    [json(tickets), path],
+  );
+}
+
+// `repository` is the `owner/repo` the delivery came from. Returns the ticket's id.
+export async function saveDelivery(
+  action: string,
+  issue: unknown,
+  repository: string,
+): Promise<string> {
+  const [owner, repo] = repository.split("/");
+  const ticket = fromIssue(issue, { owner, repo });
+  await (action === "deleted"
+    ? dropTickets("webhook", [{ id: ticket.id }])
+    : saveTickets([ticket], "webhook"));
+  return ticket.id;
 }
 
 // The first sighting wins, and a later one fills only what it lacks.
@@ -94,8 +147,21 @@ export async function saveContacts(contacts: Contact[]): Promise<void> {
   );
 }
 
+const recordPull = (source: string) =>
+  query(
+    `INSERT INTO ticket_pulls (source, pulled_at) VALUES ($1, now())
+     ON CONFLICT (source) DO UPDATE SET pulled_at = excluded.pulled_at`,
+    [source],
+  );
+
+const readIssues = (config: Github, since?: string) =>
+  withMcp(
+    () => connectGithub(config.token),
+    (mcp) => changedIssues(mcp, config, since),
+  );
+
 // Returns how many tickets were pulled, or null when no ticketing system is connected.
-export async function syncTickets(): Promise<number | null> {
+export async function pullTickets(): Promise<number | null> {
   const config = githubConfig();
   if (!config) return null;
   const [{ since }] = await query<{ since: string | null }>(
@@ -103,17 +169,79 @@ export async function syncTickets(): Promise<number | null> {
      FROM tickets WHERE source = $1`,
     [SOURCE],
   );
-  const tickets = await withMcp(
-    () => connectGithub(config.token),
-    (mcp) => changedIssues(mcp, config, since ?? undefined),
-  );
-  await saveTickets(tickets);
-  await query(
-    `INSERT INTO ticket_pulls (source, pulled_at) VALUES ($1, now())
-     ON CONFLICT (source) DO UPDATE SET pulled_at = excluded.pulled_at`,
+  const tickets = await readIssues(config, since ?? undefined);
+  // The first pull would log the age of old issues.
+  await saveTickets(tickets, (await lastPull()) ? "pull" : undefined);
+  await recordPull(SOURCE);
+  return tickets.length;
+}
+
+// Reads every issue, open and closed, to fix what the other paths missed.
+export async function reconcileTickets(): Promise<number | null> {
+  const config = githubConfig();
+  if (!config) return null;
+  const known = await query<{ id: string; version: string }>(
+    "SELECT id, updated_at::text AS version FROM tickets WHERE source = $1",
     [SOURCE],
   );
+  const tickets = await readIssues(config);
+  await saveTickets(tickets, (await lastPull()) ? "missed" : undefined);
+  const listed = new Set(tickets.map(({ id }) => id));
+  await dropTickets(
+    "gone",
+    known.filter(({ id }) => !listed.has(id)),
+  );
+  await recordPull(RECONCILIATION);
   return tickets.length;
+}
+
+export async function mapRequests(): Promise<void> {
+  await saveTickets((await listRequests()).map(fromRequest));
+}
+
+// The people on GitHub's tickets, and the documents' senders.
+export async function mapContacts(): Promise<void> {
+  const [people, documents] = await Promise.all([
+    query<{ person: unknown }>(
+      `SELECT DISTINCT person FROM tickets,
+         jsonb_array_elements(raw->'assignees' || jsonb_build_array(raw->'user')) AS person
+       WHERE source = $1 AND person <> 'null'`,
+      [SOURCE],
+    ),
+    query<Parameters<typeof fromDocument>[0]>(
+      "SELECT id, kind, record FROM documents ORDER BY created_at, seq",
+    ),
+  ]);
+  await saveContacts([
+    ...people.map(({ person }) => fromLogin(person)),
+    ...documents.map(fromDocument).filter((contact) => contact !== undefined),
+  ]);
+}
+
+export type TicketStats = {
+  size: number;
+  webhookLag: number | null;
+  pullLag: number | null;
+  reconciled: boolean;
+  missed: number;
+  gone: number;
+};
+
+// Over the last day, apart from the size.
+export async function ticketStats(): Promise<TicketStats> {
+  const [stats] = await query<TicketStats>(
+    `SELECT (SELECT count(*)::int FROM tickets) AS size,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY lag) FILTER (WHERE path = 'webhook') AS "webhookLag",
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY lag) FILTER (WHERE path = 'pull') AS "pullLag",
+       EXISTS (
+         SELECT FROM ticket_pulls WHERE source = $1 AND pulled_at > now() - interval '1 day'
+       ) AS reconciled,
+       count(*) FILTER (WHERE path = 'missed')::int AS missed,
+       count(*) FILTER (WHERE path = 'gone')::int AS gone
+     FROM ticket_syncs WHERE at > now() - interval '1 day'`,
+    [RECONCILIATION],
+  );
+  return stats;
 }
 
 const TICKET_COLUMNS = "id, title, state, assignee, team, labels, link";
@@ -150,11 +278,19 @@ export function searchTickets(words: string): Promise<ListedTicket[]> {
 
 export type ListedContact = Omit<Contact, "raw">;
 
+const CONTACT_COLUMNS = "id, source, name, company, email, phone";
+
+export function listContacts(): Promise<ListedContact[]> {
+  return query(
+    `SELECT ${CONTACT_COLUMNS} FROM contacts ORDER BY name, company, id`,
+  );
+}
+
 // Every word must be part of the name, company, email or phone.
 // At most 20, so a short word can't return everyone.
 export function searchContacts(words: string): Promise<ListedContact[]> {
   return query(
-    `SELECT id, source, name, company, email, phone FROM contacts
+    `SELECT ${CONTACT_COLUMNS} FROM contacts
      WHERE NOT EXISTS (
        SELECT FROM regexp_split_to_table(lower($1), '\\s+') AS word
        WHERE strpos(lower(concat_ws(' ', name, company, email, phone)), word) = 0

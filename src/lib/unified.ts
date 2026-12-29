@@ -39,7 +39,7 @@ const labelSchema = z.union([
   z.object({ name: z.string() }).transform(({ name }) => name),
 ]);
 
-const issueSchema = z.object({
+export const issueSchema = z.object({
   number: z.number(),
   title: z.string(),
   body: z.string().nullish(),

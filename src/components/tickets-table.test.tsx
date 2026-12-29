@@ -24,12 +24,13 @@ describe("TicketsTable", () => {
         ]}
         pulledAt="2026-12-08T10:00:00.000Z"
         sync={() => Promise.reject(new Error("GitHub is down"))}
+        reconcile={async () => {}}
       />,
     );
 
     await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
 
-    expect(await screen.findByText(/couldn't be pulled/)).toBeTruthy();
+    expect(await screen.findByText(/couldn't be read/)).toBeTruthy();
     expect(screen.getByText(/Last pulled Dec 8, 2026/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Fix the door" })).toBeTruthy();
     expect(screen.getByText("open")).toBeTruthy();

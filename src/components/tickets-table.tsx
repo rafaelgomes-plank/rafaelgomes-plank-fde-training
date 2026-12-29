@@ -19,33 +19,58 @@ type TicketsTableProps = {
   tickets: ListedTicket[];
   pulledAt: string | undefined;
   sync: () => Promise<void>;
+  reconcile: () => Promise<void>;
 };
 
-export function TicketsTable({ tickets, pulledAt, sync }: TicketsTableProps) {
+type ReadFormProps = {
+  label: string;
+  busyLabel: string;
+  read: () => Promise<void>;
+};
+
+function ReadForm({ label, busyLabel, read }: ReadFormProps) {
   const [problem, submit] = useActionState(
     () =>
-      sync().then(
+      read().then(
         () => "",
-        () => "The tickets couldn't be pulled. Try again in a moment.",
+        () => "The tickets couldn't be read. Try again in a moment.",
       ),
     "",
   );
 
   return (
+    <form action={submit} className="flex flex-wrap items-center gap-4">
+      <PendingButton type="submit" variant="outline" busyLabel={busyLabel}>
+        {label}
+      </PendingButton>
+      <p aria-live="polite" className="text-sm text-destructive empty:hidden">
+        {problem}
+      </p>
+    </form>
+  );
+}
+
+export function TicketsTable({
+  tickets,
+  pulledAt,
+  sync,
+  reconcile,
+}: TicketsTableProps) {
+  return (
     <>
-      <form action={submit} className="flex flex-wrap items-center gap-4">
-        <PendingButton type="submit" variant="outline" busyLabel="Syncing…">
-          Sync now
-        </PendingButton>
+      <div className="flex flex-wrap items-center gap-4">
+        <ReadForm label="Sync now" busyLabel="Syncing…" read={sync} />
+        <ReadForm
+          label="Reconcile now"
+          busyLabel="Reconciling…"
+          read={reconcile}
+        />
         <p className="text-sm text-muted-foreground">
           {pulledAt
             ? `Last pulled ${formatRequestDate(pulledAt)}`
             : "Not pulled yet"}
         </p>
-        <p aria-live="polite" className="text-sm text-destructive empty:hidden">
-          {problem}
-        </p>
-      </form>
+      </div>
       {tickets.length === 0 ? (
         <p className="text-muted-foreground">No tickets yet.</p>
       ) : (

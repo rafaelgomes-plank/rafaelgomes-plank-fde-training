@@ -1,8 +1,12 @@
 import { InngestTestEngine } from "@inngest/test";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { syncTicketsRun } from "@/inngest/sync-tickets";
+import { sync } from "@/inngest/sync";
+import { query } from "@/lib/db";
 import { connectGithub } from "@/lib/github";
+import { createRequest } from "@/lib/requests";
+import { clearRequests } from "@/lib/test-db";
+import { listTickets } from "@/lib/tickets";
 
 vi.mock("@/lib/github", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/github")>()),
@@ -15,18 +19,25 @@ vi.mock("@/lib/github", async (importOriginal) => ({
 
 const run = () =>
   new InngestTestEngine({
-    function: syncTicketsRun,
+    function: sync,
     events: [{ name: "tickets/sync-requested", data: {} }],
   }).execute();
 
+beforeEach(async () => {
+  await query("DELETE FROM tickets");
+  await clearRequests();
+  await createRequest({ title: "New chair", details: "Mine broke." });
+});
+
 afterEach(() => vi.unstubAllEnvs());
 
-describe("syncTicketsRun", () => {
-  it("does nothing without a ticketing system", async () => {
+describe("sync", () => {
+  it("skips only the pull without a ticketing system", async () => {
     vi.stubEnv("GITHUB_TOKEN", "");
 
     expect((await run()).result).toBeNull();
     expect(connectGithub).not.toHaveBeenCalled();
+    expect(await listTickets()).toMatchObject([{ title: "New chair" }]);
   });
 
   it("pulls with one", async () => {
@@ -35,5 +46,6 @@ describe("syncTicketsRun", () => {
 
     expect((await run()).result).toBe(0);
     expect(connectGithub).toHaveBeenCalledWith("token");
+    expect(await listTickets()).toHaveLength(1);
   });
 });
