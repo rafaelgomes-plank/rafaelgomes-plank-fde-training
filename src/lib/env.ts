@@ -28,6 +28,8 @@ export function getEnv() {
     // Server-only: a GitHub token and the `owner/repo` whose issues are the tickets. Either unset turns ticketing off.
     GITHUB_TOKEN: process.env.GITHUB_TOKEN,
     GITHUB_REPO: process.env.GITHUB_REPO,
+    // Server-only: signs GitHub's webhook deliveries. Unset turns the webhook off.
+    GITHUB_WEBHOOK_SECRET: process.env.GITHUB_WEBHOOK_SECRET,
     // Server-only: the 24-hour spend, in dollars, that alerts ops. Unset uses 5.
     ALERT_DAILY_DOLLARS: process.env.ALERT_DAILY_DOLLARS,
     // PostHog MCP server only.

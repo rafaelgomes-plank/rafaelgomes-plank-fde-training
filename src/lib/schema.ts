@@ -201,4 +201,12 @@ export const SCHEMA_STATEMENTS = [
     phone text,
     raw jsonb NOT NULL
   )`,
+  // `lag` is in seconds, and null for a dropped ticket.
+  `CREATE TABLE IF NOT EXISTS ticket_syncs (
+    path text NOT NULL,
+    ticket text NOT NULL,
+    lag double precision,
+    at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS ticket_syncs_at_idx ON ticket_syncs (at)`,
 ] as const;

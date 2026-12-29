@@ -77,6 +77,10 @@ variables, with one value for Preview and another for Production.
   on `/admin/tickets` for the first copy, and ask for a ticket in
   `pnpm chat --provider anthropic`. Each one is written at once, where anyone who
   can open the repository can read it.
+  To copy changes within seconds, set `GITHUB_WEBHOOK_SECRET` to a random string.
+  Then add a webhook in the repository's settings with that secret, the address
+  `/api/webhooks/github`, the content type `application/json` and only the
+  **Issues** event.
 - **Before each release:** run `/pre-deploy` in Claude Code. It runs
   `pnpm check`, looks for stray `console.log` calls and lists missing
   environment variables.

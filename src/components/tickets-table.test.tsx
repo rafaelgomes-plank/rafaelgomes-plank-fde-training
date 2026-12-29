@@ -7,31 +7,39 @@ import { TicketsTable } from "@/components/tickets-table";
 
 afterEach(cleanup);
 
+const fail = () => Promise.reject(new Error("GitHub is down"));
+
 describe("TicketsTable", () => {
-  it("shows the tickets and keeps the last pull's time when a sync fails", async () => {
-    render(
-      <TicketsTable
-        tickets={[
-          {
-            id: "acme/desk#1",
-            title: "Fix the door",
-            state: "open",
-            assignee: null,
-            team: null,
-            labels: [],
-            link: "https://github.com/acme/desk/issues/1",
-          },
-        ]}
-        pulledAt="2026-12-08T10:00:00.000Z"
-        sync={() => Promise.reject(new Error("GitHub is down"))}
-      />,
-    );
+  it.each([
+    ["Sync now", { sync: fail, reconcile: async () => {} }],
+    ["Reconcile now", { sync: async () => {}, reconcile: fail }],
+  ])(
+    "keeps the tickets and the last pull's time when %s fails",
+    async (name, reads) => {
+      render(
+        <TicketsTable
+          tickets={[
+            {
+              id: "acme/desk#1",
+              title: "Fix the door",
+              state: "open",
+              assignee: null,
+              team: null,
+              labels: [],
+              link: "https://github.com/acme/desk/issues/1",
+            },
+          ]}
+          pulledAt="2026-12-08T10:00:00.000Z"
+          {...reads}
+        />,
+      );
 
-    await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
+      await userEvent.click(screen.getByRole("button", { name }));
 
-    expect(await screen.findByText(/couldn't be pulled/)).toBeTruthy();
-    expect(screen.getByText(/Last pulled Dec 8, 2026/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Fix the door" })).toBeTruthy();
-    expect(screen.getByText("open")).toBeTruthy();
-  });
+      expect(await screen.findByText(/couldn't be read/)).toBeTruthy();
+      expect(screen.getByText(/Last pulled Dec 8, 2026/)).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Fix the door" })).toBeTruthy();
+      expect(screen.getByText("open")).toBeTruthy();
+    },
+  );
 });

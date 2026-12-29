@@ -4,17 +4,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { query } from "@/lib/db";
+import { fileDocument } from "@/lib/documents";
 import { connectMcp } from "@/lib/mcp";
+import { RequestPriority, RequestStatus } from "@/lib/request-model";
+import { updateRequest } from "@/lib/requests";
+import { clearRequests } from "@/lib/test-db";
 import {
   commentOnTicket,
   fileTicket,
   lastPull,
+  listContacts,
   listTickets,
+  mapContacts,
+  mapRequests,
   saveContacts,
+  saveDelivery,
   saveTickets,
   searchContacts,
+  pullTickets,
+  reconcileTickets,
   signed,
-  syncTickets,
+  ticketStats,
 } from "@/lib/tickets";
 import { type Contact, fromIssue } from "@/lib/unified";
 
@@ -30,6 +40,7 @@ const github = vi.hoisted(() => ({
   comments: [] as { body: string; html_url: string }[],
   sinces: [] as (string | undefined)[],
   down: false,
+  duringRead: undefined as (() => Promise<unknown>) | undefined,
   // What happens to the next write.
   next: "works" as "works" | "is refused" | "loses its reply",
 }));
@@ -48,6 +59,7 @@ function listIssues({ since = "", after = "0" }) {
     issues: changed.slice(Number(after), end).map((issue) => ({
       ...issue,
       title: `Ticket ${issue.number}`,
+      user: "luis",
       assignees: ["ana"],
       labels: ["door"],
     })),
@@ -75,7 +87,8 @@ async function connectFake() {
     since: z.string().optional(),
     after: z.string().optional(),
   };
-  server.registerTool("list_issues", { inputSchema }, (args) => {
+  server.registerTool("list_issues", { inputSchema }, async (args) => {
+    await github.duringRead?.();
     github.sinces.push(args.since);
     // Fails on the second page, after the first one arrived.
     if (github.down && args.after) throw new Error("GitHub is down");
@@ -111,6 +124,13 @@ async function connectFake() {
   return connectMcp(client);
 }
 
+const secondsAgo = (seconds: number) =>
+  new Date(Date.now() - seconds * 1000).toISOString();
+
+const change = (number: number, updated_at: string) => {
+  github.issues[number - 1] = { number, state: "CLOSED", updated_at };
+};
+
 const states = async () =>
   (await listTickets()).map(({ id, state }) => [id, state]);
 
@@ -123,15 +143,17 @@ beforeEach(async () => {
   github.comments = [];
   github.sinces = [];
   github.down = false;
+  github.duringRead = undefined;
   github.next = "works";
   await query("DELETE FROM tickets");
   await query("DELETE FROM ticket_pulls");
+  await query("DELETE FROM ticket_syncs");
   await query("DELETE FROM filings");
 });
 
-describe("syncTickets", () => {
+describe("pullTickets", () => {
   it("stores every issue on the first pull, then only asks for the changed ones", async () => {
-    expect(await syncTickets()).toBe(3);
+    expect(await pullTickets()).toBe(3);
 
     expect(github.sinces).toEqual([undefined, undefined]);
     expect((await listTickets())[0]).toEqual({
@@ -144,14 +166,10 @@ describe("syncTickets", () => {
       link: "https://github.com/acme/desk/issues/3",
     });
 
-    github.issues[0] = {
-      number: 1,
-      state: "CLOSED",
-      updated_at: "2026-12-04T10:00:00Z",
-    };
-    await syncTickets();
+    change(1, secondsAgo(80));
+    await pullTickets();
 
-    expect(github.sinces.at(-1)).toBe("2026-12-03T10:00:00Z");
+    expect(github.sinces).toHaveLength(3);
     expect(await states()).toEqual([
       ["github#1", "closed"],
       ["github#3", "open"],
@@ -159,25 +177,45 @@ describe("syncTickets", () => {
     ]);
   });
 
+  it("brings a change whose delivery was lost, even after a newer delivery", async () => {
+    await pullTickets();
+    change(1, secondsAgo(80));
+    await saveDelivery(
+      "edited",
+      {
+        number: 3,
+        title: "Ticket 3",
+        state: "open",
+        assignees: [],
+        updated_at: secondsAgo(10),
+      },
+      "acme/desk",
+    );
+
+    await pullTickets();
+
+    expect(await states()).toContainEqual(["github#1", "closed"]);
+  });
+
   it("records the time of a pull that finds nothing", async () => {
     github.issues = [];
 
-    expect(await syncTickets()).toBe(0);
+    expect(await pullTickets()).toBe(0);
 
     expect(await lastPull()).toBeDefined();
   });
 
   it("keeps the copy and its time when a pull fails", async () => {
-    await syncTickets();
+    await pullTickets();
     const pulledAt = await lastPull();
     github.issues = github.issues.map((issue) => ({
       ...issue,
       state: "CLOSED",
-      updated_at: `2026-12-1${issue.number}T10:00:00Z`,
+      updated_at: secondsAgo(issue.number),
     }));
     github.down = true;
 
-    await expect(syncTickets()).rejects.toThrow("GitHub is down");
+    await expect(pullTickets()).rejects.toThrow("GitHub is down");
 
     expect((await states()).map(([, state]) => state)).toEqual([
       "open",
@@ -185,6 +223,100 @@ describe("syncTickets", () => {
       "open",
     ]);
     expect(await lastPull()).toBe(pulledAt);
+  });
+});
+
+describe("ticketStats", () => {
+  it("measures the changes a later pull brings, never the first pull's", async () => {
+    await pullTickets();
+
+    expect(await ticketStats()).toMatchObject({ size: 3, pullLag: null });
+
+    change(1, secondsAgo(80));
+    await pullTickets();
+    // The overlap brings the same version again, which isn't a change.
+    await pullTickets();
+
+    const { pullLag } = await ticketStats();
+    expect(pullLag).toBeGreaterThan(79);
+    expect(pullLag).toBeLessThan(90);
+    expect(await query("SELECT ticket FROM ticket_syncs")).toHaveLength(1);
+  });
+});
+
+describe("reconcileTickets", () => {
+  it("logs and fixes an unseen change and a vanished issue", async () => {
+    await pullTickets();
+    await query("UPDATE tickets SET raw = '{}'");
+    // Before the last pull, so the next one doesn't ask for it.
+    change(1, "2026-12-02T12:00:00Z");
+    github.issues.splice(1, 1);
+
+    expect(await reconcileTickets()).toBe(2);
+
+    expect(await states()).toEqual([
+      ["github#3", "open"],
+      ["github#1", "closed"],
+    ]);
+    expect(await ticketStats()).toMatchObject({
+      reconciled: true,
+      missed: 1,
+      gone: 1,
+    });
+    expect(await query("SELECT id FROM tickets WHERE raw = '{}'")).toEqual([]);
+  });
+
+  it("keeps a ticket that changed after the read began, and every request", async () => {
+    await pullTickets();
+    await saveRequest();
+    await mapRequests();
+    github.issues.splice(1, 1);
+    github.duringRead = () =>
+      query("UPDATE tickets SET updated_at = now() WHERE id = 'github#2'");
+
+    await reconcileTickets();
+
+    expect(await ticketStats()).toMatchObject({ size: 4, gone: 0 });
+  });
+});
+
+const saveRequest = () =>
+  fileDocument(
+    {
+      title: "Damaged delivery",
+      details: "The monitor is broken.",
+      team: "support",
+      priority: RequestPriority.Normal,
+    },
+    {
+      name: "email.pdf",
+      kind: "email",
+      record: { sender: "Dana Ruiz <dana@acme.example>" },
+      confidence: {},
+      review: [],
+    },
+  );
+
+describe("mapRequests and mapContacts", () => {
+  beforeEach(async () => {
+    await clearRequests();
+    await query("DELETE FROM contacts");
+  });
+
+  it("follow a request's changes, and collect the people on tickets and documents", async () => {
+    const { request } = await saveRequest();
+    await mapRequests();
+    await updateRequest(request.id, { status: RequestStatus.Done });
+    await mapRequests();
+    await pullTickets();
+    await mapContacts();
+
+    expect(await states()).toContainEqual([`workbot#${request.id}`, "closed"]);
+    expect((await listContacts()).map(({ id }) => id)).toEqual([
+      "github#ana",
+      "document#dana@acme.example",
+      "github#luis",
+    ]);
   });
 });
 
