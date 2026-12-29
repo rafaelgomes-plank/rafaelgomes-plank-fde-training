@@ -56,10 +56,11 @@ describe("POST /api/webhooks/github", () => {
     const updated_at = new Date(Date.now() - 2000).toISOString();
 
     const response = await send(delivery({ updated_at }));
-    await send(delivery({ updated_at, labels: ["door"] }));
+    const repeated = await send(delivery({ updated_at, labels: ["door"] }));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ id: "github#7" });
+    expect(repeated.status).toBe(200);
     expect(await listTickets()).toMatchObject([
       { id: "github#7", assignee: "ana", labels: ["door"] },
     ]);

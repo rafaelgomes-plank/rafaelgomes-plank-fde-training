@@ -18,6 +18,8 @@ import {
 
 const SOURCE = "github";
 const RECONCILIATION = "github reconciliation";
+// Covers a pull's own duration, and a clock that differs from GitHub's.
+const OVERLAP_MS = 5 * 60_000;
 
 const pageSchema = z.object({
   issues: z.array(z.unknown()),
@@ -85,7 +87,8 @@ export async function saveTickets(
        title = excluded.title, body = excluded.body, state = excluded.state,
        assignee = excluded.assignee, team = excluded.team, labels = excluded.labels,
        link = excluded.link, updated_at = excluded.updated_at, raw = excluded.raw
-     WHERE tickets.updated_at <= excluded.updated_at`,
+     WHERE tickets.updated_at <= excluded.updated_at
+       AND tickets.* IS DISTINCT FROM excluded.*`,
     [json(tickets), path ?? null],
   );
 }
@@ -164,14 +167,13 @@ const readIssues = (config: Github, since?: string) =>
 export async function pullTickets(): Promise<number | null> {
   const config = githubConfig();
   if (!config) return null;
-  const [{ since }] = await query<{ since: string | null }>(
-    `SELECT to_char(max(updated_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS since
-     FROM tickets WHERE source = $1`,
-    [SOURCE],
-  );
-  const tickets = await readIssues(config, since ?? undefined);
+  // From the last pull, because a webhook can save a newer ticket and miss an older one.
+  const pulledAt = await lastPull();
+  const since =
+    pulledAt && new Date(Date.parse(pulledAt) - OVERLAP_MS).toISOString();
+  const tickets = await readIssues(config, since);
   // The first pull would log the age of old issues.
-  await saveTickets(tickets, (await lastPull()) ? "pull" : undefined);
+  await saveTickets(tickets, pulledAt ? "pull" : undefined);
   await recordPull(SOURCE);
   return tickets.length;
 }

@@ -18,6 +18,7 @@ import {
   mapContacts,
   mapRequests,
   saveContacts,
+  saveDelivery,
   saveTickets,
   searchContacts,
   pullTickets,
@@ -123,6 +124,13 @@ async function connectFake() {
   return connectMcp(client);
 }
 
+const secondsAgo = (seconds: number) =>
+  new Date(Date.now() - seconds * 1000).toISOString();
+
+const change = (number: number, updated_at: string) => {
+  github.issues[number - 1] = { number, state: "CLOSED", updated_at };
+};
+
 const states = async () =>
   (await listTickets()).map(({ id, state }) => [id, state]);
 
@@ -158,19 +166,35 @@ describe("pullTickets", () => {
       link: "https://github.com/acme/desk/issues/3",
     });
 
-    github.issues[0] = {
-      number: 1,
-      state: "CLOSED",
-      updated_at: "2026-12-04T10:00:00Z",
-    };
+    change(1, secondsAgo(80));
     await pullTickets();
 
-    expect(github.sinces.at(-1)).toBe("2026-12-03T10:00:00Z");
+    expect(github.sinces).toHaveLength(3);
     expect(await states()).toEqual([
       ["github#1", "closed"],
       ["github#3", "open"],
       ["github#2", "open"],
     ]);
+  });
+
+  it("brings a change whose delivery was lost, even after a newer delivery", async () => {
+    await pullTickets();
+    change(1, secondsAgo(80));
+    await saveDelivery(
+      "edited",
+      {
+        number: 3,
+        title: "Ticket 3",
+        state: "open",
+        assignees: [],
+        updated_at: secondsAgo(10),
+      },
+      "acme/desk",
+    );
+
+    await pullTickets();
+
+    expect(await states()).toContainEqual(["github#1", "closed"]);
   });
 
   it("records the time of a pull that finds nothing", async () => {
@@ -187,7 +211,7 @@ describe("pullTickets", () => {
     github.issues = github.issues.map((issue) => ({
       ...issue,
       state: "CLOSED",
-      updated_at: `2026-12-1${issue.number}T10:00:00Z`,
+      updated_at: secondsAgo(issue.number),
     }));
     github.down = true;
 
@@ -202,13 +226,6 @@ describe("pullTickets", () => {
   });
 });
 
-const secondsAgo = (seconds: number) =>
-  new Date(Date.now() - seconds * 1000).toISOString();
-
-const change = (number: number, updated_at: string) => {
-  github.issues[number - 1] = { number, state: "CLOSED", updated_at };
-};
-
 describe("ticketStats", () => {
   it("measures the changes a later pull brings, never the first pull's", async () => {
     await pullTickets();
@@ -217,7 +234,7 @@ describe("ticketStats", () => {
 
     change(1, secondsAgo(80));
     await pullTickets();
-    // GitHub sends the newest issue again, which isn't a change.
+    // The overlap brings the same version again, which isn't a change.
     await pullTickets();
 
     const { pullLag } = await ticketStats();
@@ -231,7 +248,7 @@ describe("reconcileTickets", () => {
   it("logs and fixes an unseen change and a vanished issue", async () => {
     await pullTickets();
     await query("UPDATE tickets SET raw = '{}'");
-    // Behind the newest issue, so a pull doesn't ask for it.
+    // Before the last pull, so the next one doesn't ask for it.
     change(1, "2026-12-02T12:00:00Z");
     github.issues.splice(1, 1);
 

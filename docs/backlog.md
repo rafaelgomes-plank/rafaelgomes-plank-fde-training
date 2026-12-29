@@ -863,9 +863,9 @@ To be revisited: decide for each one whether to fix it or drop it.
 
 ### Tickets page (from the review of WB-84, PR #240)
 
-- [ ] **Paginate the tickets page.** `listTickets` in `src/lib/tickets.ts` returns every ticket, so the page grows with the repository's whole history. Fix: page it as `/requests` does.
+- [ ] **Paginate the tickets page.** `listTickets` and `listContacts` in `src/lib/tickets.ts` return every row, so the page grows with the repository's whole history. Fix: page it as `/requests` does.
 - [ ] **Show only the connected repository's tickets.** After `GITHUB_REPO` changes, `/admin/tickets` lists the old repository's tickets beside the new ones. Fix: filter `listTickets` by the start of the id, as the sync does.
-- [ ] **Test the tickets page and its button.** Nothing tests that `syncNow` pulls and refreshes, or that the page says when no ticketing system is connected. Fix: add a test for `src/app/admin/tickets/actions.ts` and one for `page.tsx`.
+- [x] **Test the tickets page and its button.** `src/app/admin/tickets/page.test.tsx` covers the page, and the test of `tickets-table.tsx` its buttons.
 
 ### Ticket tools (from the review of WB-85, PR #241)
 
@@ -881,3 +881,8 @@ To be revisited: decide for each one whether to fix it or drop it.
 - [ ] **Keep contact details out of web addresses.** `pnpm chat` holds both `find_contact` and `read_url` in `src/lib/tools.ts`, so a malicious page or ticket could steer it into opening an address that carries someone's email or phone. Only the "untrusted" marking guards against it. Fix: in the employee chat, let `read_url` open only addresses from the user or from search results.
 - [ ] **Separate the issues of 2 repositories.** Ids such as `github#12` don't name the repository. After `GITHUB_REPO` changes, `find_ticket` still finds the old one's issues, `comment_on_ticket` would write on the new one's issue 12, and `syncTickets` misses the new one's older issues. Fix: delete GitHub's rows from `tickets` when the repository changes.
 - [ ] **Show where each contact detail came from** (nit). `fromDocument` in `src/lib/unified.ts` trusts the address written in a document, so a stranger who writes someone's address can fill that contact's missing phone. Fix: keep the document that gave each field.
+
+### Keeping the copy fresh (from the review of WB-88, PR #252)
+
+- [ ] **Keep a deleted ticket deleted.** A pull that read an issue just before it was deleted saves it again after the webhook dropped it, and so does a late delivery. It stays until the next reconciliation. Fix: in `saveTickets` in `src/lib/tickets.ts`, skip the ids that `ticket_syncs` lists as dropped by the webhook.
+- [ ] **Confirm a ticket written after reading other people's text.** Anyone can file a request without signing in, and `find_ticket` now shows its title to a chat that can write public tickets. A planted title could steer it, with only the "untrusted" marking against it (D20). Fix: once a conversation has read `find_ticket` or `read_url`, make `file_ticket` and `comment_on_ticket` wait for the user's yes.

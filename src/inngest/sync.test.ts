@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sync } from "@/inngest/sync";
 import { query } from "@/lib/db";
 import { connectGithub } from "@/lib/github";
-import { createRequest } from "@/lib/requests";
+import { fileDocument } from "@/lib/documents";
+import { RequestPriority } from "@/lib/request-model";
 import { clearRequests } from "@/lib/test-db";
-import { listTickets } from "@/lib/tickets";
+import { listContacts, listTickets } from "@/lib/tickets";
 
 vi.mock("@/lib/github", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/github")>()),
@@ -25,8 +26,23 @@ const run = () =>
 
 beforeEach(async () => {
   await query("DELETE FROM tickets");
+  await query("DELETE FROM contacts");
   await clearRequests();
-  await createRequest({ title: "New chair", details: "Mine broke." });
+  await fileDocument(
+    {
+      title: "New chair",
+      details: "Mine broke.",
+      team: "operations",
+      priority: RequestPriority.Normal,
+    },
+    {
+      name: "chair.pdf",
+      kind: "email",
+      record: { sender: "Dana Ruiz" },
+      confidence: {},
+      review: [],
+    },
+  );
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -38,6 +54,7 @@ describe("sync", () => {
     expect((await run()).result).toBeNull();
     expect(connectGithub).not.toHaveBeenCalled();
     expect(await listTickets()).toMatchObject([{ title: "New chair" }]);
+    expect(await listContacts()).toMatchObject([{ name: "Dana Ruiz" }]);
   });
 
   it("pulls with one", async () => {
