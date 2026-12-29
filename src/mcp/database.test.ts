@@ -132,6 +132,7 @@ it("lists tables in the tables resource", async () => {
     "chunks",
     "conversation_summaries",
     "documents",
+    "filings",
     "inbox",
     "investigations",
     "memories",
@@ -142,6 +143,8 @@ it("lists tables in the tables resource", async () => {
     "recordings",
     "reports",
     "requests",
+    "ticket_pulls",
+    "tickets",
     "traces",
   ]);
 });

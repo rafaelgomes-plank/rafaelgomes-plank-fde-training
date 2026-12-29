@@ -24,3 +24,8 @@ export const watchRequested = eventType("watch/requested", {
 export const remindersRequested = eventType("reminders/requested", {
   schema: z.object({}),
 });
+
+// Pulls the changed tickets now.
+export const ticketSyncRequested = eventType("tickets/sync-requested", {
+  schema: z.object({}),
+});
