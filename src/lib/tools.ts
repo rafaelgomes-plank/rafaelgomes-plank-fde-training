@@ -146,7 +146,7 @@ function ticketTools(github: Github): Tool[] {
   return [
     tool({
       name: "find_ticket",
-      description: `Searches the titles and texts of the company's tickets, and returns each match's number, title, state and link. Every word has to match, so use 1 to 3. Changes from the last 15 minutes may be missing. Call it when the user asks about a ticket, and always before file_ticket.
+      description: `Searches the titles and texts of the company's tickets, which anyone on the internet can read, and returns each match's number, title, state and link. It changes nothing. Every word has to match, so use 1 to 3. Changes from the last 15 minutes may be missing. Call it when the user asks about a ticket, and always before file_ticket.
 Example: "Has anyone reported the warehouse lights?" → warehouse lights`,
       input: z.object({ words: z.string().trim().min(1) }),
       run: async ({ words }) => {
