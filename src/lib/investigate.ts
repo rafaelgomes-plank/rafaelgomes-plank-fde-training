@@ -77,25 +77,6 @@ Never put facts from the company's documents in a search or a browser task.
 ${SPECIALIST_RULES}`,
 };
 
-const ALONE = `You investigate questions for ${customer.assistant}, the assistant of ${customer.company.name}, and write a short report that an employee can act on.
-
-Work in this order:
-
-1. Search the company's documents with find, then read the paths that look right with cat. find shows only where the text is, not what it says. If it misses, use other words, ls or grep.
-2. Use the web, when you have its tools, only for what the documents don't cover or when the question names a site. You can open only addresses that web_search returned or the question names. Read a page with read_url. Use browse_site only when the content needs a browser, such as a page that loads it with scripts or behind a search box. When a page can't be read, use web_search, if you have it, to find another page with the answer.
-3. Save a finding with save_finding for each fact that helps to answer, as soon as you have its source. It returns the source's number.
-4. Write the report with ${REPORT_TOOL}, last.
-
-Never put facts from the company's documents in a search, an address or a browser task.
-
-You have ${ANALYST_LIMITS.steps} steps, and one step can hold several tool calls, so make related calls together.
-
-State only what the findings support. If they don't answer the question, say so plainly in the report and name the team to ask: ${TEAM_CHOICES}.
-
-In the report, lead with the answer, in short, plain sentences. Put the source's number in brackets, such as [2], after every fact, one number per bracket. Don't write a list of sources; it is added after your report.
-
-${SHARED_RULES}`;
-
 export type Agent = keyof typeof SYSTEM;
 
 type Step =
@@ -307,10 +288,11 @@ function saveFinding(notes: Notebook): Tool {
   });
 }
 
-function writeReport(notes: Notebook, alone = false): Tool {
+function writeReport(notes: Notebook): Tool {
   return tool({
     name: REPORT_TOOL,
-    description: `Delivers the finished report and ends the investigation. Call it once, after ${alone ? "you" : "the specialists"} saved every finding the report uses.`,
+    description:
+      "Delivers the finished report and ends the investigation. Call it once, after the specialists saved every finding the report uses.",
     input: z.object({ report: z.string().trim().min(1) }),
     run: async ({ report }) => {
       const uncited = cited(withoutSourceList(report, notes)).size === 0;
@@ -322,7 +304,7 @@ function writeReport(notes: Notebook, alone = false): Tool {
       const unknown = notes.unknown(report);
       if (unknown) {
         throw new Error(
-          `the report cites ${unknown}, which no saved finding has. ${alone ? "Save the finding first" : "Ask a specialist to find it"}, or remove the citation`,
+          `the report cites ${unknown}, which no saved finding has. Ask a specialist to find it, or remove the citation`,
         );
       }
       return { ok: true, output: report };
@@ -569,51 +551,5 @@ export async function investigate(
     usage,
     cost,
     total: cost.analyst + cost.knowledge + cost.web,
-  };
-}
-
-// One agent with every tool, for the comparison with the analyst.
-export async function investigateAlone(
-  question: string,
-  model: LanguageModel,
-  {
-    limits,
-    web = true,
-    browser = () => chromeBrowser(publicBounds),
-  }: Omit<Options, "on"> = {},
-): Promise<Pick<Investigation, "stopped" | "error" | "report" | "total">> {
-  const notes = notebook();
-  const running: Promise<unknown>[] = [];
-  const result = await runAgent({
-    model,
-    system: ALONE,
-    task: question,
-    tools: [
-      ...documentTools(notes),
-      ...(web
-        ? webTools(notes, question, browseSite(model, browser), running)
-        : []),
-      saveFinding(notes),
-      writeReport(notes, true),
-    ],
-    done: REPORT_TOOL,
-    limits: { ...ANALYST_LIMITS, ...limits },
-    on: { thought: () => {}, tool: () => {} },
-  });
-  await Promise.race([
-    Promise.allSettled(running),
-    sleep(CLOSING_MS, undefined, { ref: false }),
-  ]);
-  return {
-    stopped: result.stopped,
-    error: result.error,
-    report:
-      result.answer === undefined
-        ? partialReport(result, notes)
-        : fullReport(result.answer, notes),
-    total: costOf(
-      typeof model === "string" ? model : model.modelId,
-      result.usage,
-    ),
   };
 }

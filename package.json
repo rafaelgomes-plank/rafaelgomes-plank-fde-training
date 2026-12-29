@@ -10,7 +10,6 @@
     "chat": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/chat.ts",
     "explain": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/explain.ts",
     "knowledge:index": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/index-knowledge.ts",
-    "compare:agents": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/compare-agents.ts",
     "compare:retrieval": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/compare-retrieval.ts",
     "frameworks": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/frameworks.ts",
     "scrape": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx cli/scrape.ts",
