@@ -177,4 +177,28 @@ export const SCHEMA_STATEMENTS = [
     attempted_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (kind, key)
   )`,
+  `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS team text`,
+  `ALTER TABLE tickets ADD COLUMN IF NOT EXISTS raw jsonb NOT NULL DEFAULT '{}'`,
+  // Runs once, while `number` exists. The statements above lock the table until it ends.
+  `DO $$ BEGIN
+    IF EXISTS (
+      SELECT FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'tickets' AND column_name = 'number'
+    ) THEN
+      DELETE FROM tickets older USING tickets newer
+      WHERE older.number = newer.number
+        AND (older.updated_at, older.id) < (newer.updated_at, newer.id);
+      UPDATE tickets SET id = source || '#' || number;
+      ALTER TABLE tickets DROP COLUMN number;
+    END IF;
+  END $$`,
+  `CREATE TABLE IF NOT EXISTS contacts (
+    id text PRIMARY KEY,
+    source text NOT NULL,
+    name text,
+    company text,
+    email text,
+    phone text,
+    raw jsonb NOT NULL
+  )`,
 ] as const;

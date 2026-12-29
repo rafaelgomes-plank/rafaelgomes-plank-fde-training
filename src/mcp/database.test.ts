@@ -130,6 +130,7 @@ it("lists tables in the tables resource", async () => {
 
   expect(JSON.parse(content.text)).toEqual([
     "chunks",
+    "contacts",
     "conversation_summaries",
     "documents",
     "filings",

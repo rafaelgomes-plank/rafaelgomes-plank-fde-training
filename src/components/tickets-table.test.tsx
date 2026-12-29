@@ -17,6 +17,7 @@ describe("TicketsTable", () => {
             title: "Fix the door",
             state: "open",
             assignee: null,
+            team: null,
             labels: [],
             link: "https://github.com/acme/desk/issues/1",
           },

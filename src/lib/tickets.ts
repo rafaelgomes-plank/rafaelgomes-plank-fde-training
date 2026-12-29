@@ -6,61 +6,92 @@ import { query } from "@/lib/db";
 import { connectGithub, type Github, githubConfig } from "@/lib/github";
 import { type Mcp, withMcp } from "@/lib/mcp";
 import { storable } from "@/lib/reports";
+import { type Contact, fromIssue, type Ticket } from "@/lib/unified";
 
 const SOURCE = "github";
 
-const text = z.string().transform(storable);
-
 const pageSchema = z.object({
-  issues: z.array(
-    z.object({
-      number: z.number(),
-      title: text,
-      body: text.default(""),
-      state: z.string().toLowerCase(),
-      assignees: z.array(z.string()),
-      labels: z.array(z.string()).default([]),
-      updated_at: z.string(),
-    }),
-  ),
+  issues: z.array(z.unknown()),
   pageInfo: z.object({
     hasNextPage: z.boolean(),
     endCursor: z.string().nullish(),
   }),
 });
 
-type Issue = z.infer<typeof pageSchema>["issues"][number];
-
-// Without a number, what every id in the repository starts with.
-const ticketId = ({ owner, repo }: Github, number: number | "" = "") =>
-  `${owner}/${repo}#${number}`;
-
-const issueLink = ({ owner, repo }: Github, number: number) =>
-  `https://github.com/${owner}/${repo}/issues/${number}`;
-
 // Oldest change first, so an issue that changes during the pull comes again at the end.
 async function changedIssues(
   mcp: Mcp,
-  { owner, repo }: Github,
+  github: Github,
   since: string | undefined,
-): Promise<Issue[]> {
-  const issues = new Map<number, Issue>();
+): Promise<Ticket[]> {
+  const tickets = new Map<string, Ticket>();
   let after: string | null | undefined;
   do {
     const page = await mcp.call("list_issues", {
-      owner,
-      repo,
+      owner: github.owner,
+      repo: github.repo,
       ...(since && { since }),
       ...(after && { after }),
       orderBy: "UPDATED_AT",
       direction: "ASC",
       perPage: 100,
     });
-    const { issues: found, pageInfo } = pageSchema.parse(JSON.parse(page));
-    for (const issue of found) issues.set(issue.number, issue);
+    const { issues, pageInfo } = pageSchema.parse(JSON.parse(page));
+    for (const issue of issues) {
+      const ticket = fromIssue(issue, github);
+      tickets.set(ticket.id, ticket);
+    }
     after = pageInfo.hasNextPage ? pageInfo.endCursor : null;
   } while (after);
-  return [...issues.values()];
+  return [...tickets.values()];
+}
+
+// Through text, since the two drivers encode a jsonb parameter differently.
+const json = (rows: unknown[]) =>
+  JSON.stringify(rows, (_, value) =>
+    typeof value === "string" ? storable(value) : value,
+  );
+
+// An older version never replaces a newer one.
+export async function saveTickets(tickets: Ticket[]): Promise<void> {
+  await query(
+    `INSERT INTO tickets (id, source, title, body, state, assignee, team, labels, link, updated_at, raw)
+     SELECT * FROM jsonb_to_recordset($1::text::jsonb) AS row (
+       id text, source text, title text, body text, state text, assignee text,
+       team text, labels jsonb, link text, "updatedAt" timestamptz, raw jsonb
+     )
+     ON CONFLICT (id) DO UPDATE SET
+       title = excluded.title, body = excluded.body, state = excluded.state,
+       assignee = excluded.assignee, team = excluded.team, labels = excluded.labels,
+       link = excluded.link, updated_at = excluded.updated_at, raw = excluded.raw
+     WHERE tickets.updated_at <= excluded.updated_at`,
+    [json(tickets)],
+  );
+}
+
+// The first sighting wins, and a later one fills only what it lacks.
+export async function saveContacts(contacts: Contact[]): Promise<void> {
+  const merged = new Map<string, Contact>();
+  for (const contact of contacts) {
+    const first = merged.get(contact.id) ?? contact;
+    merged.set(contact.id, {
+      ...first,
+      name: first.name ?? contact.name,
+      company: first.company ?? contact.company,
+      phone: first.phone ?? contact.phone,
+    });
+  }
+  await query(
+    `INSERT INTO contacts (id, source, name, company, email, phone, raw)
+     SELECT * FROM jsonb_to_recordset($1::text::jsonb) AS row (
+       id text, source text, name text, company text, email text, phone text, raw jsonb
+     )
+     ON CONFLICT (id) DO UPDATE SET
+       name = coalesce(contacts.name, excluded.name),
+       company = coalesce(contacts.company, excluded.company),
+       phone = coalesce(contacts.phone, excluded.phone)`,
+    [json([...merged.values()])],
+  );
 }
 
 // Returns how many tickets were pulled, or null when no ticketing system is connected.
@@ -69,54 +100,33 @@ export async function syncTickets(): Promise<number | null> {
   if (!config) return null;
   const [{ since }] = await query<{ since: string | null }>(
     `SELECT to_char(max(updated_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS since
-     FROM tickets WHERE starts_with(id, $1)`,
-    [ticketId(config)],
+     FROM tickets WHERE source = $1`,
+    [SOURCE],
   );
-  const issues = await withMcp(
+  const tickets = await withMcp(
     () => connectGithub(config.token),
     (mcp) => changedIssues(mcp, config, since ?? undefined),
   );
-  const rows = issues.map(({ assignees, ...issue }) => ({
-    ...issue,
-    id: ticketId(config, issue.number),
-    source: SOURCE,
-    assignee: assignees[0],
-    link: issueLink(config, issue.number),
-  }));
-  // One statement, so the time changes only with the copy. An overlapping older pull can't undo a newer one.
+  await saveTickets(tickets);
   await query(
-    `WITH pull AS (
-       INSERT INTO ticket_pulls (source, pulled_at) VALUES ($2, now())
-       ON CONFLICT (source) DO UPDATE SET pulled_at = excluded.pulled_at
-     )
-     INSERT INTO tickets (id, source, number, title, body, state, assignee, labels, link, updated_at)
-     SELECT * FROM jsonb_to_recordset($1::text::jsonb) AS row (
-       id text, source text, number integer, title text, body text, state text,
-       assignee text, labels jsonb, link text, updated_at timestamptz
-     )
-     ON CONFLICT (id) DO UPDATE SET
-       title = excluded.title, body = excluded.body, state = excluded.state,
-       assignee = excluded.assignee, labels = excluded.labels, updated_at = excluded.updated_at
-     WHERE tickets.updated_at <= excluded.updated_at`,
-    [JSON.stringify(rows), SOURCE],
+    `INSERT INTO ticket_pulls (source, pulled_at) VALUES ($1, now())
+     ON CONFLICT (source) DO UPDATE SET pulled_at = excluded.pulled_at`,
+    [SOURCE],
   );
-  return rows.length;
+  return tickets.length;
 }
 
-export type Ticket = {
-  id: string;
-  title: string;
-  state: string;
-  assignee: string | null;
-  labels: string[];
-  link: string;
-};
+const TICKET_COLUMNS = "id, title, state, assignee, team, labels, link";
+
+export type ListedTicket = Pick<
+  Ticket,
+  "id" | "title" | "state" | "assignee" | "team" | "labels" | "link"
+>;
 
 // The last changed first.
-export function listTickets(): Promise<Ticket[]> {
-  return query<Ticket>(
-    `SELECT id, title, state, assignee, labels, link
-     FROM tickets ORDER BY updated_at DESC, number DESC`,
+export function listTickets(): Promise<ListedTicket[]> {
+  return query(
+    `SELECT ${TICKET_COLUMNS} FROM tickets ORDER BY updated_at DESC, id DESC`,
   );
 }
 
@@ -129,22 +139,39 @@ export async function lastPull(): Promise<string | undefined> {
   return pull?.at;
 }
 
-export function searchTickets(
-  github: Github,
-  words: string,
-): Promise<{ number: number; title: string; state: string; link: string }[]> {
+export function searchTickets(words: string): Promise<ListedTicket[]> {
   return query(
-    `SELECT number, title, state, link FROM tickets
-     WHERE starts_with(id, $1)
-       AND to_tsvector('english', title || ' ' || body) @@ websearch_to_tsquery('english', $2)
+    `SELECT ${TICKET_COLUMNS} FROM tickets
+     WHERE to_tsvector('english', title || ' ' || body) @@ websearch_to_tsquery('english', $1)
      ORDER BY updated_at DESC`,
-    [ticketId(github), words],
+    [words],
+  );
+}
+
+export type ListedContact = Omit<Contact, "raw">;
+
+// Every word must be part of the name, company, email or phone.
+// At most 20, so a short word can't return everyone.
+export function searchContacts(words: string): Promise<ListedContact[]> {
+  return query(
+    `SELECT id, source, name, company, email, phone FROM contacts
+     WHERE NOT EXISTS (
+       SELECT FROM regexp_split_to_table(lower($1), '\\s+') AS word
+       WHERE strpos(lower(concat_ws(' ', name, company, email, phone)), word) = 0
+     )
+     ORDER BY name, company, id LIMIT 20`,
+    [words],
   );
 }
 
 export class TicketError extends Error {}
 
 type Filing = { number: number; link: string };
+
+const filingAt = (link: string): Filing => ({
+  number: Number(link.split("/").at(-1)),
+  link,
+});
 
 const signature = (key: string) => `Filed by WorkBot (${key}).`;
 
@@ -219,11 +246,9 @@ export function fileTicket(
     "ticket",
     key,
     async (mcp, since) => {
-      const issues = await changedIssues(mcp, github, since);
-      const issue = issues.find((issue) => hasSignature(issue.body, key));
-      return (
-        issue && { number: issue.number, link: issueLink(github, issue.number) }
-      );
+      const tickets = await changedIssues(mcp, github, since);
+      const ticket = tickets.find(({ body }) => hasSignature(body, key));
+      return ticket && filingAt(ticket.link);
     },
     async (mcp) => {
       const created = await mcp.call("issue_write", {
@@ -233,8 +258,7 @@ export function fileTicket(
         title,
         body: signed(body, key),
       });
-      const { url } = createdSchema.parse(JSON.parse(created));
-      return { number: Number(url.split("/").at(-1)), link: url };
+      return filingAt(createdSchema.parse(JSON.parse(created)).url);
     },
   );
 }

@@ -13,10 +13,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatRequestDate } from "@/lib/format-date";
-import type { Ticket } from "@/lib/tickets";
+import type { ListedTicket } from "@/lib/tickets";
 
 type TicketsTableProps = {
-  tickets: Ticket[];
+  tickets: ListedTicket[];
   pulledAt: string | undefined;
   sync: () => Promise<void>;
 };

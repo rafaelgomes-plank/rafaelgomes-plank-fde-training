@@ -4,6 +4,7 @@ import { query } from "@/lib/db";
 import { connectGithub } from "@/lib/github";
 import { listNotes, MAX_STORED_NOTES } from "@/lib/notes";
 import { addFillerNotes, clearNotes } from "@/lib/test-db";
+import { saveContacts, saveTickets } from "@/lib/tickets";
 import type { Tool } from "@/lib/tool";
 import { customerTools, employeeTools, untrusted } from "@/lib/tools";
 
@@ -43,7 +44,7 @@ function call(name: string, input: Record<string, unknown>) {
 }
 
 const KNOWLEDGE = ["find", "ls", "cat", "grep"];
-const TICKETS = ["find_ticket", "file_ticket", "comment_on_ticket"];
+const FINDERS = ["find_ticket", "find_contact"];
 
 function connectTickets() {
   vi.stubEnv("GITHUB_TOKEN", "token");
@@ -57,6 +58,7 @@ describe("employeeTools", () => {
       "calculator",
       "read_url",
       "save_note",
+      ...FINDERS,
     ]);
   });
 
@@ -68,18 +70,19 @@ describe("employeeTools", () => {
       "calculator",
       "read_url",
       "save_note",
+      ...FINDERS,
       "web_search",
     ]);
   });
 
-  it("adds the ticket tools when GitHub is connected", () => {
+  it("adds the tools that write tickets when GitHub is connected", () => {
     connectTickets();
 
     expect(
       employeeTools()
         .map((t) => t.name)
-        .slice(-3),
-    ).toEqual(TICKETS);
+        .slice(-2),
+    ).toEqual(["file_ticket", "comment_on_ticket"]);
   });
 
   it("gives every tool an object JSON Schema and a description that says when to call it", () => {
@@ -97,7 +100,7 @@ describe("employeeTools", () => {
 });
 
 describe("customerTools", () => {
-  it("has no notes, web search or tickets, even with their keys", () => {
+  it("has no notes, web search, tickets or contacts, even with their keys", () => {
     vi.stubEnv("BRAVE_SEARCH_KEY", "brave-key");
     connectTickets();
 
@@ -262,32 +265,87 @@ describe("save_note", () => {
   });
 });
 
-describe("ticket tools", () => {
+describe("the finders", () => {
   beforeEach(async () => {
-    connectTickets();
     await query("DELETE FROM tickets");
-    await query("DELETE FROM filings");
+    await query("DELETE FROM contacts");
   });
 
-  it("find_ticket finds this repository's tickets by title or body, as untrusted text", async () => {
-    await query(
-      `INSERT INTO tickets (id, source, number, title, body, state, labels, link, updated_at)
-       SELECT repository || '#7', 'github', 7, 'Lights out in ' || repository, 'Bay 4 is dark.', 'open', '[]', 'https://github.com', now()
-       FROM unnest(ARRAY['acme/desk', 'acme/old']) AS repository`,
-    );
+  it("find_ticket finds every source's tickets by title or body, as untrusted text", async () => {
+    await saveTickets([
+      {
+        id: "github#7",
+        source: "github",
+        title: "Lights out",
+        body: "Bay 4 is dark.",
+        state: "open",
+        assignee: null,
+        team: null,
+        labels: [],
+        link: "https://github.com/acme/desk/issues/7",
+        updatedAt: "2026-12-02T10:00:00Z",
+        raw: {},
+      },
+      {
+        id: "workbot#1",
+        source: "workbot",
+        title: "A dark stairwell",
+        body: "The light is broken.",
+        state: "closed",
+        assignee: null,
+        team: "operations",
+        labels: [],
+        link: "/requests/1",
+        updatedAt: "2026-12-01T10:00:00Z",
+        raw: {},
+      },
+    ]);
 
-    const found = await call("find_ticket", { words: "dark light" });
+    expect(await call("find_ticket", { words: "dark light" })).toEqual({
+      ok: true,
+      output: untrusted(
+        "Tickets",
+        `github#7 (open) Lights out
+https://github.com/acme/desk/issues/7
 
-    expect(found).toMatchObject({
-      output: expect.stringMatching(
-        /<untrusted_web_content[^]*#7 \(open\) Lights out in acme\/desk/,
+workbot#1 (closed, operations) A dark stairwell
+/requests/1`,
       ),
     });
-    expect(JSON.stringify(found)).not.toContain("acme/old");
     expect(await call("find_ticket", { words: "elevator" })).toEqual({
       ok: true,
       output: "No ticket matches.",
     });
+  });
+
+  it("find_contact returns what is known, as untrusted text", async () => {
+    await saveContacts([
+      {
+        id: "document#dana@acme.example",
+        source: "document",
+        name: "Dana Ruiz",
+        company: null,
+        email: "dana@acme.example",
+        phone: "555 0100",
+        raw: {},
+      },
+    ]);
+
+    expect(await call("find_contact", { words: "0100 dana" })).toEqual({
+      ok: true,
+      output: untrusted("Contacts", "Dana Ruiz, dana@acme.example, 555 0100"),
+    });
+    expect(await call("find_contact", { words: "luis" })).toEqual({
+      ok: true,
+      output: "No contact matches.",
+    });
+  });
+});
+
+describe("ticket tools", () => {
+  beforeEach(async () => {
+    connectTickets();
+    await query("DELETE FROM filings");
   });
 
   it.each([

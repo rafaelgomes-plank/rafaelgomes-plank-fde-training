@@ -32,6 +32,8 @@ vi.mock("@/lib/notify", async (importOriginal) => {
 
 const INVOICE = {
   vendor: "Acme",
+  vendorEmail: null,
+  vendorPhone: null,
   number: "1043",
   issueDate: "2026-12-01",
   dueDate: "2026-12-31",

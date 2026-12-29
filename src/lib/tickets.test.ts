@@ -10,9 +10,13 @@ import {
   fileTicket,
   lastPull,
   listTickets,
+  saveContacts,
+  saveTickets,
+  searchContacts,
   signed,
   syncTickets,
 } from "@/lib/tickets";
+import { type Contact, fromIssue } from "@/lib/unified";
 
 const PAGE_SIZE = 2;
 
@@ -131,10 +135,11 @@ describe("syncTickets", () => {
 
     expect(github.sinces).toEqual([undefined, undefined]);
     expect((await listTickets())[0]).toEqual({
-      id: "acme/desk#3",
+      id: "github#3",
       title: "Ticket 3",
       state: "open",
       assignee: "ana",
+      team: null,
       labels: ["door"],
       link: "https://github.com/acme/desk/issues/3",
     });
@@ -148,9 +153,9 @@ describe("syncTickets", () => {
 
     expect(github.sinces.at(-1)).toBe("2026-12-03T10:00:00Z");
     expect(await states()).toEqual([
-      ["acme/desk#1", "closed"],
-      ["acme/desk#3", "open"],
-      ["acme/desk#2", "open"],
+      ["github#1", "closed"],
+      ["github#3", "open"],
+      ["github#2", "open"],
     ]);
   });
 
@@ -180,6 +185,74 @@ describe("syncTickets", () => {
       "open",
     ]);
     expect(await lastPull()).toBe(pulledAt);
+  });
+});
+
+describe("saveTickets", () => {
+  it("never replaces a ticket with an older version", async () => {
+    const version = (state: string, updated_at: string) =>
+      fromIssue(
+        { number: 1, title: "Lights out", state, assignees: [], updated_at },
+        CONFIG,
+      );
+    await saveTickets([version("closed", "2026-12-02T10:00:00Z")]);
+
+    await saveTickets([version("open", "2026-12-01T10:00:00Z")]);
+
+    expect(await states()).toEqual([["github#1", "closed"]]);
+    expect(await query("SELECT raw->>'state' AS state FROM tickets")).toEqual([
+      { state: "closed" },
+    ]);
+  });
+});
+
+describe("saveContacts", () => {
+  const contact: Contact = {
+    id: "document#dana@acme.example",
+    source: "document",
+    name: null,
+    company: "Northwind",
+    email: "dana@acme.example",
+    phone: null,
+    raw: { kind: "invoice" },
+  };
+
+  beforeEach(async () => {
+    await query("DELETE FROM contacts");
+  });
+
+  it("fills only what a contact lacks, in one save or a later one", async () => {
+    await saveContacts([contact, { ...contact, name: "Dana Ruiz" }]);
+    await saveContacts([
+      { ...contact, name: "D. Ruiz", company: "Other", phone: "555 0100" },
+    ]);
+
+    expect(await searchContacts("ruiz ACME northw")).toEqual([
+      {
+        id: contact.id,
+        source: "document",
+        name: "Dana Ruiz",
+        company: "Northwind",
+        email: "dana@acme.example",
+        phone: "555 0100",
+      },
+    ]);
+    expect(await searchContacts("ruiz other")).toEqual([]);
+    expect(await query("SELECT raw FROM contacts")).toEqual([
+      { raw: contact.raw },
+    ]);
+  });
+
+  it("keeps 2 contacts without an email apart", async () => {
+    await saveContacts(
+      ["1", "2"].map((id) => ({
+        ...contact,
+        id: `document#${id}`,
+        email: null,
+      })),
+    );
+
+    expect(await searchContacts("northwind")).toHaveLength(2);
   });
 });
 
