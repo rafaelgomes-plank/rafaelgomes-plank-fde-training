@@ -151,6 +151,7 @@ export function searchTickets(words: string): Promise<ListedTicket[]> {
 export type ListedContact = Omit<Contact, "raw">;
 
 // Every word must be part of the name, company, email or phone.
+// At most 20, so a short word can't return everyone.
 export function searchContacts(words: string): Promise<ListedContact[]> {
   return query(
     `SELECT id, source, name, company, email, phone FROM contacts
@@ -158,7 +159,7 @@ export function searchContacts(words: string): Promise<ListedContact[]> {
        SELECT FROM regexp_split_to_table(lower($1), '\\s+') AS word
        WHERE strpos(lower(concat_ws(' ', name, company, email, phone)), word) = 0
      )
-     ORDER BY name, company, id`,
+     ORDER BY name, company, id LIMIT 20`,
     [words],
   );
 }

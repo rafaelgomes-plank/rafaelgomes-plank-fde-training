@@ -118,7 +118,10 @@ const PHONE_LABEL =
   /^(your |contact )?(phone|telephone|mobile|cell)( phone)?( number)?:?$/i;
 const COMPANY_LABEL = /^(your )?(company|organi[sz]ation)( name)?:?$/i;
 
-const ADDRESS = /[^\s<>()",;:]+@[^\s<>()",;:]*\w/;
+// The address is captured without what wraps it, such as <mailto:…>.
+const ADDRESS =
+  /[<([]?(?:mailto:)?([^\s<>()[\]"',;:][^\s<>()[\]",;:]*@[^\s<>()[\]",;:]*\w)[>)\]]?/i;
+const EDGES = /^[\s"',;:-]+|[\s"',;:-]+$/g;
 
 export function fromDocument({
   id,
@@ -131,13 +134,9 @@ export function fromDocument({
     fields?.find(({ name }) => label.test(name.trim()))?.value;
 
   const written = [vendorEmail, sender, field(EMAIL_LABEL)].join(" ");
-  const email = written.match(ADDRESS)?.[0].toLowerCase() ?? null;
+  const email = written.match(ADDRESS)?.[1].toLowerCase() ?? null;
   const contact = {
-    name:
-      sender
-        ?.replace(ADDRESS, "")
-        .replace(/[<>()"]/g, "")
-        .trim() || null,
+    name: sender?.replace(ADDRESS, "").replace(EDGES, "") || null,
     company: vendor || field(COMPANY_LABEL) || null,
     email,
     phone: vendorPhone || field(PHONE_LABEL) || null,

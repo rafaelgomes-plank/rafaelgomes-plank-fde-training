@@ -150,7 +150,7 @@ Example: "Has anyone reported the warehouse lights?" → warehouse lights`,
 
 const findContactTool = tool({
   name: "find_contact",
-  description: `Searches the people and companies on the company's tickets and documents, and returns each match's name, company, email and phone. Every word has to be part of one of them, so use 1 or 2. Call it when the user asks who someone is or how to reach them.
+  description: `Searches the people and companies on the company's tickets and documents, and returns the name, company, email and phone of up to 20 matches. Every word has to be part of one of them, so use 1 or 2. Call it when the user asks who someone is or how to reach them.
 Example: "What's Dana's number at Acme?" → dana acme`,
   input: z.object({ words: z.string().trim().min(1) }),
   run: async ({ words }) => {

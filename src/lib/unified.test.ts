@@ -133,6 +133,25 @@ describe("fromDocument", () => {
     });
   });
 
+  it.each([
+    ["Dana Ruiz [dana@acme.example]", "Dana Ruiz"],
+    ["Dana O'Brien <mailto:dana@acme.example>", "Dana O'Brien"],
+    ["'dana@acme.example'", null],
+    ["Acme (UK) - dana@acme.example", "Acme (UK)"],
+  ])("reads the address and the name in %s", (sender, name) => {
+    expect(
+      fromDocument({ id: ID, kind: "email", record: { sender } }),
+    ).toMatchObject({ name, email: "dana@acme.example" });
+  });
+
+  it("reads an address from a form's field", () => {
+    const fields = [{ name: "Email address", value: "dana@acme.example" }];
+
+    expect(
+      fromDocument({ id: ID, kind: "letter", record: { fields } }),
+    ).toMatchObject({ id: "document#dana@acme.example" });
+  });
+
   it("gives no contact for a job posting, or without a sender", () => {
     const job = { title: "Driver", company: "Acme" };
 

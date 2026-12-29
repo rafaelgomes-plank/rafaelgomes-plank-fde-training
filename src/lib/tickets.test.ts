@@ -200,6 +200,9 @@ describe("saveTickets", () => {
     await saveTickets([version("open", "2026-12-01T10:00:00Z")]);
 
     expect(await states()).toEqual([["github#1", "closed"]]);
+    expect(await query("SELECT raw->>'state' AS state FROM tickets")).toEqual([
+      { state: "closed" },
+    ]);
   });
 });
 
@@ -208,10 +211,10 @@ describe("saveContacts", () => {
     id: "document#dana@acme.example",
     source: "document",
     name: null,
-    company: "Acme",
+    company: "Northwind",
     email: "dana@acme.example",
     phone: null,
-    raw: {},
+    raw: { kind: "invoice" },
   };
 
   beforeEach(async () => {
@@ -224,17 +227,32 @@ describe("saveContacts", () => {
       { ...contact, name: "D. Ruiz", company: "Other", phone: "555 0100" },
     ]);
 
-    expect(await searchContacts("ruiz ACME")).toEqual([
+    expect(await searchContacts("ruiz ACME northw")).toEqual([
       {
         id: contact.id,
         source: "document",
         name: "Dana Ruiz",
-        company: "Acme",
+        company: "Northwind",
         email: "dana@acme.example",
         phone: "555 0100",
       },
     ]);
     expect(await searchContacts("ruiz other")).toEqual([]);
+    expect(await query("SELECT raw FROM contacts")).toEqual([
+      { raw: contact.raw },
+    ]);
+  });
+
+  it("keeps 2 contacts without an email apart", async () => {
+    await saveContacts(
+      ["1", "2"].map((id) => ({
+        ...contact,
+        id: `document#${id}`,
+        email: null,
+      })),
+    );
+
+    expect(await searchContacts("northwind")).toHaveLength(2);
   });
 });
 
