@@ -284,7 +284,7 @@ const CONTACT_COLUMNS = "id, source, name, company, email, phone";
 
 export function listContacts(): Promise<ListedContact[]> {
   return query(
-    `SELECT ${CONTACT_COLUMNS} FROM contacts ORDER BY name, company, id`,
+    `SELECT ${CONTACT_COLUMNS} FROM contacts ORDER BY lower(name), company, id`,
   );
 }
 
@@ -297,7 +297,7 @@ export function searchContacts(words: string): Promise<ListedContact[]> {
        SELECT FROM regexp_split_to_table(lower($1), '\\s+') AS word
        WHERE strpos(lower(concat_ws(' ', name, company, email, phone)), word) = 0
      )
-     ORDER BY name, company, id LIMIT 20`,
+     ORDER BY lower(name), company, id LIMIT 20`,
     [words],
   );
 }

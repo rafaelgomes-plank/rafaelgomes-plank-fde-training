@@ -313,8 +313,8 @@ describe("mapRequests and mapContacts", () => {
 
     expect(await states()).toContainEqual([`workbot#${request.id}`, "closed"]);
     expect((await listContacts()).map(({ id }) => id)).toEqual([
-      "document#dana@acme.example",
       "github#ana",
+      "document#dana@acme.example",
       "github#luis",
     ]);
   });
